@@ -64,6 +64,21 @@ jobs:
         shell: pwsh
         run: nuget restore src\WinMemoryCleaner.sln
 
+      - name: Stamp beta informational version
+        shell: pwsh
+        run: |
+          $betaTag = "${{ steps.tag.outputs.beta_tag }}"
+          $assemblyInfoPath = "src\Properties\AssemblyInfo.cs"
+          $content = [System.IO.File]::ReadAllText($assemblyInfoPath, [System.Text.Encoding]::UTF8)
+          $attrLine = "[assembly: AssemblyInformationalVersion(`"$betaTag`")]"
+          if ($content -match '\[assembly:\s*AssemblyInformationalVersion\(".*?"\)\]') {
+            $content = $content -replace '\[assembly:\s*AssemblyInformationalVersion\(".*?"\)\]', $attrLine
+          } else {
+            $content = $content.TrimEnd("`r", "`n") + "`r`n" + $attrLine + "`r`n"
+          }
+          $utf8Bom = New-Object System.Text.UTF8Encoding($true)
+          [System.IO.File]::WriteAllText($assemblyInfoPath, $content, $utf8Bom)
+
       - name: Build solution
         shell: pwsh
         run: msbuild src\WinMemoryCleaner.sln /m /p:Configuration=Release /p:Platform="Any CPU" /p:CI=true
@@ -100,6 +115,11 @@ jobs:
             Write-Host "::error::Beta pre-release aborted: Tests failed."
             exit $LASTEXITCODE
           }
+
+      - name: Restore AssemblyInfo.cs after beta build
+        if: always()
+        shell: pwsh
+        run: git checkout -- src\Properties\AssemblyInfo.cs
 
       - name: Upload unsigned EXE for SignPath
         id: upload-unsigned

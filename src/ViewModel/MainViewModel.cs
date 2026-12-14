@@ -819,12 +819,59 @@ namespace WinMemoryCleaner
             }
         }
 
+        private const string BetaTitleSuffix = "\u200E (BETA)\u200E";
+
+        private static string GetInformationalVersion(Assembly assembly)
+        {
+            if (assembly == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var attributes = assembly.GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute), false);
+
+                if (attributes != null && attributes.Length > 0)
+                {
+                    var attribute = attributes[0] as AssemblyInformationalVersionAttribute;
+
+                    if (attribute != null)
+                    {
+                        return attribute.InformationalVersion;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e);
+            }
+
+            return null;
+        }
+
+        internal static string GetBetaTitleSuffix(bool isInDebugMode, string versionTag)
+        {
+            if (isInDebugMode)
+            {
+                return BetaTitleSuffix;
+            }
+
+            if (!string.IsNullOrWhiteSpace(versionTag) && versionTag.IndexOf("beta", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return BetaTitleSuffix;
+            }
+
+            return null;
+        }
+
         public string Title
         {
             get
             {
-                var beta = App.IsInDebugMode ? "\u200E (BETA)\u200E" : null;
-                var version = App.IsInDesignMode ? Assembly.GetExecutingAssembly().GetName().Version : App.Version;
+                var assembly = Assembly.GetExecutingAssembly();
+                var beta = GetBetaTitleSuffix(App.IsInDebugMode, GetInformationalVersion(assembly));
+                var version = App.IsInDesignMode || App.Version == null ? assembly.GetName().Version : App.Version;
 
                 return CompactMode
                     ? string.Format(Localizer.Culture, "{0}{1}", Constants.App.Title, beta)

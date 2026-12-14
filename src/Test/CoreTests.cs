@@ -1958,6 +1958,22 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(Enums.StartupType.App, updatedType);
                 Assert.AreEqual(1, notifications.Count);
             }
+            [Test]
+            public void GetBetaTitleSuffix_ResolvesBetaTagCaseInsensitivelyInReleaseMode()
+            {
+                const string expected = "\u200E (BETA)\u200E";
+
+                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "3.0.9-beta.1"));
+                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "3.0.9-BETA.2"));
+                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "Beta"));
+                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(true, null));
+                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(true, "3.0.9.0"));
+
+                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, null));
+                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, string.Empty));
+                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "   "));
+                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "3.0.9.0"));
+            }
         }
 
         [Serializable]
