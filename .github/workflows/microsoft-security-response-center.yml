@@ -2,7 +2,7 @@ name: Submit to Microsoft Security Response Center (MSRC)
 
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
 
 permissions:
@@ -18,6 +18,7 @@ env:
 jobs:
   submit-msrc:
     name: Submit to Microsoft Security Response Center (MSRC)
+    if: github.event_name != 'release' || github.event.release.prerelease == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
 

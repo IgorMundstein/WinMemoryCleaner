@@ -30,6 +30,10 @@ jobs:
             exit 1
           fi
           version="$latest_tag"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Latest release tag '$latest_tag' is not a stable X.Y.Z release version. Halting workflow."
+            exit 1
+          fi
           echo "RELEASE_VERSION=$version" >> "$GITHUB_OUTPUT"
           echo "Checking for version: $version"
 
@@ -43,10 +47,10 @@ jobs:
           current_ts=$(date +%s)
           published_ts=$(date -d "$published_at" +%s)
           diff=$((current_ts - published_ts))
-          
+
           echo "Release Published: $published_at"
           echo "Release Age: $diff seconds"
-          
+
           if [ "$diff" -lt 86400 ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
             echo "⚠️ Release is less than 24 hours old. Entering grace period."
             echo "is_grace_period=true" >> $GITHUB_OUTPUT
@@ -85,7 +89,7 @@ jobs:
           echo "| 🍫 Chocolatey        | 🟢 Verified |" >> $GITHUB_STEP_SUMMARY
           echo "| 🍦 Scoop (Extras)    | 🟢 Verified |" >> $GITHUB_STEP_SUMMARY
           echo "| 📦 WinGet            | 🟢 Verified |" >> $GITHUB_STEP_SUMMARY
-      
+
       - name: "🛑 Disable Workflow (Already Verified)"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,11 +135,11 @@ jobs:
 
               Write-Host("[Chocolatey] Installing package...")
               choco install $packageName --version $version -y --no-progress
-              
+
               $chocoRoot = $env:ChocolateyInstall
               if (-not $chocoRoot) { $chocoRoot = "C:\ProgramData\chocolatey" }
               $exePath = Get-ChildItem -Path (Join-Path $chocoRoot "lib\$packageName") -Recurse -Filter "WinMemoryCleaner.exe" -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName -First 1
-              
+
               if (-not $exePath) {
                 $cmd = Get-Command WinMemoryCleaner.exe -ErrorAction SilentlyContinue
                 if ($cmd -and (Test-Path $cmd.Source)) {
@@ -154,8 +158,8 @@ jobs:
               $verInfo = (Get-Item $exePath).VersionInfo
               $fileVersion = $verInfo.ProductVersion
               if ([string]::IsNullOrWhiteSpace($fileVersion)) { $fileVersion = $verInfo.FileVersion }
-              
-              $expectedRegex = '^' + [regex]::Escape($version) + '(\.0)?$'
+
+              $expectedRegex = '^' + [regex]::Escape($version) + '(\.\d+)?$'
               Write-Host "[Chocolatey] Installed file version: $fileVersion"
 
               if ($fileVersion -match $expectedRegex) {
@@ -225,7 +229,7 @@ jobs:
             Write-Host "===[Scoop] Checking $qualified version $version==="
             $manifestRaw = ""
             try { $manifestRaw = scoop cat $qualified 2>$null | Out-String } catch {}
-            
+
             if (-not $manifestRaw) {
               Write-Host "[Scoop] ❌ Manifest $qualified not found."
               $published = "false"
@@ -270,8 +274,8 @@ jobs:
             $verInfo = (Get-Item $exe).VersionInfo
             $fileVersion = $verInfo.ProductVersion
             if ([string]::IsNullOrWhiteSpace($fileVersion)) { $fileVersion = $verInfo.FileVersion }
-            
-            $expectedRegex = '^' + [regex]::Escape($version) + '(\.0)?$'
+
+            $expectedRegex = '^' + [regex]::Escape($version) + '(\.\d+)?$'
             Write-Host "[Scoop] Installed file version: $fileVersion"
 
             if ($fileVersion -match $expectedRegex) {
@@ -335,11 +339,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $expected = "$env:RELEASE_VERSION"
-          $expectedRegex = '^' + [regex]::Escape($expected) + '(\.0)?$'
-          
+          $expectedRegex = '^' + [regex]::Escape($expected) + '(\.\d+)?$'
+
           $wingetExe = "${{ steps.detect_winget.outputs.path }}"
           if (-not (Test-Path $wingetExe)) { $wingetExe = "winget.exe" }
-          
+
           $pkgName = "IgorMundstein.WinMemoryCleaner"
           $published = "false"
           $e2e_result = "fail"
@@ -357,14 +361,14 @@ jobs:
 
             $outDir = (Resolve-Path '.').Path
             Write-Host "[WinGet] Installing exact version $expected to: $outDir"
-            
+
             & $wingetExe install --id $pkgName --version $expected --source winget --accept-source-agreements --accept-package-agreements --silent --disable-interactivity -e -o "$outDir"
-            
+
             $candidates = @()
             $candidates += (Join-Path $outDir "WinMemoryCleaner.exe")
             $link = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\WinMemoryCleaner.exe"
             $candidates += $link
-            
+
             $pkgRoot = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages"
             if (Test-Path $pkgRoot) {
               $foundPkgExe = Get-ChildItem -Path $pkgRoot -Recurse -Filter "WinMemoryCleaner.exe" -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName -First 1
@@ -374,12 +378,12 @@ jobs:
             $machinePath = [Environment]::GetEnvironmentVariable('Path','Machine')
             $userPath    = [Environment]::GetEnvironmentVariable('Path','User')
             if ($machinePath -or $userPath) { $env:Path = "$machinePath;$userPath" }
-            
+
             $cmd = Get-Command WinMemoryCleaner -ErrorAction SilentlyContinue
             if ($cmd -and (Test-Path $cmd.Source)) { $candidates += $cmd.Source }
 
             $exePath = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-            
+
             if (-not $exePath) {
               Write-Host "[WinGet] ❌ WinMemoryCleaner.exe not found after install"
               $e2e_result = "fail"
@@ -461,7 +465,7 @@ jobs:
           if [ "${{ needs.chocolatey.outputs.published }}" != "true" ]; then ALL_PUBLISHED=false; fi
           if [ "${{ needs.scoop.outputs.published }}" != "true" ]; then ALL_PUBLISHED=false; fi
           if [ "${{ needs.winget.outputs.published }}" != "true" ]; then ALL_PUBLISHED=false; fi
-          
+
           echo "ALL_PUBLISHED=$ALL_PUBLISHED" >> $GITHUB_ENV
           if [ "$ALL_PUBLISHED" = "true" ]; then
             mkdir -p .cache
@@ -477,7 +481,7 @@ jobs:
         with:
           path: ./.cache
           key: ${{ needs.setup.outputs.cache-key }}
-      
+
       - name: "🛑 Disable Workflow (Success)"
         if: env.ALL_PUBLISHED == 'true'
         env:

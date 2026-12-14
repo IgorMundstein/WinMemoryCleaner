@@ -2,7 +2,7 @@ name: Submit to WinGet
 
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
     inputs:
       run_submit:
@@ -32,7 +32,7 @@ jobs:
     name: Submit to WinGet
     runs-on: windows-latest
     timeout-minutes: 30
-    if: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.run_submit == true || inputs.run_submit == 'true')) }}
+    if: ${{ (github.event_name == 'release' && github.event.release.prerelease == false) || (github.event_name == 'workflow_dispatch' && (inputs.run_submit == true || inputs.run_submit == 'true')) }}
     defaults:
       run:
         shell: bash
@@ -50,8 +50,16 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo
             });
+            if (release.draft || release.prerelease) {
+              core.setFailed(`Refusing to submit draft or pre-release tag: ${release.tag_name}`);
+              return;
+            }
             const tag = release.tag_name;
             const version = tag.startsWith('v') ? tag.substring(1) : tag;
+            if (!/^\d+\.\d+\.\d+$/.test(version)) {
+              core.setFailed(`Invalid stable version format for WinGet: ${version}`);
+              return;
+            }
             core.setOutput('tag', tag);
             core.setOutput('version', version);
 
@@ -138,7 +146,7 @@ jobs:
           set -e
           MANIFEST_DIR="winget-manifest"
           mkdir -p "$MANIFEST_DIR"
-          
+
           cat > "${MANIFEST_DIR}/${{ env.PACKAGE_ID }}.yaml" <<EOF
           # yaml-language-server: \$schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
           PackageIdentifier: ${{ env.PACKAGE_ID }}
@@ -147,7 +155,7 @@ jobs:
           ManifestType: version
           ManifestVersion: 1.9.0
           EOF
-          
+
           cat > "${MANIFEST_DIR}/${{ env.PACKAGE_ID }}.installer.yaml" <<EOF
           # yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
           PackageIdentifier: ${{ env.PACKAGE_ID }}
@@ -161,10 +169,10 @@ jobs:
           ManifestType: installer
           ManifestVersion: 1.9.0
           EOF
-          
+
           locale_file="${MANIFEST_DIR}/${{ env.PACKAGE_ID }}.locale.en-US.yaml"
           current_year=$(date +'%Y')
-          
+
           cat > "$locale_file" <<EOF
           # yaml-language-server: \$schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
           PackageIdentifier: ${{ env.PACKAGE_ID }}
@@ -182,11 +190,11 @@ jobs:
           ShortDescription: ${{ steps.metadata.outputs.desc }}
           ReleaseNotesUrl: https://github.com/${{ github.repository }}/releases/tag/${{ steps.get_release.outputs.tag }}
           EOF
-          
+
           if [ "${{ steps.repo_topics.outputs.found }}" = "true" ]; then
             cat repo_tags.yaml >> "$locale_file"
           fi
-          
+
           cat >> "$locale_file" <<EOF
           ManifestType: defaultLocale
           ManifestVersion: 1.9.0

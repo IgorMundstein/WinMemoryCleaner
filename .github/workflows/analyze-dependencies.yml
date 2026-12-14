@@ -55,6 +55,7 @@ jobs:
 
       - name: Create Pull Request
         id: cpr
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: peter-evans/create-pull-request@v6
         with:
           token: ${{ secrets.PAT_TOKEN }}
@@ -67,7 +68,7 @@ jobs:
           delete-branch: true
 
       - name: Enable auto-merge on the PR
-        if: ${{ steps.cpr.outputs.pull-request-number }}
+        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.cpr.outputs.pull-request-number
         env:
           PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}

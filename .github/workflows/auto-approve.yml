@@ -11,9 +11,9 @@ jobs:
     permissions:
       pull-requests: write
       contents: read
-    
-    if: startsWith(github.head_ref, 'docs/main-window-update-')
-    
+
+    if: github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'docs/main-window-update-')
+
     steps:
       - name: Approve Pull Request
         uses: hmarr/auto-approve-action@v4

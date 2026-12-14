@@ -115,22 +115,36 @@ jobs:
 
       - name: Build solution
         shell: pwsh
-        run: msbuild src\WinMemoryCleaner.sln /m /p:Configuration=Release /p:Platform="Any CPU"
+        run: msbuild src\WinMemoryCleaner.sln /m /p:Configuration=Release /p:Platform="Any CPU" /p:CI=true
 
       - name: Run Unit Tests (Release Gate)
         shell: pwsh
         run: |
-          $testAssembly = "src\bin\Release\WinMemoryCleaner.exe"  
-          $testRunner = "src\packages\NUnit.Runners.2.6.4\tools\nunit-console.exe"
-          
-          if (-Not (Test-Path $testRunner)) {
-            Write-Host "::error::Test runner not found at $testRunner"
+          $testAssembly = "src\bin\Release\WinMemoryCleaner.exe"
+          $testAdapter = "src\packages\NUnitTestAdapter.2.1.1\tools"
+
+          if (-Not (Test-Path $testAdapter)) {
+            Write-Host "::error::NUnitTestAdapter not found at $testAdapter"
             exit 1
           }
-          
-          Write-Host "Running release gate tests..."
-          & $testRunner $testAssembly /xml:TestResults.xml
-          
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vstest = $null
+          if (Test-Path $vswhere) {
+            $vstest = & $vswhere -latest -products * -find **\TestWindow\vstest.console.exe | Select-Object -First 1
+          }
+          if (-Not $vstest) {
+            $cmd = Get-Command vstest.console.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $vstest = $cmd.Source }
+          }
+          if (-Not $vstest -or -Not (Test-Path $vstest)) {
+            Write-Host "::error::vstest.console.exe not found"
+            exit 1
+          }
+
+          Write-Host "Running release gate tests with $vstest..."
+          & $vstest $testAssembly "/TestAdapterPath:$testAdapter" '/Logger:trx;LogFileName=TestResults.trx' /ResultsDirectory:TestResults
+
           if ($LASTEXITCODE -ne 0) {
             Write-Host "::error::Release aborted: Tests failed."
             exit $LASTEXITCODE
@@ -259,7 +273,7 @@ jobs:
             release_artifacts/checksums.txt
           draft: true
           generate_release_notes: false
-      
+
       - name: 🚀 Enable Verification Workflow
         if: steps.check_release.outputs.skip == 'false'
         env:
@@ -268,3 +282,12 @@ jobs:
         run: |
           Write-Host "New release created. Re-enabling the daily package verification workflow."
           gh workflow enable verify-and-test-packages.yml
+
+      - name: Recreate develop branch from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B develop
+          git push -f origin develop

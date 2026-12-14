@@ -2,7 +2,7 @@ name: Submit to Chocolatey
 
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
     inputs:
       force_resubmit:
@@ -17,6 +17,7 @@ permissions:
 jobs:
   submit-to-chocolatey:
     name: Submit to Chocolatey Community
+    if: github.event_name != 'release' || github.event.release.prerelease == false
     runs-on: windows-latest
     timeout-minutes: 30
 
@@ -38,6 +39,10 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo
             });
+            if (release.draft || release.prerelease) {
+              core.setFailed(`Refusing to submit draft or pre-release tag: ${release.tag_name}`);
+              return;
+            }
             const full_tag = release.tag_name;
             const version_tag = full_tag.startsWith('v') ? full_tag.substring(1) : full_tag;
             const asset = release.assets.find(a => a.name.toLowerCase().endsWith('.exe'));
@@ -67,7 +72,7 @@ jobs:
             exit 1
           }
           if (-not ($env:CHOCO_VERSION -match "^\d+\.\d+\.\d+$")) {
-            Write-Host "::error::Version format must be Major.Minor.Patch (e.g., 1.0.0). Found: $($env:CHOCO_VERSION)"
+            Write-Host "::error::Version format must be Major.Minor.Patch (e.g., 3.0.9). Found: $($env:CHOCO_VERSION)"
             exit 1
           }
 
@@ -137,7 +142,7 @@ jobs:
           $packageDir = ".\chocolatey-package"
           $toolsDir = Join-Path $packageDir "tools"
           New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-          
+
           # Create required files for embedded binaries
           Copy-Item -Path ".\LICENSE" -Destination (Join-Path $packageDir "LICENSE.txt")
           $verificationContent = "The embedded binary WinMemoryCleaner.exe was downloaded directly from the official GitHub release: $($env:ASSET_URL)`nSHA256 Checksum: $($env:SHA256)"
@@ -205,7 +210,7 @@ jobs:
             $forcePush = if ("${{ inputs.force_resubmit }}" -eq "true") { "--force" } else { "" }
             choco push $pkg.FullName --source https://push.chocolatey.org/ --api-key "${{ secrets.CHOCOLATEY_API_KEY }}" $forcePush
             if ($LASTEXITCODE -ne 0) { Write-Host "::error::Push failed."; exit 1 }
-            
+
       - name: Cleanup
         if: always()
         shell: pwsh

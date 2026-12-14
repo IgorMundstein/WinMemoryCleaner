@@ -1,0 +1,168 @@
+name: Beta Pre-Release
+
+on:
+  push:
+    tags:
+      - '*-beta.*'
+  workflow_dispatch:
+    inputs:
+      beta_tag:
+        description: 'Beta pre-release tag (e.g., 3.0.9-beta.1)'
+        required: true
+        type: string
+        default: '3.0.9-beta.1'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-sign-publish:
+    name: Build, Test, Sign, and Publish Beta Pre-Release
+    if: github.repository == 'IgorMundstein/WinMemoryCleaner'
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and validate beta tag
+        id: tag
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $betaTag = "${{ inputs.beta_tag }}".Trim()
+          } else {
+            $betaTag = "${{ github.ref_name }}".Trim()
+          }
+
+          if ($betaTag -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
+            Write-Host "::error::Invalid beta tag '$betaTag'. Expected format: X.Y.Z-beta.N (e.g., 3.0.9-beta.1)."
+            exit 1
+          }
+
+          Write-Host "Using beta tag: $betaTag"
+          "beta_tag=$betaTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore NuGet packages
+        shell: pwsh
+        run: nuget restore src\WinMemoryCleaner.sln
+
+      - name: Build solution
+        shell: pwsh
+        run: msbuild src\WinMemoryCleaner.sln /m /p:Configuration=Release /p:Platform="Any CPU" /p:CI=true
+
+      - name: Run Unit Tests (Beta Gate)
+        shell: pwsh
+        run: |
+          $testAssembly = "src\bin\Release\WinMemoryCleaner.exe"
+          $testAdapter = "src\packages\NUnitTestAdapter.2.1.1\tools"
+
+          if (-Not (Test-Path $testAdapter)) {
+            Write-Host "::error::NUnitTestAdapter not found at $testAdapter"
+            exit 1
+          }
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vstest = $null
+          if (Test-Path $vswhere) {
+            $vstest = & $vswhere -latest -products * -find **\TestWindow\vstest.console.exe | Select-Object -First 1
+          }
+          if (-Not $vstest) {
+            $cmd = Get-Command vstest.console.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $vstest = $cmd.Source }
+          }
+          if (-Not $vstest -or -Not (Test-Path $vstest)) {
+            Write-Host "::error::vstest.console.exe not found"
+            exit 1
+          }
+
+          Write-Host "Running beta gate tests with $vstest..."
+          & $vstest $testAssembly "/TestAdapterPath:$testAdapter" '/Logger:trx;LogFileName=TestResults.trx' /ResultsDirectory:TestResults
+
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::Beta pre-release aborted: Tests failed."
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload unsigned EXE for SignPath
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: winmemorycleaner-${{ steps.tag.outputs.beta_tag }}-unsigned
+          path: src\bin\Release\WinMemoryCleaner.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Submit to SignPath (CI Signing)
+        id: signpath
+        uses: signpath/github-action-submit-signing-request@v1.1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: WinMemoryCleaner
+          signing-policy-slug: ci-signing
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ./beta_release
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        working-directory: beta_release
+        run: |
+          if (-Not (Test-Path "WinMemoryCleaner.exe")) {
+            Write-Host "::error::Signed WinMemoryCleaner.exe not found in beta_release."
+            exit 1
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 -Path "WinMemoryCleaner.exe").Hash.ToLower()
+          "$hash  WinMemoryCleaner.exe" | Out-File -FilePath "checksums.txt" -Encoding utf8
+          Write-Host "Generated checksums.txt:"
+          Get-Content "checksums.txt"
+
+      - name: Create beta tag if needed
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.tag.outputs.beta_tag }}"
+          git fetch --tags
+          if (-not (git tag -l $tag)) {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag $tag
+            git push origin $tag
+          } else {
+            Write-Host "Tag '$tag' already exists. Reusing..."
+          }
+
+      - name: Publish GitHub Pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.beta_tag }}
+          name: ${{ steps.tag.outputs.beta_tag }}
+          prerelease: true
+          draft: false
+          make_latest: false
+          generate_release_notes: true
+          body: |
+            > **Beta Pre-Release** — Signed via SignPath (`ci-signing`) for community testing. Stable users will not be auto-updated to this build.
+            >
+            > Before testing, exit any running instance of Windows Memory Cleaner from the system tray (or Task Manager) before launching this executable.
+          files: |
+            beta_release/WinMemoryCleaner.exe
+            beta_release/checksums.txt

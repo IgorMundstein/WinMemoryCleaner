@@ -2,7 +2,7 @@ name: Submit to VirusTotal
 
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,7 @@ env:
 jobs:
   submit-virustotal:
     name: Submit latest release to VirusTotal
+    if: github.event_name != 'release' || github.event.release.prerelease == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

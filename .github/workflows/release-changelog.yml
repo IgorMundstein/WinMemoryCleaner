@@ -3,7 +3,7 @@ name: Update CHANGELOG
 on:
   workflow_dispatch:
   release:
-    types: [published]
+    types: [released]
 
 permissions:
   contents: write
@@ -15,6 +15,7 @@ concurrency:
 jobs:
   update:
     name: Update CHANGELOG.md
+    if: github.event_name != 'release' || github.event.release.prerelease == false
     runs-on: ubuntu-latest
 
     steps:
@@ -45,7 +46,7 @@ jobs:
               github.rest.repos.listReleases,
               { owner, repo, per_page: 100 }
             );
-            const published = releases.filter(r => !r.draft);
+            const published = releases.filter(r => !r.draft && !r.prerelease);
             published.sort((a, b) => {
               const da = new Date(a.published_at || a.created_at);
               const db = new Date(b.published_at || b.created_at);

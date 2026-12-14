@@ -2,7 +2,7 @@ name: 'Submit to Microsoft Security Intelligence'
 
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
 
 permissions:
@@ -11,6 +11,7 @@ permissions:
 jobs:
   print-reminder:
     name: Submit a file for malware analysis
+    if: github.event_name != 'release' || github.event.release.prerelease == false
     runs-on: ubuntu-latest
     steps:
       - name: Form
