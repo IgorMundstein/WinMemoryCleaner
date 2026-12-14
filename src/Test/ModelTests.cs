@@ -665,6 +665,16 @@ namespace WinMemoryCleaner.Test
                 readOnlyItem.Value = 42;
                 Assert.AreEqual(0, readOnlyItem.Value);
             }
+
+            [Test]
+            public void ToolTip_DefaultAndExplicitValue_AreAssignedCorrectly()
+            {
+                var defaultItem = new ObservableItem<bool>("DefaultItem", () => true, null);
+                var itemWithToolTip = new ObservableItem<bool>("TooltipItem", () => true, null, true, "Tooltip content");
+
+                Assert.IsNull(defaultItem.ToolTip);
+                Assert.AreEqual("Tooltip content", itemWithToolTip.ToolTip);
+            }
         }
     }
 }

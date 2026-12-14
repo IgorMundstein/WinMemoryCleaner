@@ -1,9 +1,14 @@
 - Added BETA indicator to the window title for pre-release builds
 - Added external Dark and Light JSON theme resources with safe fallback loading
+- Added fork-safe localization validation in CI and updated translation request rules
+- Added localized two-paragraph hover tooltips for memory areas across all languages
+- Added separate Serbian (Cyrillic) and Serbian (Latin) localizations with fallback for legacy settings
 - Added support for Tamil language ([#216](https://github.com/IgorMundstein/WinMemoryCleaner/issues/216))
+- Changed default memory areas to a safer, balanced selection (Combined Page List, Registry Cache, Standby List low priority, System File Cache, and Working Set)
 - Fixed auto-update check error on Windows 10 LTSC 2019 and when auto-update is disabled ([#174](https://github.com/IgorMundstein/WinMemoryCleaner/issues/174))
 - Fixed command-line memory optimization argument parsing and isolated silent runs from auto-update ([#185](https://github.com/IgorMundstein/WinMemoryCleaner/issues/185))
 - Fixed crash when reopening the window from the system tray in Parallels Coherence mode ([#175](https://github.com/IgorMundstein/WinMemoryCleaner/issues/175))
+- Fixed long-running hang/deadlock risk from GC.WaitForPendingFinalizers(), handle leaks, and Windows Service stop/uninstall edge cases
 - Fixed single-instance activation when the app is hidden in the system tray or running in expanded mode ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213)) ([#214](https://github.com/IgorMundstein/WinMemoryCleaner/issues/214))
 - Fixed system tray icon disappearing or failing to appear after Windows logon ([#193](https://github.com/IgorMundstein/WinMemoryCleaner/issues/193)) ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213))
 - Fixed tray notification deadlock, background monitor CPU spin, and UI freeze after optimization ([#183](https://github.com/IgorMundstein/WinMemoryCleaner/issues/183)) ([#190](https://github.com/IgorMundstein/WinMemoryCleaner/issues/190)) ([#192](https://github.com/IgorMundstein/WinMemoryCleaner/issues/192)) ([#211](https://github.com/IgorMundstein/WinMemoryCleaner/issues/211))
@@ -14,3 +19,4 @@
 - Replaced Donation dialog with Support window across all localizations
 - UI & Code enhancements
 - Updated documentation, CI/CD workflows, and Korean, Serbian, and Slovenian translations ([#182](https://github.com/IgorMundstein/WinMemoryCleaner/issues/182))
+- Updated README and website with transparent Windows memory guidance and official source/signature verification

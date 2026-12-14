@@ -6,6 +6,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
@@ -70,6 +71,7 @@ namespace WinMemoryCleaner
             else
             {
                 _memoryService.OnOptimizeProgressUpdate += OnOptimizeProgressUpdate;
+                Localizer.StaticPropertyChanged += OnLocalizerStaticPropertyChanged;
 
                 Computer.OperatingSystem = OperatingSystemService.OperatingSystem;
                 UseHotkey = Settings.UseHotkey;
@@ -440,22 +442,23 @@ namespace WinMemoryCleaner
                 {
                     var items = new List<ObservableItem<bool>>();
 
-                    Action<string, Enums.Memory.Areas, bool> add = (name, area, isEnabled) => items.Add(new ObservableItem<bool>
+                    Action<string, Enums.Memory.Areas, bool, string> add = (name, area, isEnabled, toolTip) => items.Add(new ObservableItem<bool>
                         (
                             name,
                             () => (MemoryAreas & area) == area,
                             (value) => UpdateMemoryArea(area, value),
-                            isEnabled
+                            isEnabled,
+                            toolTip
                         ));
 
-                    add(Localizer.String.CombinedPageList, Enums.Memory.Areas.CombinedPageList, Computer.OperatingSystem.HasCombinedPageList);
-                    add(Localizer.String.ModifiedFileCache, Enums.Memory.Areas.ModifiedFileCache, Computer.OperatingSystem.HasModifiedFileCache);
-                    add(Localizer.String.ModifiedPageList, Enums.Memory.Areas.ModifiedPageList, Computer.OperatingSystem.HasModifiedPageList);
-                    add(Localizer.String.RegistryCache, Enums.Memory.Areas.RegistryCache, Computer.OperatingSystem.HasRegistryHive);
-                    add(Localizer.String.StandbyList, Enums.Memory.Areas.StandbyList, Computer.OperatingSystem.HasStandbyList);
-                    add(Localizer.String.StandbyListLowPriority, Enums.Memory.Areas.StandbyListLowPriority, Computer.OperatingSystem.HasStandbyList);
-                    add(Localizer.String.SystemFileCache, Enums.Memory.Areas.SystemFileCache, Computer.OperatingSystem.HasSystemFileCache);
-                    add(Localizer.String.WorkingSet, Enums.Memory.Areas.WorkingSet, Computer.OperatingSystem.HasWorkingSet);
+                    add(Localizer.String.CombinedPageList, Enums.Memory.Areas.CombinedPageList, Computer.OperatingSystem.HasCombinedPageList, Localizer.String.CombinedPageListDescription);
+                    add(Localizer.String.ModifiedFileCache, Enums.Memory.Areas.ModifiedFileCache, Computer.OperatingSystem.HasModifiedFileCache, Localizer.String.ModifiedFileCacheDescription);
+                    add(Localizer.String.ModifiedPageList, Enums.Memory.Areas.ModifiedPageList, Computer.OperatingSystem.HasModifiedPageList, Localizer.String.ModifiedPageListDescription);
+                    add(Localizer.String.RegistryCache, Enums.Memory.Areas.RegistryCache, Computer.OperatingSystem.HasRegistryHive, Localizer.String.RegistryCacheDescription);
+                    add(Localizer.String.StandbyList, Enums.Memory.Areas.StandbyList, Computer.OperatingSystem.HasStandbyList, Localizer.String.StandbyListDescription);
+                    add(Localizer.String.StandbyListLowPriority, Enums.Memory.Areas.StandbyListLowPriority, Computer.OperatingSystem.HasStandbyList, Localizer.String.StandbyListLowPriorityDescription);
+                    add(Localizer.String.SystemFileCache, Enums.Memory.Areas.SystemFileCache, Computer.OperatingSystem.HasSystemFileCache, Localizer.String.SystemFileCacheDescription);
+                    add(Localizer.String.WorkingSet, Enums.Memory.Areas.WorkingSet, Computer.OperatingSystem.HasWorkingSet, Localizer.String.WorkingSetDescription);
 
                     _memoryAreaItems = new ObservableCollection<ObservableItem<bool>>(items.OrderBy(item => item.Name));
                 }
@@ -1221,6 +1224,8 @@ namespace WinMemoryCleaner
         {
             if (disposing)
             {
+                Localizer.StaticPropertyChanged -= OnLocalizerStaticPropertyChanged;
+
                 if (_cancellationTokenSource != null)
                 {
                     try
@@ -1448,6 +1453,18 @@ namespace WinMemoryCleaner
                 {
                     Logger.Debug(e);
                 }
+            }
+        }
+
+        private void OnLocalizerStaticPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e != null && string.IsNullOrEmpty(e.PropertyName))
+            {
+                _memoryAreaItems = null;
+                _trayIconItems = null;
+
+                RaisePropertyChanged(() => MemoryAreaItems);
+                RaisePropertyChanged(() => TrayIconItems);
             }
         }
 

@@ -19,11 +19,11 @@
     <meta content="#0d1117" name="theme-color">
     <meta content="strict-origin-when-cross-origin" name="referrer">
     <meta content="Igor Mundstein" name="author">
-    <meta content="This free RAM cleaner uses native Windows features to efficiently clear memory areas. A compact, portable, and smart application for your computer." name="description">
-    <meta content="RAM cleaner, memory cleaner, Windows optimization, free software, open source, memory management, PC performance, foss, memory-management, memory-optimization, windows-optimization-tool, admin" name="keywords">
+    <meta content="Free, open-source, portable Windows GUI, CLI, and Service interface to native Windows memory management APIs—an automatable open-source counterpart to Sysinternals RAMMap." name="description">
+    <meta content="RAM cleaner, memory cleaner, Windows memory management, free software, open source, RAMMap alternative, EmptyWorkingSet, NtSetSystemInformation, foss, windows utility, admin" name="keywords">
 
     <link href="https://winmemorycleaner.com/" rel="canonical">
-    <meta content="This free RAM cleaner uses native Windows features to efficiently clear memory areas. A compact, portable, and smart application for your computer." property="og:description">
+    <meta content="Free, open-source, portable Windows GUI, CLI, and Service interface to native Windows memory management APIs—an automatable open-source counterpart to Sysinternals RAMMap." property="og:description">
     <meta content="https://winmemorycleaner.com/assets/images/win-memory-cleaner-ad.png" property="og:image">
     <meta content="Windows Memory Cleaner" property="og:site_name">
     <meta content="Windows Memory Cleaner" property="og:title">
@@ -31,7 +31,7 @@
     <meta content="https://winmemorycleaner.com/" property="og:url">
 
     <meta content="summary_large_image" name="twitter:card">
-    <meta content="This free RAM cleaner uses native Windows features to efficiently clear memory areas. A compact, portable, and smart application for your computer." name="twitter:description">
+    <meta content="Free, open-source, portable Windows GUI, CLI, and Service interface to native Windows memory management APIs—an automatable open-source counterpart to Sysinternals RAMMap." name="twitter:description">
     <meta content="https://winmemorycleaner.com/assets/images/win-memory-cleaner-ad.png" name="twitter:image">
     <meta content="Windows Memory Cleaner" name="twitter:title">
 
@@ -43,7 +43,7 @@
       "applicationCategory":"Utility",
       "operatingSystem":"Windows",
       "url":"https://winmemorycleaner.com/",
-      "description":"This free RAM cleaner uses native Windows features to efficiently clear memory areas, helping to resolve slow performance caused by programs that fail to release allocated memory.",
+      "description":"Free, open-source, portable Windows GUI, CLI, and Windows Service interface to native Windows memory management APIs (EmptyWorkingSet, FlushFileBuffers, NtSetSystemInformation, SetSystemFileCacheSize).",
       "license":"https://github.com/IgorMundstein/WinMemoryCleaner/blob/main/LICENSE",
       "author":{"@type":"Person","name":"Igor Mundstein"},
       "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}
@@ -218,6 +218,49 @@
                 radial-gradient(circle at bottom left, rgba(139, 92, 246, 0.10), transparent 50%);
         }
 
+        .info-card {
+            background-color: rgba(17, 24, 39, 0.55);
+            border: 1px solid var(--color-border);
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+        }
+
+        .info-card-warn {
+            background-color: rgba(120, 53, 15, 0.22);
+            border: 1px solid #92400e;
+            border-radius: 0.75rem;
+            padding: 1.25rem 1.5rem;
+        }
+
+        .info-list {
+            color: var(--color-text-primary);
+            font-size: 0.9375rem;
+            line-height: 1.65;
+            list-style: disc;
+            padding-left: 1.25rem;
+        }
+
+        .info-list li {
+            margin-bottom: 0.5rem;
+        }
+
+        .inline-code {
+            background: rgba(0, 0, 0, 0.55);
+            border: 1px solid var(--color-border);
+            border-radius: 0.25rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+            font-size: 0.85em;
+            padding: 0.1rem 0.35rem;
+        }
+
+        .section-lead {
+            color: var(--color-text-primary);
+            font-size: 1rem;
+            line-height: 1.65;
+            margin: 0 auto 1.5rem auto;
+            max-width: 56rem;
+        }
+
         section[id] {
             scroll-margin-top: 80px;
         }
@@ -246,10 +289,10 @@
     <section class="hero-bg md:py-8 py-8 relative text-white">
         <div class="max-w-screen-xl mx-auto px-4 relative text-center z-10">
             <h1 class="bg-clip-text bg-gradient-to-r font-black from-blue-400 leading-tight md:text-6xl text-4xl text-transparent to-purple-500">
-                Optimize your computer's memory
+                Native Windows Memory Control
             </h1>
             <p class="mb-8 md:text-xl text-gray-300 text-lg">
-                This free RAM cleaner uses native Windows features to efficiently clear memory areas, helping to resolve slow performance caused by programs that fail to release allocated memory.
+                A free, open-source, portable Windows GUI, CLI, and Windows Service interface to native Windows memory management APIs (<code class="inline-code">EmptyWorkingSet</code>, <code class="inline-code">FlushFileBuffers</code>, <code class="inline-code">NtSetSystemInformation</code>, <code class="inline-code">SetSystemFileCacheSize</code>)—an automatable, lightweight open-source counterpart to Sysinternals RAMMap's Empty menu.
             </p>
             <div class="flex flex-col gap-4 items-center justify-center">
                 <div class="flex flex-col gap-4 justify-center sm:flex-row sm:gap-6 w-full">
@@ -282,6 +325,69 @@
 
     <main class="max-w-screen-xl mx-auto px-4">
 
+        <section class="my-8" id="security">
+            <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">Security, Verifiable Builds &amp; Official Sources Only</h2>
+            <div class="info-card-warn mb-8 text-left">
+                <p class="font-bold text-white text-lg">Administrator Privilege Warning — Never Rely on Blind Trust</p>
+                <p class="mt-2 text-gray-300 text-sm">
+                    WinMemoryCleaner runs with Administrator privileges to invoke native Windows kernel memory APIs. The maintainer has zero control over third-party sites, mirrors, repacks, or YouTube links where malicious actors distribute malware or infostealers disguised as <code class="inline-code">WinMemoryCleaner.exe</code>.
+                </p>
+            </div>
+            <div class="gap-8 grid md:grid-cols-2 text-left">
+                <div class="info-card">
+                    <h3 class="feature-title text-xl">Official Sources &amp; Provenance</h3>
+                    <ul class="info-list mt-4">
+                        <li><strong>Official sources only:</strong> <a class="text-blue-400 underline" href="https://github.com/IgorMundstein/WinMemoryCleaner/releases" rel="noopener" target="_blank">GitHub Releases</a>, <a class="text-blue-400 underline" href="https://winmemorycleaner.com/">winmemorycleaner.com</a>, WinGet, Chocolatey, and Scoop.</li>
+                        <li><strong>Public CI/CD builds:</strong> Official binaries are built strictly by public GitHub Actions workflows from auditable open-source code—never uploaded from a personal machine.</li>
+                        <li><strong>SignPath Foundation code signing:</strong> Every official release since v3.0.0 is digitally signed directly from verified CI artifacts and published with SHA-256 checksums (<code class="inline-code">checksums.txt</code>).</li>
+                    </ul>
+                </div>
+                <div class="info-card">
+                    <h3 class="feature-title text-xl">How to Verify Your Download</h3>
+                    <ul class="info-list mt-4">
+                        <li><strong>Windows Explorer (GUI):</strong> Right-click <code class="inline-code">WinMemoryCleaner.exe</code> &rarr; <strong>Properties</strong> &rarr; <strong>Digital Signatures</strong> &rarr; verify a valid signature from <strong>SignPath Foundation</strong>.</li>
+                        <li><strong>PowerShell (CLI):</strong> Check the SHA-256 hash against the release's <code class="inline-code">checksums.txt</code> and verify Authenticode status:</li>
+                    </ul>
+                    <div class="flex flex-col gap-y-2 mt-4 w-full">
+                        <div class="code-block" title="Copy command">
+                            <code>Get-FileHash .\WinMemoryCleaner.exe -Algorithm SHA256</code>
+                            <button class="copy-btn" data-copy="Get-FileHash .\WinMemoryCleaner.exe -Algorithm SHA256" title="Copy command"></button>
+                        </div>
+                        <div class="code-block" title="Copy command">
+                            <code>Get-AuthenticodeSignature .\WinMemoryCleaner.exe</code>
+                            <button class="copy-btn" data-copy="Get-AuthenticodeSignature .\WinMemoryCleaner.exe" title="Copy command"></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="my-8" id="how-windows-memory-works">
+            <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">How Windows Memory Works — When You Need This (and When You Don't)</h2>
+            <p class="section-lead text-center">
+                Modern Windows (10/11) manages RAM effectively for most everyday workloads. <strong>Standby List</strong> memory is already <em>Available RAM</em> reclaimed by the kernel in microseconds without disk I/O. Aggressive or periodic clearing destroys useful read cache and causes soft/hard page faults, CPU spikes, and extra disk reads—blind scheduled or startup cleaning is discouraged for typical users.
+            </p>
+            <div class="gap-8 grid md:grid-cols-2 text-left">
+                <div class="info-card">
+                    <h3 class="feature-title text-xl">When WinMemoryCleaner Is Practically Useful</h3>
+                    <ul class="info-list mt-4">
+                        <li><strong>Leaking apps &amp; C++ libraries:</strong> The real fix belongs to the leaking program and trimming does not reduce Commit Charge, but on-demand trimming acts as a practical band-aid that buys time before freezes or restarts.</li>
+                        <li><strong>Standby List contention:</strong> Heavy browser/AI sessions or asset-streaming games experiencing Standby List contention.</li>
+                        <li><strong>Older or low-RAM hardware:</strong> Systems with limited RAM or legacy Windows versions where manual cache control helps recover headroom.</li>
+                        <li><strong>Deterministic I/O benchmarks:</strong> Scriptable CLI/Service cache flushing for repeatable cold-start diagnostics.</li>
+                    </ul>
+                </div>
+                <div class="info-card">
+                    <h3 class="feature-title text-xl">Which Memory Areas Should I Select?</h3>
+                    <ul class="info-list mt-4">
+                        <li><strong>Balanced defaults (enabled):</strong> <code class="inline-code">Combined Page List</code>, <code class="inline-code">Registry Cache</code>, <code class="inline-code">Standby List (low priority)</code>, <code class="inline-code">System File Cache</code>, and <code class="inline-code">Working Set</code>—reclaims unused working set and lowest-priority cache while keeping hot Standby cache intact and avoiding forced disk flushes.</li>
+                        <li><strong>Aggressive opt-in areas (off by default):</strong> <code class="inline-code">Modified File Cache</code> and <code class="inline-code">Modified Page List</code> trigger synchronous disk writes and SSD wear; full <code class="inline-code">Standby List</code> discards all read cache and forces slower disk re-reads.</li>
+                        <li><strong>Resource Monitor note:</strong> Seeing Standby (blue) turn into Free (light green) only proves the Windows API call ran—not an automatic speedup.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
         <section class="my-8" id="features">
             <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">Features</h2>
             <div class="gap-8 grid lg:grid-cols-3 md:grid-cols-2">
@@ -290,8 +396,8 @@
                         <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                     </svg>
                     <div>
-                        <h3 class="feature-title">Auto Optimization</h3>
-                        <p class="feature-desc">Schedule cleaning by interval or trigger based on free RAM threshold.</p>
+                        <h3 class="feature-title">Optional Auto Optimization</h3>
+                        <p class="feature-desc">Disabled by default; optionally trigger by interval or free RAM threshold when specifically needed.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -300,8 +406,8 @@
                         <path d="M12 18a6 6 0 100-12 6 6 0 000 12z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                     </svg>
                     <div>
-                        <h3 class="feature-title">Cleans 7 Memory Areas</h3>
-                        <p class="feature-desc">Targets specific Windows caches to reclaim memory efficiently.</p>
+                        <h3 class="feature-title">8 Native Memory Areas</h3>
+                        <p class="feature-desc">Safe lower-impact defaults enabled, with localized hover tooltips explaining each API and trade-off.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -310,7 +416,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">Compact Mode</h3>
-                        <p class="feature-desc">Minimal UI for unobtrusive monitoring.</p>
+                        <p class="feature-desc">Minimal UI for unobtrusive physical and virtual memory monitoring.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -318,8 +424,8 @@
                         <path d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                     </svg>
                     <div>
-                        <h3 class="feature-title">Console & Service Modes</h3>
-                        <p class="feature-desc">Run silently for automation or as a Windows service.</p>
+                        <h3 class="feature-title">Console &amp; Service Modes</h3>
+                        <p class="feature-desc">Run silently via CLI arguments for scripts/benchmarks or headless as a Windows service.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -328,7 +434,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">Display Memory Usage</h3>
-                        <p class="feature-desc">Real-time physical & virtual memory usage in UI and tray.</p>
+                        <p class="feature-desc">Real-time physical RAM and virtual memory (commit charge) usage in UI and tray.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -338,7 +444,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">Global Hotkey</h3>
-                        <p class="feature-desc">Trigger cleaning instantly from anywhere.</p>
+                        <p class="feature-desc">Optional on-demand manual trigger from anywhere.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -347,7 +453,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">Multi-Language Support</h3>
-                        <p class="feature-desc">30+ languages; community contributions welcome.</p>
+                        <p class="feature-desc">30+ languages with RTL support; community contributions welcome.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -356,7 +462,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">Process Exclusion List</h3>
-                        <p class="feature-desc">Protect critical apps by excluding them from cleaning.</p>
+                        <p class="feature-desc">Exclude specific apps from Working Set trimming.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -366,7 +472,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">Run on Startup</h3>
-                        <p class="feature-desc">Optional Task Scheduler integration for auto launch.</p>
+                        <p class="feature-desc">Optional Task Scheduler integration (disabled by default).</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -376,7 +482,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">System Tray Customization</h3>
-                        <p class="feature-desc">Configurable tray text, colors, and update cadence.</p>
+                        <p class="feature-desc">Configurable tray text, colors, and threshold alerts.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -384,8 +490,8 @@
                         <path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
                     </svg>
                     <div>
-                        <h3 class="feature-title">Trust & Integrity</h3>
-                        <p class="feature-desc">Signed builds, reproducible workflow artifacts.</p>
+                        <h3 class="feature-title">Verifiable CI &amp; Signing</h3>
+                        <p class="feature-desc">Public GitHub Actions builds, SignPath Foundation signatures, and SHA-256 checksums.</p>
                     </div>
                 </div>
                 <div class="flex items-start space-x-4">
@@ -394,7 +500,7 @@
                     </svg>
                     <div>
                         <h3 class="feature-title">Wide Windows Support</h3>
-                        <p class="feature-desc">From Windows XP / Server 2003 to the latest Windows 11 / Server 2025.</p>
+                        <p class="feature-desc">From Windows XP / Server 2003 to Windows 11 / Server 2025 with zero external dependencies.</p>
                     </div>
                 </div>
             </div>

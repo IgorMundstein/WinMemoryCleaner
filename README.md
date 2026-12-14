@@ -2,9 +2,60 @@
 
 [![](https://img.shields.io/badge/WINDOWS-XP%20%E2%80%93%2011-blue?style=for-the-badge)](#windows-memory-cleaner) [![](https://img.shields.io/badge/SERVER-2003%20%E2%80%93%202025-blue?style=for-the-badge)](#windows-memory-cleaner) [![](https://img.shields.io/github/license/IgorMundstein/WinMemoryCleaner?color=2ea44f&style=for-the-badge)](/LICENSE) [![](https://img.shields.io/github/downloads/IgorMundstein/WinMemoryCleaner/total?color=orange&style=for-the-badge)](https://github.com/IgorMundstein/WinMemoryCleaner/releases/latest)
 
-WMC is a free RAM cleaner that effectively optimizes memory areas by utilizing the native Windows API. This can help improve performance when programs do not properly release allocated memory. Featuring a user-friendly interface and intelligent functionality, this portable application requires no installation; however, it does need administrator privileges to run.
+WMC is a free, open-source, portable Windows GUI, CLI, and Windows Service interface to native Windows memory management APIs (`EmptyWorkingSet`, `FlushFileBuffers`, `NtSetSystemInformation`, and `SetSystemFileCacheSize`)—an automatable, lightweight open-source counterpart to Microsoft Sysinternals RAMMap's **Empty** menu. It requires no installation, has zero external runtime dependencies, and requires administrator privileges to call privileged kernel memory APIs.
 
 [![](./docs/assets/images/main-window.png)](#windows-memory-cleaner)
+
+## 🔒 Security, Verifiable Builds & Official Sources Only
+
+> **⚠️ Administrator Privilege Warning — Never Rely on Blind Trust:** WinMemoryCleaner runs with **Administrator privileges** to invoke native Windows memory APIs. The maintainer has **zero control** over third-party download portals, mirror sites, repacks, forums, or YouTube links where malicious actors distribute malware or infostealers disguised as `WinMemoryCleaner.exe`.
+
+### Official Distribution Channels Only
+
+Download WinMemoryCleaner **exclusively** from these official sources:
+
+- **GitHub Releases:** [github.com/IgorMundstein/WinMemoryCleaner/releases](https://github.com/IgorMundstein/WinMemoryCleaner/releases)
+- **Official Website:** [winmemorycleaner.com](https://winmemorycleaner.com/)
+- **WinGet:** `IgorMundstein.WinMemoryCleaner`
+- **Chocolatey:** `winmemorycleaner`
+- **Scoop:** `extras/winmemorycleaner`
+
+### Verifiable Supply-Chain Provenance
+
+- **Public CI/CD Builds Only:** Official executables are compiled exclusively by public GitHub Actions workflows ([release.yml](/.github/workflows/release.yml)) directly from this auditable open-source repository—never manually compiled and uploaded from a personal machine.
+- **SignPath Code Signing:** Every official release since v3.0.0 is digitally signed via [SignPath Foundation](https://about.signpath.io/product/open-source) directly from verified CI artifacts.
+- **Published Checksums:** Releases publish SHA-256 checksums (`checksums.txt`) so you can verify file integrity independently.
+
+### How to Verify Your Download
+
+**Non-technical users (Windows Explorer):**
+1. Right-click `WinMemoryCleaner.exe` → **Properties** → **Digital Signatures**.
+2. Confirm a valid signature from **SignPath Foundation** (click **Details** to verify *"This digital signature is OK"*).
+
+**Power users (PowerShell):**
+```powershell
+Get-AuthenticodeSignature .\WinMemoryCleaner.exe
+Get-FileHash .\WinMemoryCleaner.exe -Algorithm SHA256
+```
+Compare the SHA-256 hash against the official `checksums.txt` attached to the GitHub Release, and confirm `Status` is `Valid`.
+
+## 🧠 How Windows Memory Works — When You Need This (and When You Don't)
+
+**Be realistic about modern Windows:** On Windows 10 and Windows 11, the OS memory manager already handles RAM effectively for most everyday workloads. Memory listed in the **Standby List** is **Available RAM**—Windows caches recently used files and code there so programs reopen quickly, and the kernel reclaims Standby pages in microseconds without disk I/O whenever an application needs RAM.
+
+- **When you do NOT need this:** Running aggressive or periodic scheduled cleaning on a healthy PC usually *hurts* responsiveness rather than helping. Discarding useful read cache forces soft/hard page faults, CPU spikes, and extra disk reads when applications reload evicted data. **Avoid blind scheduled or startup cleaning unless you have a specific, measured issue.**
+- **When WinMemoryCleaner IS practically useful:**
+  - **Memory-leaking apps or poorly optimized C++ libraries:** While the real fix belongs to the leaking application and trimming working sets does **not** reduce Windows Commit Charge, on-demand trimming can act as a practical band-aid that buys time before freezes or restarts.
+  - **Standby List contention in heavy workloads:** Heavy browser/AI sessions or asset-streaming games that experience Standby List allocation contention.
+  - **Older or low-RAM hardware:** Systems worldwide running 4–16 GB of RAM or legacy Windows versions where manual cache control helps recover headroom before launching a demanding task.
+  - **Deterministic cold-start I/O diagnostics and benchmarks:** Scriptable CLI/Service cache flushing for repeatable cold-cache storage or application startup measurements.
+
+### Which Memory Areas Should I Select?
+
+- **Safe, balanced defaults (enabled out of the box):** `Combined Page List`, `Registry Cache`, `Standby List (low priority)`, `System File Cache`, and `Working Set` — lower-impact areas that reclaim unused working set and lowest-priority cache while preserving hot Standby cache and avoiding forced disk write flushes.
+- **Aggressive / disk-I/O opt-in areas (unchecked by default):**
+  - `Modified File Cache` and `Modified Page List` flush dirty buffers/pages to disk, causing synchronous disk write I/O and extra SSD wear—enable only when specifically needed.
+  - `Standby List` (full) wipes *all* cached Standby pages, causing hard page faults and slower disk re-reads when apps or files reopen; mutually exclusive with `Standby List (low priority)`.
 
 ## 💾 Download
 
@@ -37,23 +88,23 @@ winget install IgorMundstein.WinMemoryCleaner
 | Feature | Description |
 |:---|:---|
 | **Always&nbsp;on&nbsp;Top** | Pins the main application window so it is always visible above other windows. |
-| **Auto&nbsp;Optimization** | Set the app to clean memory automatically, either by period (`Every X hours`) or when free physical RAM drops below a specified threshold (`When free physical memory is below X percent`). |
-| **Auto&nbsp;Update** | Automatically checks for new versions every 24 hours to keep the application up to date. |
-| **Close&nbsp;after&nbsp;Optimization** | The application will automatically close after a memory optimization is completed. |
+| **Auto&nbsp;Optimization** | Optional scheduled cleaning by interval (`Every X hours`) or free physical RAM threshold (`When free physical memory is below X percent`). Disabled by default. |
+| **Auto&nbsp;Update** | Automatically checks for new official GitHub releases every 24 hours. |
+| **Close&nbsp;after&nbsp;Optimization** | Automatically closes the application after a memory optimization completes. |
 | **Close&nbsp;to&nbsp;Notification&nbsp;Area** | Minimizes the app to the system tray instead of closing when the 'X' button is clicked. |
-| **Compact&nbsp;Mode** | Collapse the main window into a minimal view for at-a-glance monitoring. |
-| **Font&nbsp;Size&nbsp;Adjustment** | Customize the font size for different screen sizes and resolutions. |
-| **Global&nbsp;Hotkey** | Trigger an optimization instantly from anywhere with a customizable hotkey (default `CTRL+SHIFT+M`). |
-| **Hotkey&nbsp;Toggle** | Enable or disable the global optimization hotkey independently. |
-| **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian, Slovenian, Spanish, Tamil, Thai, Turkish, and Ukrainian. |
-| **Process&nbsp;Exclusion&nbsp;List** | Build a list of processes to exclude from **Working Set** optimization, protecting critical applications (other global memory areas such as Standby List or System File Cache are unaffected). |
-| **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Limits the app's resource usage by reducing its process priority. This may increase optimization time but can prevent system freezes. |
-| **Run&nbsp;on&nbsp;Startup** | Automatically starts the application when Windows boots by creating a task in the Windows Task Scheduler. |
-| **Show&nbsp;Optimization&nbsp;Notifications** | Display system tray notifications after each optimization, showing the reason and amount of memory freed. |
-| **Show&nbsp;Virtual&nbsp;Memory** | Displays virtual memory (page file) usage in the main window and system tray text. |
-| **Start&nbsp;Menu&nbsp;Shortcut** | Automatically creates a Start Menu shortcut for quick access to the application. |
-| **Start&nbsp;Minimized** | The application will start minimized directly to the system tray. A single-click on the tray icon restores it. |
-| **Tray&nbsp;Icon&nbsp;Customization** | Customize tray icon colors (background, text, warning, danger, optimizing), display memory usage, set threshold levels, and enable middle-click optimization. |
+| **Compact&nbsp;Mode** | Collapses the main window into a minimal view for at-a-glance memory monitoring. |
+| **Font&nbsp;Size&nbsp;Adjustment** | Adjusts UI font size for different screen sizes and DPI settings. |
+| **Global&nbsp;Hotkey** | Triggers a manual optimization from anywhere with a customizable hotkey (default `CTRL+SHIFT+M`, disabled by default). |
+| **Hotkey&nbsp;Toggle** | Enables or disables the global optimization hotkey independently. |
+| **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian (Cyrillic), Serbian (Latin), Slovenian, Spanish, Tamil, Thai, Turkish, and Ukrainian. |
+| **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). |
+| **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Lowers WMC's process priority during optimization to reduce UI/system contention. |
+| **Run&nbsp;on&nbsp;Startup** | Optional Windows Task Scheduler integration to launch at logon (disabled by default). |
+| **Show&nbsp;Optimization&nbsp;Notifications** | Displays system tray notifications after each optimization showing the trigger reason and memory delta. |
+| **Show&nbsp;Virtual&nbsp;Memory** | Displays virtual memory (system commit charge / pagefile limit) usage in the main window and tray tooltip. |
+| **Start&nbsp;Menu&nbsp;Shortcut** | Creates a Start Menu shortcut for quick access to the executable. |
+| **Start&nbsp;Minimized** | Starts minimized directly to the system tray. A single left-click restores the window. |
+| **Tray&nbsp;Icon&nbsp;Customization** | Customizes tray icon colors (background, text, warning, danger, optimizing), optional live memory percentage icon, thresholds, and middle-click trigger. |
 
 ### ↕️ Compact Mode
 
@@ -85,42 +136,29 @@ The application provides quick access and information directly from the system t
 
 ## 🧬 Technical Deep Dive: How It Works
 
-WinMemoryCleaner provides a user-friendly interface for powerful, documented Windows API functions. There are no tricks or secrets—just direct access to the tools needed to manage your system's memory effectively. Each cleaning function targets a specific memory area, and its availability depends on your Windows version.
+WinMemoryCleaner provides a lightweight interface for native Windows memory management APIs (`EmptyWorkingSet`, `FlushFileBuffers`, `NtSetSystemInformation`, and `SetSystemFileCacheSize`)—similar to Microsoft Sysinternals **RAMMap**'s *Empty* menu, with GUI, CLI, and Windows Service automation. Each memory area has concrete OS support requirements and real trade-offs (hover over any area in the app for localized in-app details):
 
-Here’s a breakdown of what each function does and the minimum supported Windows version required to use it:
+| Memory Area | Default | Description & Trade-offs | Windows | Server |
+| :--- | :---: | :--- | :---: | :---: |
+| **Combined&nbsp;Page&nbsp;List** | On | Triggers Windows memory page combining to merge identical physical memory pages. Low impact; may briefly increase CPU usage while Windows scans and merges pages. | 8+ | 2012+ |
+| **Modified&nbsp;File&nbsp;Cache** | Off | **Aggressive:** Flushes pending file-system cache buffers to disk across all fixed volumes. Causes synchronous disk write I/O and extra SSD wear; use only when needed. | XP+ | 2003+ |
+| **Modified&nbsp;Page&nbsp;List** | Off | **Aggressive:** Writes dirty RAM pages to disk (pagefile or mapped files) and moves them to the Standby List. Triggers disk write I/O and SSD wear; does not free RAM on its own without clearing Standby. | Vista+ | 2008+ |
+| **Registry&nbsp;Cache** | On | Flushes idle registry hive data from memory via Windows registry reconciliation. Low impact; subsequent registry lookups may reload flushed keys from disk. | 8.1+ | 2012 R2+ |
+| **Standby&nbsp;List** | Off | **Aggressive:** Discards all cached Standby List pages from RAM. Standby memory is already available cache; clearing it forces hard page faults and slower disk re-reads when apps or files reopen. | Vista+ | 2008+ |
+| **Standby&nbsp;List&nbsp;(low&nbsp;priority)** | On | Discards only the lowest-priority cached pages from the Standby List while preserving higher-priority hot cache. Gentler than clearing the full Standby List; evicted data reloads from disk if needed again. | Vista+ | 2008+ |
+| **System&nbsp;File&nbsp;Cache** | On | Trims the Windows system file cache working set to reclaim cached RAM. Recently accessed system files may need to be re-read from disk, causing temporary I/O overhead. | XP+ | 2003+ |
+| **Working&nbsp;Set** | On | Trims memory from user-mode and system working sets, moving unused pages to Standby or Modified lists. Respects the Process Exclusion List; does not reduce Commit Charge and triggers soft/hard page faults when apps re-access trimmed pages. | XP+ | 2003+ |
 
-| Memory Area | Description | Windows | Server |
-| :--- | :--- | :---: | :---: |
-| **Combined&nbsp;Page&nbsp;List** | Flushes memory blocks from the page-combining list, a memory-saving feature in modern Windows that merges identical pages of memory. | 8+ | 2012+ |
-| **Modified&nbsp;File&nbsp;Cache** | Flushes the volume file cache to disk for all fixed drives, ensuring all pending writes are committed. | XP+ | 2003+ |
-| **Modified&nbsp;Page&nbsp;List** | Writes unsaved pages from RAM to disk and moves the now-saved pages to the standby list. | Vista+ | 2008+ |
-| **Registry&nbsp;Cache** | Flushes registry hives from memory. Hives are logical groups of keys and values that are loaded into memory when the OS starts or a user logs in. | 8.1+ | 2012+ |
-| **Standby&nbsp;List** | Clears the entire Standby List, which contains cached data from closed applications. This aggressive method frees the maximum amount of cached RAM for demanding tasks. | Vista+ | 2008+ |
-| **Standby&nbsp;List&nbsp;(low&nbsp;priority)** | Clears only the lowest-priority pages from the Standby List. This gentle method frees some cached RAM without removing data that Windows considers more important. | Vista+ | 2008+ |
-| **System&nbsp;File&nbsp;Cache** | Flushes the cache Windows uses for its system files, trimming it to release memory. Useful for refreshing the system’s state before launching a memory-intensive application. | XP+ | 2003+ |
-| **Working&nbsp;Set** | Removes memory from all user-mode and system working sets, forcing processes (like games or browsers that hoard memory) to release non-essential RAM. This can reduce stutter and improve responsiveness. | XP+ | 2003+ |
+## 🔎 Observing Native API Execution in Resource Monitor
 
-## 🔴 The Problem: Inefficient Memory Management
+You can inspect what each Windows API call actually changes using Windows' built-in **Resource Monitor**:
 
-Modern operating systems are good at managing memory, but they aren't perfect. Over time, RAM can become cluttered with cached data from closed applications (**Standby List**) or held unnecessarily by running processes (**Working Set**). This leads to system slowdowns, stuttering in applications, and reduced responsiveness, especially on systems with limited RAM.
+1. Open Resource Monitor (`resmon.exe`) and switch to the **Memory** tab.
+2. Observe the blue **Standby** segment (cached files/data already counted as *Available* memory) and the light green **Free** segment (unallocated, empty RAM).
+3. In WinMemoryCleaner, select only `Standby List` and click `Optimize`.
+4. The blue **Standby** segment drops and shifts into the light green **Free** segment.
 
-The market for PC utilities is plagued by "RAM boosters" that use deceptive tricks and offer no real, verifiable benefits, creating deep-seated skepticism among users.
-
-## ✅ The Solution: A Transparent, Evidence-Based Tool
-
-WinMemoryCleaner is the antidote to "snake oil" utilities. It does not use undocumented hacks or harmful tricks. Instead, it provides a clean, user-friendly interface to powerful, **native Windows API functions** that give you direct control over your system's memory. It is a tool built on transparency, proof, and respect for the user.
-
-## 🔎 Proof of Concept: See It Work Yourself
-
-Don't take our word for it. You can verify the effects of this tool using Windows' own **Resource Monitor**.
-
-1. Open Resource Monitor (search `resmon.exe` in the Start Menu).
-2. Go to the **Memory** tab. Observe the blue "Standby" portion of the bar. This is RAM used for caching files from closed programs.
-3. Now, open and close a few large applications (a game, a browser, Photoshop). Watch the blue "Standby" section grow.
-4. In WinMemoryCleaner, select **only the `Standby List`** and click `Optimize`.
-5. Watch the Resource Monitor again. The blue "Standby" memory will instantly drop, and the light green "Free" memory will increase by the same amount.
-
-This is a direct, verifiable demonstration that the application converts cached memory into truly free memory, ready for your next task.
+> **Important Clarification:** Seeing **Standby** (blue) convert into **Free** (light green) only proves that the native Windows API call executed—it is **not** an automatic performance gain. Free RAM sits idle, whereas Standby RAM is instantly reusable cache that Windows reclaims in microseconds when needed. Use full Standby clearing deliberately (for example, during cold-cache I/O benchmarks or specific Standby contention issues), not blindly on a short timer.
 
 ## 🔒 Trust & Integrity
 
@@ -331,22 +369,15 @@ A powerful physical memory usage analysis utility from Microsoft Sysinternals. R
 
 ## ❓ Frequently Asked Questions (FAQ)
 
-### 💭 Is this app still useful on modern PCs, and how is it not 'snake oil'?
+### 💭 Is a memory cleaner still needed on modern Windows, and how is WMC different from 'snake oil'?
 
-This is an excellent question that gets to the core of this project's philosophy.
+**The honest answer:** Most users on healthy Windows 10/11 systems do **not** need a memory cleaner running automatically in the background. Windows already reclaims Standby cache automatically in microseconds without disk I/O, and blindly flushing caches can hurt performance by causing extra page faults and disk reads.
 
-**The short answer:** Yes, it's still useful for a massive number of users, and it's the opposite of snake oil because it's built on transparency and verifiable proof.
+Where WinMemoryCleaner differs from deceptive "RAM boosters" is transparency and control:
 
-**The longer answer:** We've all been burnt. The PC utility market has a dark history of deceptive "boosters" that preyed on users' frustrations. They were the T-Virus of the software world, promising performance but often making things worse with shady, undocumented tricks. That history creates a lot of justified prejudice.
-
-WinMemoryCleaner is the **antivirus serum**. It's not a magical cure-all, but a targeted, clean, and honest tool. Here's why it's different and still relevant:
-
-* **It's for the Majority, Not Just the Elite:** While a brand-new PC with 64GB of RAM might not see a dramatic difference, that's not the reality for the average user. To understand what typical PCs look like, we can look at the Steam Hardware & Software Survey, which collects data from millions of gamers worldwide. According to this survey, the most common amount of RAM is just 16GB. This tool is built for that majority: the student with an 8GB laptop, the gamer on a budget with 16GB, and the developer running multiple virtual machines who needs to reclaim every last megabyte to keep their system running smoothly.
-* **It Gives You Control:** Modern Windows is good at memory management, but it's automated. It doesn't know you're about to launch a massive game and need all available RAM *right now*. This tool lets you make that decision yourself by clearing cached memory (the Standby List) on demand.
-* **It's Verifiable:** As shown in the "Proof of Concept" section, you don't have to trust us blindly. You can use Windows' own tools to see the app working in real-time. We're not hiding anything.
-* **It's Built on Honesty:** The code is open-source, and every function it performs is a documented, native Windows API call. We are simply providing a safe and easy-to-use interface for powerful system maintenance tasks that already exist.
-
-This project exists to serve the users who were left behind by the march of technology, and to restore faith that a utility can be both effective and honest.
+* **Open-Source Native Windows APIs:** Every operation maps directly to native Windows APIs (`EmptyWorkingSet`, `FlushFileBuffers`, `NtSetSystemInformation`, `SetSystemFileCacheSize`)—the same mechanisms exposed manually in Microsoft Sysinternals **RAMMap**.
+* **Practical Band-Aid & Automation Tool:** Useful when dealing with memory-leaking applications (buying time before restarts, while acknowledging trimming does not lower Commit Charge), Standby List contention in heavy workloads, older or low-RAM hardware worldwide (4–16 GB), or repeatable cold-cache I/O benchmarks via CLI/Service mode.
+* **Verifiable Provenance:** Official binaries are built strictly in public GitHub Actions, signed via SignPath Foundation, and accompanied by SHA-256 checksums.
 
 ### 💭 What are the project requirements?
 
@@ -407,7 +438,7 @@ When new versions require translation updates, we may use AI tools to provide a 
 | 🇨🇳&nbsp;Chinese&nbsp;(Traditional) | [Rayden](https://github.com/raydenake22), [rtyrtyrtyqw](https://github.com/rtyrtyrtyqw) | 🇵🇱&nbsp;Polish | [Patryk](https://github.com/Fresta56) |
 | 🇳🇱&nbsp;Dutch | [Jesse](https://github.com/dragonhuntermc), [hax4dazy](https://github.com/hax4dazy) | 🇵🇹&nbsp;Portuguese&nbsp;(Portugal) | AI |
 | 🇫🇷&nbsp;French | [William VINCENT](https://github.com/wixaw) | 🇷🇺&nbsp;Russian | [Ruslan](https://github.com/ruslooob) |
-| 🇩🇪&nbsp;German | [Calvin](https://github.com/Slluxx), [Niklas Englmeier](https://github.com/iamniklas), [Steve](https://github.com/uDEV2019) | 🇷🇸&nbsp;Serbian | [Dragoš Milošević](https://github.com/DragorMilos), [Radoš Milićev](https://github.com/rammba) |
+| 🇩🇪&nbsp;German | [Calvin](https://github.com/Slluxx), [Niklas Englmeier](https://github.com/iamniklas), [Steve](https://github.com/uDEV2019) | 🇷🇸&nbsp;Serbian&nbsp;(Cyrillic&nbsp;&amp;&nbsp;Latin) | [Dragoš Milošević](https://github.com/DragorMilos), [Radoš Milićev](https://github.com/rammba) |
 | 🇬🇷&nbsp;Greek | [Theodoros Katsageorgis](https://github.com/tkatsageorgis) | 🇸🇮&nbsp;Slovenian | [Jadran Rudec](https://github.com/JadranR), [Andrew Poženel](https://github.com/anderlli0053) |
 | 🇮🇱&nbsp;Hebrew | [Eliezer Bloy](https://github.com/eliezerbloy) | 🇪🇸&nbsp;Spanish | [Ajneb Al Revés](https://github.com/AjnebAlReves), [Fran](https://github.com/FrannDzs) |
 | 🇭🇺&nbsp;Hungarian | [gycsisz](https://github.com/gycsisz) | 🇮🇳&nbsp;Tamil | [Deepak Kumar Vasudevan](https://github.com/lavanyadeepak) |

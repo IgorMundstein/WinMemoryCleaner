@@ -110,6 +110,9 @@ namespace WinMemoryCleaner
                     public const string BrazilianPortuguese = "pt-BR";
                     public const string English = "en";
                     public const string EuropeanPortuguese = "pt-PT";
+                    public const string Serbian = "sr";
+                    public const string SerbianCyrillic = "sr-Cyrl";
+                    public const string SerbianLatin = "sr-Latn";
                     public const string SimplifiedChinese = "zh-Hans";
                     public const string TraditionalChinese = "zh-Hant";
                 }

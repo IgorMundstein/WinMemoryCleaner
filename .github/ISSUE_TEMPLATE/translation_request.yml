@@ -33,9 +33,11 @@ body:
         - "🇧🇷 Portuguese (BR)"
         - "🇵🇹 Portuguese (PT)"
         - "🇷🇺 Russian"
-        - "🇷🇸 Serbian"
+        - "🇷🇸 Serbian (Cyrillic)"
+        - "🇷🇸 Serbian (Latin)"
         - "🇸🇮 Slovenian"
         - "🇪🇸 Spanish"
+        - "🇮🇳 Tamil"
         - "🇹🇭 Thai"
         - "🇹🇷 Turkish"
         - "🇺🇦 Ukrainian"
@@ -48,8 +50,9 @@ body:
       description: |
         1.  **Use the source file as a reference:** **[English.json](https://github.com/IgorMundstein/WinMemoryCleaner/blob/main/src/Resources/Localization/English.json)**
         2.  **Follow the guidelines:** For detailed instructions, please see the **[Translation section in the README](https://github.com/IgorMundstein/WinMemoryCleaner?tab=readme-ov-file#-translation)**.
-        3.  **Use neutral language:** Please provide neutral translations that avoid regional slang or cultural specifics.
-        4.  **Attach your file:** You can either paste the content of your `.json` file below or attach the file by dragging it into this text box. If you are adding a new language, please also specify its name.
+        3.  **No credits or links in UI strings:** Do **not** inject translator names, handles, credits, links, or self-promotion into JSON string values—translator credits belong in `README.md`.
+        4.  **Strict parity & clean text:** Keep flat key-value parity with `English.json` in alphabetical order, preserve all format tokens (`{0}`, `{1}`), use neutral wording, and avoid profanity, spam, or off-topic text.
+        5.  **Attach your file:** Paste the content of your `.json` file below or attach it here. If adding a new language, also specify its name.
     validations:
       required: true
   - type: checkboxes
@@ -61,5 +64,7 @@ body:
           required: true
         - label: I have tested my translation locally by creating a `{locale-description}.json` file.
           required: true
-        - label: All translated text is in lowercase as requested (App automatically capitalizes the texts)
+        - label: My file keeps flat key-value parity with English.json (alphabetical keys, preserved `{0}`/`{1}` tokens, UTF-8 without BOM, CRLF).
+          required: true
+        - label: My string values contain no translator names, handles, credits, URLs, HTML tags, profanity, or self-promotion.
           required: true

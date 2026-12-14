@@ -1520,6 +1520,41 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Reset_SetsBalancedDefaultMemoryAreasAndDisablesAutoOptimization()
+            {
+                var originalAreas = Settings.MemoryAreas;
+                var originalAutoInterval = Settings.AutoOptimizationInterval;
+                var originalAutoMemoryUsage = Settings.AutoOptimizationMemoryUsage;
+                var originalRunOnStartup = Settings.RunOnStartup;
+                var originalLanguage = Settings.Language;
+
+                try
+                {
+                    Settings.Reset(true);
+
+                    var expectedDefaultAreas = Enums.Memory.Areas.CombinedPageList |
+                                               Enums.Memory.Areas.RegistryCache |
+                                               Enums.Memory.Areas.StandbyListLowPriority |
+                                               Enums.Memory.Areas.SystemFileCache |
+                                               Enums.Memory.Areas.WorkingSet;
+
+                    Assert.AreEqual(expectedDefaultAreas, Settings.MemoryAreas);
+                    Assert.AreEqual(0, Settings.AutoOptimizationInterval);
+                    Assert.AreEqual(0, Settings.AutoOptimizationMemoryUsage);
+                    Assert.IsFalse(Settings.RunOnStartup);
+                }
+                finally
+                {
+                    Settings.MemoryAreas = originalAreas;
+                    Settings.AutoOptimizationInterval = originalAutoInterval;
+                    Settings.AutoOptimizationMemoryUsage = originalAutoMemoryUsage;
+                    Settings.RunOnStartup = originalRunOnStartup;
+                    Settings.Language = originalLanguage;
+                    Settings.Save();
+                }
+            }
+
+            [Test]
             public void OptimizationKey_CanBeAccessed()
             {
                 Assert.DoesNotThrow(() => { var key = Settings.OptimizationKey; });

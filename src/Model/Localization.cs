@@ -11,7 +11,7 @@ namespace WinMemoryCleaner
     {
         private string _about, _add, _alwaysOnTop, _autoOptimization, _autoOptimizationInterval, _autoUpdate;
         private string _background;
-        private string _close, _closeAfterOptimization, _closeToTheNotificationArea, _collapse, _combinedPageList, _createStartMenuShortcut;
+        private string _close, _closeAfterOptimization, _closeToTheNotificationArea, _collapse, _combinedPageList, _combinedPageListDescription, _createStartMenuShortcut;
         private string _dangerLevel;
         private string _error, _errorAdminPrivilegeRequired, _errorCanNotSaveLog, _errorMemoryAreaOptimizationNotSupported, _errorResetCommand, _everyHour, _exit, _expand;
         private string _free;
@@ -19,16 +19,16 @@ namespace WinMemoryCleaner
         private string _help, _hotkeyIsInUseByOperatingSystem;
         private string _invalid;
         private string _lowMemory;
-        private string _manual, _memoryAreas, _memoryOptimized, _memoryUsage, _minimize, _modifiedFileCache, _modifiedPageList;
+        private string _manual, _memoryAreas, _memoryOptimized, _memoryUsage, _minimize, _modifiedFileCache, _modifiedFileCacheDescription, _modifiedPageList, _modifiedPageListDescription;
         private string _no;
         private string _ok, _optimizationHotkey, _optimize, _optimizeOnMiddleMouseClick, _optimizing;
         private string _physicalMemory, _processExclusionList;
-        private string _reason, _registryCache, _remove, _reset, _resetCommand, _resetConfirmation, _runOnLowPriority, _runOnStartup;
-        private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListLowPriority, _startMinimized, _support, _supportMessage, _supportTitle, _systemFileCache;
+        private string _reason, _registryCache, _registryCacheDescription, _remove, _reset, _resetCommand, _resetConfirmation, _runOnLowPriority, _runOnStartup;
+        private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListDescription, _standbyListLowPriority, _standbyListLowPriorityDescription, _startMinimized, _support, _supportMessage, _supportTitle, _systemFileCache, _systemFileCacheDescription;
         private string _text, _trayIcon;
         private string _updatedToVersion, _used, _useTransparentBackground;
         private string _virtualMemory;
-        private string _warningLevel, _whenFreePhysicalMemoryIsBelow, _workingSet;
+        private string _warningLevel, _whenFreePhysicalMemoryIsBelow, _workingSet, _workingSetDescription;
         private string _yes;
 
         [DataMember]
@@ -113,6 +113,13 @@ namespace WinMemoryCleaner
         {
             get { return _combinedPageList; }
             private set { _combinedPageList = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string CombinedPageListDescription
+        {
+            get { return _combinedPageListDescription; }
+            private set { _combinedPageListDescription = value; }
         }
 
         [DataMember]
@@ -270,10 +277,24 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
+        public string ModifiedFileCacheDescription
+        {
+            get { return _modifiedFileCacheDescription; }
+            private set { _modifiedFileCacheDescription = value; }
+        }
+
+        [DataMember]
         public string ModifiedPageList
         {
             get { return _modifiedPageList; }
             private set { _modifiedPageList = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string ModifiedPageListDescription
+        {
+            get { return _modifiedPageListDescription; }
+            private set { _modifiedPageListDescription = value; }
         }
 
         [DataMember]
@@ -344,6 +365,13 @@ namespace WinMemoryCleaner
         {
             get { return _registryCache; }
             private set { _registryCache = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string RegistryCacheDescription
+        {
+            get { return _registryCacheDescription; }
+            private set { _registryCacheDescription = value; }
         }
 
         [DataMember]
@@ -438,10 +466,24 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
+        public string StandbyListDescription
+        {
+            get { return _standbyListDescription; }
+            private set { _standbyListDescription = value; }
+        }
+
+        [DataMember]
         public string StandbyListLowPriority
         {
             get { return _standbyListLowPriority; }
             private set { _standbyListLowPriority = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string StandbyListLowPriorityDescription
+        {
+            get { return _standbyListLowPriorityDescription; }
+            private set { _standbyListLowPriorityDescription = value; }
         }
 
         [DataMember]
@@ -477,6 +519,13 @@ namespace WinMemoryCleaner
         {
             get { return _systemFileCache; }
             private set { _systemFileCache = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string SystemFileCacheDescription
+        {
+            get { return _systemFileCacheDescription; }
+            private set { _systemFileCacheDescription = value; }
         }
 
         [DataMember]
@@ -540,6 +589,13 @@ namespace WinMemoryCleaner
         {
             get { return _workingSet; }
             private set { _workingSet = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string WorkingSetDescription
+        {
+            get { return _workingSetDescription; }
+            private set { _workingSetDescription = value; }
         }
 
         [DataMember]

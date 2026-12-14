@@ -3,7 +3,6 @@
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
 using System;
-using System.Linq;
 using System.ServiceProcess;
 using System.Threading;
 using System.Timers;
@@ -41,7 +40,26 @@ namespace WinMemoryCleaner
         {
             get
             {
-                return ServiceController.GetServices().Any(sc => string.Equals(sc.ServiceName, Constants.App.Name, StringComparison.OrdinalIgnoreCase));
+                var services = ServiceController.GetServices();
+                var isInstalled = false;
+
+                foreach (var service in services)
+                {
+                    if (service == null)
+                    {
+                        continue;
+                    }
+
+                    using (service)
+                    {
+                        if (!isInstalled && string.Equals(service.ServiceName, Constants.App.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            isInstalled = true;
+                        }
+                    }
+                }
+
+                return isInstalled;
             }
         }
 
@@ -51,18 +69,44 @@ namespace WinMemoryCleaner
             {
                 try
                 {
-                    using (var service = ServiceController.GetServices().First(sc => string.Equals(sc.ServiceName, Constants.App.Name, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        service.Refresh();
+                    var services = ServiceController.GetServices();
+                    var status = Enums.ServiceStatus.NotInstalled;
 
-                        return (Enums.ServiceStatus)service.Status;
+                    foreach (var service in services)
+                    {
+                        if (service == null)
+                        {
+                            continue;
+                        }
+
+                        using (service)
+                        {
+                            if (status == Enums.ServiceStatus.NotInstalled && string.Equals(service.ServiceName, Constants.App.Name, StringComparison.OrdinalIgnoreCase))
+                            {
+                                service.Refresh();
+                                status = (Enums.ServiceStatus)service.Status;
+                            }
+                        }
                     }
+
+                    return status;
                 }
                 catch
                 {
                     return Enums.ServiceStatus.NotInstalled;
                 }
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _timer.Elapsed -= OnTimer;
+                _timer.Dispose();
+            }
+
+            base.Dispose(disposing);
         }
 
         public void OnDebug(string[] args)
@@ -121,6 +165,10 @@ namespace WinMemoryCleaner
                     _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
                     return;
                 }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex);
             }
             finally
             {

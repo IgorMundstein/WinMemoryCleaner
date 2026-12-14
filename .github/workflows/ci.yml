@@ -42,6 +42,10 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/validate-repo.ps1
 
+      - name: Validate localization files
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/validate-localization.ps1
+
       - name: Check for src file changes
         id: check_files
         if: github.event_name == 'pull_request'

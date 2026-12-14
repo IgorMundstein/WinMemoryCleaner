@@ -10,12 +10,13 @@ namespace WinMemoryCleaner
     {
         private bool _isEnabled;
 
-        public ObservableItem(string name, Func<T> getter, Action<T> setter, bool isEnabled = true)
+        public ObservableItem(string name, Func<T> getter, Action<T> setter, bool isEnabled = true, string toolTip = null)
         {
             Getter = getter;
             _isEnabled = isEnabled;
             Name = name;
             Setter = setter;
+            ToolTip = toolTip;
         }
 
         public Func<T> Getter { get; private set; }
@@ -36,6 +37,8 @@ namespace WinMemoryCleaner
         public string Name { get; private set; }
 
         public Action<T> Setter { get; private set; }
+
+        public string ToolTip { get; private set; }
 
         public T Value
         {

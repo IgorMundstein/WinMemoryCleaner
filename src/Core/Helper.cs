@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -245,13 +246,23 @@ namespace WinMemoryCleaner
                 {
                     var link = (ShellInterop.IShellLink)new ShellInterop.ShellLink();
 
-                    link.SetDescription(Constants.App.Title);
-                    link.SetPath(App.Path);
-                    link.SetWorkingDirectory(Path.GetDirectoryName(App.Path));
+                    try
+                    {
+                        link.SetDescription(Constants.App.Title);
+                        link.SetPath(App.Path);
+                        link.SetWorkingDirectory(Path.GetDirectoryName(App.Path));
 
-                    IPersistFile file = (IPersistFile)link;
+                        var file = (IPersistFile)link;
 
-                    file.Save(shortcutPath, false);
+                        file.Save(shortcutPath, false);
+                    }
+                    finally
+                    {
+                        if (Marshal.IsComObject(link))
+                        {
+                            Marshal.FinalReleaseComObject(link);
+                        }
+                    }
                 }
                 else
                 {

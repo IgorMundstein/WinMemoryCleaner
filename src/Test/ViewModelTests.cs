@@ -375,6 +375,52 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void MemoryAreaItems_AllItemsHaveToolTip()
+            {
+                var items = _viewModel.MemoryAreaItems;
+
+                Assert.IsNotNull(items);
+                Assert.AreEqual(8, items.Count);
+
+                foreach (var item in items)
+                {
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(item.ToolTip));
+                }
+            }
+
+            [Test]
+            public void MemoryAreaItems_LanguageSwitch_UpdatesLocalizedToolTips()
+            {
+                var originalLanguage = Localizer.Language;
+
+                try
+                {
+                    var english = Localizer.Languages.Find(language => language.Name == Constants.Win.Locale.Name.English);
+                    var spanish = Localizer.Languages.Find(language => language.Name == "es");
+
+                    Assert.IsNotNull(english);
+                    Assert.IsNotNull(spanish);
+
+                    _viewModel.Language = english;
+                    var englishToolTips = _viewModel.MemoryAreaItems.Select(item => item.ToolTip).ToList();
+
+                    Assert.AreEqual(8, englishToolTips.Count);
+                    Assert.IsTrue(englishToolTips.Contains(Localizer.String.WorkingSetDescription));
+
+                    _viewModel.Language = spanish;
+                    var spanishToolTips = _viewModel.MemoryAreaItems.Select(item => item.ToolTip).ToList();
+
+                    Assert.AreEqual(8, spanishToolTips.Count);
+                    Assert.IsTrue(spanishToolTips.Contains(Localizer.String.WorkingSetDescription));
+                    CollectionAssert.AreNotEquivalent(englishToolTips, spanishToolTips);
+                }
+                finally
+                {
+                    _viewModel.Language = originalLanguage;
+                }
+            }
+
+            [Test]
             public void MemoryAreaItems_ReturnsNonEmptyCollection()
             {
                 var items = _viewModel.MemoryAreaItems;

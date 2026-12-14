@@ -532,6 +532,8 @@ namespace WinMemoryCleaner
                                 ServiceBase.Run(service);
                             }
                         }
+
+                        Shutdown();
                         break;
 
                     case Enums.StartupType.Silent:
@@ -562,26 +564,34 @@ namespace WinMemoryCleaner
 
         private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
         {
-            Logger.Error((Exception)e.ExceptionObject);
+            var exception = e.ExceptionObject as Exception;
+
+            if (exception != null)
+            {
+                Logger.Error(exception);
+            }
+            else if (e.ExceptionObject != null)
+            {
+                Logger.Error(e.ExceptionObject.ToString());
+            }
         }
 
         public static void ReleaseMemory()
         {
-            // Garbage Collector
             try
             {
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced);
-                GC.WaitForPendingFinalizers();
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced);
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized);
             }
             catch
             {
             }
 
-            // Optimize App Working Set
             try
             {
-                NativeMethods.EmptyWorkingSet(Process.GetCurrentProcess().Handle);
+                using (var process = Process.GetCurrentProcess())
+                {
+                    NativeMethods.EmptyWorkingSet(process.Handle);
+                }
             }
             catch (Exception)
             {
@@ -598,8 +608,17 @@ namespace WinMemoryCleaner
                 {
                     var isTaskCreated = false;
 
+                    string tempXmlFile = null;
+
                     try
                     {
+                        string userSid;
+
+                        using (var identity = WindowsIdentity.GetCurrent())
+                        {
+                            userSid = identity != null && identity.User != null ? identity.User.Value : string.Empty;
+                        }
+
                         var taskXml = string.Format
                         (
                             CultureInfo.InvariantCulture,
@@ -651,12 +670,12 @@ namespace WinMemoryCleaner
                             </Task>",
                             SecurityElement.Escape(Constants.App.Title),
                             SecurityElement.Escape(Path),
-                            WindowsIdentity.GetCurrent().User.Value,
+                            userSid,
                             SecurityElement.Escape(string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName)),
                             DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
                         );
 
-                        var tempXmlFile = System.IO.Path.GetTempFileName();
+                        tempXmlFile = System.IO.Path.GetTempFileName();
 
                         File.WriteAllText(tempXmlFile, taskXml, Encoding.Unicode);
 
@@ -677,12 +696,17 @@ namespace WinMemoryCleaner
                         {
                             Logger.Error(string.Format(Localizer.Culture, "XML task creation failed (will attempt fallback). Error: {0}", createResult.Error));
                         }
-
-                        Helper.DeleteFile(tempXmlFile);
                     }
                     catch (Exception ex)
                     {
                         Logger.Error(string.Format(Localizer.Culture, "An exception occurred during XML task creation (will attempt fallback): {0}", ex.GetMessage()));
+                    }
+                    finally
+                    {
+                        if (!string.IsNullOrWhiteSpace(tempXmlFile))
+                        {
+                            Helper.DeleteFile(tempXmlFile);
+                        }
                     }
 
                     if (!isTaskCreated)
@@ -765,29 +789,11 @@ namespace WinMemoryCleaner
 
             try
             {
-                var process = Process.GetCurrentProcess();
-
-                try
-                {
-                    process.PriorityBoostEnabled = priorityBoostEnabled;
-                }
-                catch
-                {
-                }
-
-                try
-                {
-                    process.PriorityClass = processPriorityClass;
-                }
-                catch
-                {
-                }
-
-                foreach (ProcessThread thread in process.Threads)
+                using (var process = Process.GetCurrentProcess())
                 {
                     try
                     {
-                        thread.PriorityBoostEnabled = priorityBoostEnabled;
+                        process.PriorityBoostEnabled = priorityBoostEnabled;
                     }
                     catch
                     {
@@ -795,10 +801,32 @@ namespace WinMemoryCleaner
 
                     try
                     {
-                        thread.PriorityLevel = threadPriorityLevel;
+                        process.PriorityClass = processPriorityClass;
                     }
                     catch
                     {
+                    }
+
+                    foreach (ProcessThread thread in process.Threads)
+                    {
+                        using (thread)
+                        {
+                            try
+                            {
+                                thread.PriorityBoostEnabled = priorityBoostEnabled;
+                            }
+                            catch
+                            {
+                            }
+
+                            try
+                            {
+                                thread.PriorityLevel = threadPriorityLevel;
+                            }
+                            catch
+                            {
+                            }
+                        }
                     }
                 }
             }

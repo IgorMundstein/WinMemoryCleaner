@@ -42,8 +42,10 @@ namespace WinMemoryCleaner
                     {
                         Logger.Error(new Win32Exception(lastError));
                     }
-
-                    _memory = new Memory(memoryStatusEx);
+                    else
+                    {
+                        _memory = new Memory(memoryStatusEx);
+                    }
                 }
                 catch (Exception e)
                 {
@@ -803,14 +805,28 @@ namespace WinMemoryCleaner
                     throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeDebugName));
                 }
 
-                var processes = Process.GetProcesses().Where(process => process != null && !Settings.ProcessExclusionList.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase));
+                var processes = Process.GetProcesses();
 
                 foreach (var process in processes)
                 {
+                    if (process == null)
+                    {
+                        continue;
+                    }
+
                     using (process)
                     {
+                        var processName = string.Empty;
+
                         try
                         {
+                            processName = process.ProcessName;
+
+                            if (Settings.ProcessExclusionList.Contains(processName, StringComparer.OrdinalIgnoreCase))
+                            {
+                                continue;
+                            }
+
                             int lastError;
 
                             if (!EmptyProcessWorkingSet(process.Handle, out lastError))
@@ -825,7 +841,7 @@ namespace WinMemoryCleaner
                         {
                             if (e.NativeErrorCode != Constants.Win.SystemErrorCode.ErrorAccessDenied)
                             {
-                                errors.Append(string.Format(Localizer.Culture, "{0}: {1} | ", process.ProcessName, e.GetMessage()));
+                                errors.Append(string.Format(Localizer.Culture, "{0}: {1} | ", processName, e.GetMessage()));
                             }
                         }
                     }

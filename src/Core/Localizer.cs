@@ -26,14 +26,14 @@ namespace WinMemoryCleaner
 
             try
             {
-                Culture = new CultureInfo(Settings.Language);
+                Culture = new CultureInfo(ResolveCultureName(Settings.Language));
+                Language = new Language(Culture);
             }
             catch
             {
                 Culture = new CultureInfo(Constants.Win.Locale.Name.English);
+                Language = new Language(Culture);
             }
-
-            Language = new Language(Culture);
         }
 
         public static CultureInfo Culture
@@ -76,11 +76,16 @@ namespace WinMemoryCleaner
                     throw;
                 }
 
+                var hadLanguage = _language != null;
+
                 _language = value;
 
                 RaiseStaticPropertyChanged(string.Empty);
 
-                App.ReleaseMemory();
+                if (hadLanguage)
+                {
+                    App.ReleaseMemory();
+                }
             }
         }
 
@@ -127,6 +132,21 @@ namespace WinMemoryCleaner
         }
 
         public static Localization String { get; private set; }
+
+        internal static string ResolveCultureName(string languageName)
+        {
+            if (string.IsNullOrWhiteSpace(languageName))
+            {
+                return Constants.Win.Locale.Name.English;
+            }
+
+            if (string.Equals(languageName, Constants.Win.Locale.Name.Serbian, StringComparison.OrdinalIgnoreCase))
+            {
+                return Constants.Win.Locale.Name.SerbianCyrillic;
+            }
+
+            return languageName;
+        }
 
         private static void Load(Language language)
         {

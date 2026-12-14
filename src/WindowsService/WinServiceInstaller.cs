@@ -60,7 +60,7 @@ namespace WinMemoryCleaner
             // Service recommended settings
             Settings.AutoOptimizationInterval = Settings.AutoOptimizationInterval == 0 ? 24 : Settings.AutoOptimizationInterval;
             Settings.AutoOptimizationMemoryUsage = Settings.AutoOptimizationMemoryUsage == 0 ? 10 : Settings.AutoOptimizationMemoryUsage;
-            Settings.MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.ModifiedFileCache | Enums.Memory.Areas.ModifiedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
+            Settings.MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
             Settings.RunOnPriority = Enums.Priority.Low;
             Settings.RunOnStartup = false;
             Settings.ShowOptimizationNotifications = false;
@@ -98,18 +98,28 @@ namespace WinMemoryCleaner
         {
             if (WinService.IsInstalled)
             {
-                // Processess that blocks service refresh/uninstallation
                 var processesToKill = new[] { "mmc", "procexp", "procexp64", "taskmgr" };
-                var processes = Process.GetProcesses().Where(process => process != null && processesToKill.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase));
+                var processes = Process.GetProcesses();
 
                 foreach (var process in processes)
                 {
-                    try
+                    if (process == null)
                     {
-                        process.Kill();
+                        continue;
                     }
-                    catch
+
+                    using (process)
                     {
+                        try
+                        {
+                            if (processesToKill.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase))
+                            {
+                                process.Kill();
+                            }
+                        }
+                        catch
+                        {
+                        }
                     }
                 }
 
@@ -121,17 +131,34 @@ namespace WinMemoryCleaner
                     Assembly.GetExecutingAssembly().Location
                 });
 
-                // Kill any remaining process
+                int currentProcessId;
+
+                using (var currentProcess = Process.GetCurrentProcess())
+                {
+                    currentProcessId = currentProcess.Id;
+                }
+
                 processes = Process.GetProcessesByName(Constants.App.Name);
 
                 foreach (var process in processes)
                 {
-                    try
+                    if (process == null)
                     {
-                        process.Kill();
+                        continue;
                     }
-                    catch
+
+                    using (process)
                     {
+                        try
+                        {
+                            if (process.Id != currentProcessId)
+                            {
+                                process.Kill();
+                            }
+                        }
+                        catch
+                        {
+                        }
                     }
                 }
             }
