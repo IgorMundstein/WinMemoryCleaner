@@ -100,7 +100,7 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). |
 | **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Lowers WMC's process priority during optimization to reduce UI/system contention. |
 | **Run&nbsp;on&nbsp;Startup** | Optional Windows Task Scheduler integration to launch at logon (disabled by default). |
-| **Show&nbsp;Optimization&nbsp;Notifications** | Displays system tray notifications after each optimization showing the trigger reason and memory delta. |
+| **Show&nbsp;Optimization&nbsp;Notifications** | Displays system tray notifications after each optimization showing the trigger reason and freed memory. |
 | **Show&nbsp;Virtual&nbsp;Memory** | Displays virtual memory (system commit charge / pagefile limit) usage in the main window and tray tooltip. |
 | **Start&nbsp;Menu&nbsp;Shortcut** | Creates a Start Menu shortcut for quick access to the executable. |
 | **Start&nbsp;Minimized** | Starts minimized directly to the system tray. A single left-click restores the window. |
@@ -279,14 +279,14 @@ If you suspect the binary is corrupted, tampered, or the auto-update fails, foll
 - Advanced (recommended best practices):
 
   1. Export current settings (registry): `reg export "HKLM\Software\WinMemoryCleaner" WinMemoryCleaner-reg-backup.reg`
-  2. Download the official release and obtain the published SHA256 from the release notes (if provided).
-  3. Verify the file hash:
+  2. Download `WinMemoryCleaner.exe` and `checksums.txt` from the official GitHub Release.
+  3. Verify the file's SHA-256 hash against the value in `checksums.txt`:
 
      ```powershell
      Get-FileHash .\WinMemoryCleaner.exe -Algorithm SHA256
      ```
 
--   4. Verify the Authenticode signature:
+  4. Verify the Authenticode signature:
 
      ```powershell
      Get-AuthenticodeSignature .\WinMemoryCleaner.exe
