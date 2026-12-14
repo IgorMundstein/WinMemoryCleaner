@@ -1,96 +1,106 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Dependency Injection
-    /// </summary>
     public static class DependencyInjection
     {
-        /// <summary>
-        /// IoC Container
-        /// </summary>
-        public static class Container
+        private static readonly Dictionary<Type, Func<object>> _factories = new Dictionary<Type, Func<object>>();
+        private static readonly Dictionary<Type, object> _singletonInstances = new Dictionary<Type, object>();
+        private static readonly object _lock = new object();
+
+        public static void RegisterInstance<T>(T instance)
         {
-            private static readonly Dictionary<Type, Func<object>> _container = new Dictionary<Type, Func<object>>();
-            private static readonly Dictionary<Type, object> _singleton = new Dictionary<Type, object>();
-
-            /// <summary>
-            /// Registers the specified instance.
-            /// </summary>
-            /// <typeparam name="TImplementation">The type of the implementation.</typeparam>
-            /// <param name="instance">The instance.</param>
-            /// <exception cref="InvalidOperationException"></exception>
-            public static void Register<TImplementation>(TImplementation instance)
+            if (instance == null)
             {
-                var key = typeof(TImplementation);
-
-                if (_container.ContainsKey(key))
-                    throw new InvalidOperationException(string.Format(Localizer.Culture, "{0} is already registered.", key.Name));
-
-                _singleton.Add(typeof(TImplementation), instance);
+                throw new ArgumentNullException("instance");
             }
 
-            /// <summary>
-            /// Registers the specified singleton.
-            /// </summary>
-            /// <typeparam name="TInterface">The type of the interface.</typeparam>
-            /// <typeparam name="TImplementation">The type of the implementation.</typeparam>
-            /// <param name="singleton">if set to <c>true</c> [singleton].</param>
-            /// <exception cref="InvalidOperationException"></exception>
-            public static void Register<TInterface, TImplementation>(bool singleton = false) where TImplementation : TInterface
-            {
-                var key = typeof(TInterface);
+            var key = typeof(T);
 
-                if (_container.ContainsKey(key))
+            lock (_lock)
+            {
+                if (_factories.ContainsKey(key) || _singletonInstances.ContainsKey(key))
+                {
                     throw new InvalidOperationException(string.Format(Localizer.Culture, "{0} is already registered.", key.Name));
+                }
 
-                if (singleton)
-                    _singleton.Add(typeof(TImplementation), null);
-
-                _container.Add(key, () => Resolve<TImplementation>());
+                _singletonInstances.Add(key, instance);
             }
+        }
 
-            /// <summary>
-            /// Resolves the specified type.
-            /// </summary>
-            /// <param name="type">The type.</param>
-            /// <returns></returns>
-            /// <exception cref="InvalidOperationException"></exception>
-            private static object Resolve(Type type)
+        /// <summary>Registers a type mapping for lazy singleton creation.</summary>
+        /// <typeparam name="TInterface">The interface type.</typeparam>
+        /// <typeparam name="TImplementation">The implementation type.</typeparam>
+        /// <exception cref="InvalidOperationException">Thrown when interface is already registered.</exception>
+        public static void RegisterSingleton<TInterface, TImplementation>() where TImplementation : TInterface
+        {
+            var interfaceType = typeof(TInterface);
+            var implementationType = typeof(TImplementation);
+
+            lock (_lock)
             {
-                if (_singleton.ContainsKey(type) && _singleton[type] != null)
-                    return _singleton[type];
+                if (_factories.ContainsKey(interfaceType))
+                {
+                    throw new InvalidOperationException(string.Format(Localizer.Culture, "{0} is already registered.", interfaceType.Name));
+                }
 
-                Func<object> func;
+                _singletonInstances.Add(implementationType, null);
+                _factories.Add(interfaceType, () => Resolve<TImplementation>());
+            }
+        }
+
+        private static object Resolve(Type type)
+        {
+            lock (_lock)
+            {
+                // Check if singleton instance already exists
+                if (_singletonInstances.ContainsKey(type) && _singletonInstances[type] != null)
+                {
+                    return _singletonInstances[type];
+                }
+
+                Func<object> factory;
                 object instance = null;
 
-                if (type.IsInterface && _container.TryGetValue(type, out func))
-                    instance = func();
-
-                if (!type.IsInterface && instance == null)
-                    instance = Activator.CreateInstance(type, type.GetConstructors().SingleOrDefault().GetParameters().Select(p => Resolve(p.ParameterType)).ToArray());
+                // Try to resolve via registered factory (for interfaces)
+                if (type.IsInterface && _factories.TryGetValue(type, out factory))
+                {
+                    instance = factory();
+                }
+                else if (!type.IsInterface && instance == null) // Try to create concrete type via reflection
+                {
+                    var constructor = type.GetConstructors().SingleOrDefault();
+                    if (constructor != null)
+                    {
+                        var parameters = constructor.GetParameters().Select(p => Resolve(p.ParameterType)).ToArray();
+                        instance = Activator.CreateInstance(type, parameters);
+                    }
+                }
 
                 if (instance == null)
+                {
                     throw new InvalidOperationException(string.Format(Localizer.Culture, "{0} is not registered.", type.Name));
+                }
 
-                if (_singleton.ContainsKey(type))
-                    _singleton[type] = instance;
+                // Cache singleton instance
+                if (_singletonInstances.ContainsKey(type))
+                {
+                    _singletonInstances[type] = instance;
+                }
 
                 return instance;
             }
+        }
 
-            /// <summary>
-            /// Resolves this instance.
-            /// </summary>
-            /// <typeparam name="T"></typeparam>
-            /// <returns></returns>
-            public static T Resolve<T>()
-            {
-                return (T)Resolve(typeof(T));
-            }
+        public static T Resolve<T>()
+        {
+            return (T)Resolve(typeof(T));
         }
     }
 }

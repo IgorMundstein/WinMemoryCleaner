@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Collections;
 using System.ComponentModel;
 using System.Configuration.Install;
@@ -9,18 +13,12 @@ using System.ServiceProcess;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Windows Memory Cleaner Service Installer
-    /// </summary>
     [RunInstaller(true)]
     public class WinServiceInstaller : Installer
     {
         private readonly ServiceInstaller _serviceInstaller;
         private readonly ServiceProcessInstaller _processInstaller;
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="WinServiceInstaller" /> class.
-        /// </summary>
         public WinServiceInstaller()
         {
             _processInstaller = new ServiceProcessInstaller
@@ -41,9 +39,6 @@ namespace WinMemoryCleaner
             Installers.Add(_serviceInstaller);
         }
 
-        /// <summary>
-        /// Installs the service
-        /// </summary>
         public static void Install()
         {
             Uninstall();
@@ -56,10 +51,8 @@ namespace WinMemoryCleaner
             });
         }
 
-        /// <summary>
-        /// Raises the <see cref="E:System.Configuration.Install.Installer.AfterInstall" /> event.
-        /// </summary>
-        /// <param name="savedState">An <see cref="T:System.Collections.IDictionary" /> that contains the state of the computer after all the installers contained in the <see cref="P:System.Configuration.Install.Installer.Installers" /> property have completed their installations.</param>
+        /// <summary>Raises the <see cref="Installer.AfterInstall" /> event.</summary>
+        /// <param name="savedState">An <see cref="IDictionary" /> that contains the state of the computer after all the installers contained in the <see cref="Installer.Installers" /> property have completed their installations.</param>
         protected override void OnAfterInstall(IDictionary savedState)
         {
             base.OnAfterInstall(savedState);
@@ -78,13 +71,13 @@ namespace WinMemoryCleaner
 
             // Start service after install
             using (var sc = new ServiceController(_serviceInstaller.ServiceName))
+            {
                 sc.Start();
+            }
         }
 
-        /// <summary>
-        /// Raises the <see cref="E:System.Configuration.Install.Installer.BeforeInstall" /> event.
-        /// </summary>
-        /// <param name="savedState">An <see cref="T:System.Collections.IDictionary" /> that contains the state of the computer before the installers in the <see cref="P:System.Configuration.Install.Installer.Installers" /> property are installed. This <see cref="T:System.Collections.IDictionary" /> object should be empty at this point.</param>
+        /// <summary>Raises the <see cref="Installer.BeforeInstall" /> event.</summary>
+        /// <param name="savedState">An <see cref="IDictionary" /> that contains the state of the computer before the installers in the <see cref="Installer.Installers" /> property are installed. This <see cref="IDictionary" /> object should be empty at this point.</param>
         protected override void OnBeforeInstall(IDictionary savedState)
         {
             Context.Parameters["assemblypath"] = "\"" + Context.Parameters["assemblypath"] + "\" /Service";
@@ -92,10 +85,8 @@ namespace WinMemoryCleaner
             base.OnBeforeInstall(savedState);
         }
 
-        /// <summary>
-        /// Raises the <see cref="E:System.Configuration.Install.Installer.BeforeUninstall" /> event.
-        /// </summary>
-        /// <param name="savedState">An <see cref="T:System.Collections.IDictionary" /> that contains the state of the computer before the installers in the <see cref="P:System.Configuration.Install.Installer.Installers" /> property uninstall their installations.</param>
+        /// <summary>Raises the <see cref=".Installer.BeforeUninstall" /> event.</summary>
+        /// <param name="savedState">An <see cref="IDictionary" /> that contains the state of the computer before the installers in the <see cref="Installer.Installers" /> property uninstall their installations.</param>
         protected override void OnBeforeUninstall(IDictionary savedState)
         {
             Context.Parameters["assemblypath"] = "\"" + Context.Parameters["assemblypath"] + "\" /Service";
@@ -103,9 +94,6 @@ namespace WinMemoryCleaner
             base.OnBeforeUninstall(savedState);
         }
 
-        /// <summary>
-        /// Uninstalls the service
-        /// </summary>
         public static void Uninstall()
         {
             if (WinService.IsInstalled)
@@ -122,7 +110,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
                 }
 
@@ -145,7 +132,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
                 }
             }

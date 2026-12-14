@@ -1,21 +1,18 @@
-﻿using System.Runtime.Serialization;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
+using System.Runtime.Serialization;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Localization (L10N)
-    /// </summary>
     [DataContract]
     public class Localization
     {
-        #region Fields
-
         private string _about, _add, _alwaysOnTop, _autoOptimization, _autoOptimizationInterval, _autoUpdate;
         private string _background;
         private string _close, _closeAfterOptimization, _closeToTheNotificationArea, _collapse, _combinedPageList, _createStartMenuShortcut;
-        private string _dangerLevel, _donate, _donationMessage, _donationTitle;
+        private string _dangerLevel;
         private string _error, _errorAdminPrivilegeRequired, _errorCanNotSaveLog, _errorMemoryAreaOptimizationNotSupported, _errorResetCommand, _everyHour, _exit, _expand;
         private string _free;
         private string _garbageCollector;
@@ -24,19 +21,15 @@ namespace WinMemoryCleaner
         private string _lowMemory;
         private string _manual, _memoryAreas, _memoryOptimized, _memoryUsage, _minimize, _modifiedFileCache, _modifiedPageList;
         private string _no;
-        private string _optimizationHotkey, _optimize, _optimizeOnMiddleMouseClick, _optimizing;
+        private string _ok, _optimizationHotkey, _optimize, _optimizeOnMiddleMouseClick, _optimizing;
         private string _physicalMemory, _processExclusionList;
         private string _reason, _registryCache, _remove, _reset, _resetCommand, _resetConfirmation, _runOnLowPriority, _runOnStartup;
-        private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListLowPriority, _startMinimized, _systemFileCache;
+        private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListLowPriority, _startMinimized, _support, _supportMessage, _supportTitle, _systemFileCache;
         private string _text, _trayIcon;
         private string _updatedToVersion, _used, _useTransparentBackground;
         private string _virtualMemory;
         private string _warningLevel, _whenFreePhysicalMemoryIsBelow, _workingSet;
         private string _yes;
-
-        #endregion
-
-        #region Properties
 
         [DataMember]
         public string About
@@ -134,27 +127,6 @@ namespace WinMemoryCleaner
         {
             get { return _dangerLevel; }
             private set { _dangerLevel = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string Donate
-        {
-            get { return _donate; }
-            private set { _donate = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string DonationMessage
-        {
-            get { return _donationMessage; }
-            private set { _donationMessage = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string DonationTitle
-        {
-            get { return _donationTitle; }
-            private set { _donationTitle = value.Capitalize(); }
         }
 
         [DataMember]
@@ -309,6 +281,13 @@ namespace WinMemoryCleaner
         {
             get { return _no; }
             private set { _no = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string Ok
+        {
+            get { return _ok; }
+            private set { _ok = value.ToUpper(Localizer.Culture); }
         }
 
         [DataMember]
@@ -473,6 +452,27 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
+        public string Support
+        {
+            get { return _support; }
+            private set { _support = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string SupportMessage
+        {
+            get { return _supportMessage; }
+            private set { _supportMessage = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string SupportTitle
+        {
+            get { return _supportTitle; }
+            private set { _supportTitle = value.Capitalize(); }
+        }
+
+        [DataMember]
         public string SystemFileCache
         {
             get { return _systemFileCache; }
@@ -536,7 +536,7 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
-        public string WorkingSet 
+        public string WorkingSet
         {
             get { return _workingSet; }
             private set { _workingSet = value.Capitalize(); }
@@ -548,9 +548,5 @@ namespace WinMemoryCleaner
             get { return _yes; }
             private set { _yes = value.Capitalize(); }
         }
-
-        #endregion
     }
 }
-
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

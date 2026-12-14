@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -7,28 +11,17 @@ using System.Windows.Interop;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Hotkey Service
-    /// </summary>
-    /// <seealso cref="IDisposable" />
     public class HotkeyService : IHotkeyService
     {
-        #region Fields
-
         private readonly bool _isSupported = Environment.OSVersion.Version.Major >= 6; // Minimum supported Windows Vista / Server 2003
         private readonly Dictionary<Hotkey, Action> _registered = new Dictionary<Hotkey, Action>();
 
-        #endregion
-
-        #region Constructors
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="HotkeyService" /> class.
-        /// </summary>
         public HotkeyService()
         {
             if (!_isSupported)
+            {
                 return;
+            }
 
             Keys = new List<Key>
             (
@@ -48,23 +41,14 @@ namespace WinMemoryCleaner
             ComponentDispatcher.ThreadPreprocessMessage += OnThreadPreprocessMessage;
         }
 
-        #endregion
-
-        #region IDisposable
-
-        /// <summary>
-        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
-        /// </summary>
+        /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
         public void Dispose()
         {
             Dispose(true);
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>
-        /// Releases unmanaged and - optionally - managed resources.
-        /// </summary>
-        /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
+        /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
         protected virtual void Dispose(bool disposing)
         {
             if (disposing)
@@ -81,13 +65,11 @@ namespace WinMemoryCleaner
                         }
                         catch
                         {
-                            // ignored
                         }
                     }
                 }
                 catch
                 {
-                    // ignored
                 }
 
                 try
@@ -96,44 +78,21 @@ namespace WinMemoryCleaner
                 }
                 catch
                 {
-                    // ignored
                 }
             }
         }
 
-        #endregion
-
-        #region Properties
-
-        /// <summary>
-        /// Gets the keys.
-        /// </summary>
-        /// <value>
-        /// The keys.
-        /// </value>
         public List<Key> Keys { get; private set; }
 
-        /// <summary>
-        /// Gets the modifiers.
-        /// </summary>
-        /// <value>
-        /// The modifiers.
-        /// </value>
         public Dictionary<ModifierKeys, string> Modifiers { get; private set; }
 
-        #endregion
-
-        #region Methods
-
-        /// <summary>
-        /// Called when the message pump receives a keyboard message.
-        /// </summary>
-        /// <param name="msg">The MSG.</param>
-        /// <param name="handled">if set to <c>true</c> [handled].</param>
+        /// <summary>Called when the message pump receives a keyboard message.</summary>
         private void OnThreadPreprocessMessage(ref MSG msg, ref bool handled)
         {
-            if (msg.message != Constants.Windows.Keyboard.WmHotkey)
+            if (msg.message != Constants.Win.Keyboard.WmHotkey)
+            {
                 return;
+            }
 
             Action action;
             Hotkey hotKey = null;
@@ -152,15 +111,11 @@ namespace WinMemoryCleaner
             }
 
             if (hotKey != null && _registered.TryGetValue(hotKey, out action))
+            {
                 action();
+            }
         }
 
-        /// <summary>
-        /// Registers the specified hotkey.
-        /// </summary>
-        /// <param name="hotkey">The hotkey.</param>
-        /// <param name="action">The action.</param>
-        /// <returns></returns>
         public bool Register(Hotkey hotkey, Action action)
         {
             var result = false;
@@ -168,28 +123,26 @@ namespace WinMemoryCleaner
             try
             {
                 if (!_isSupported || hotkey == null || action == null)
+                {
                     return false;
+                }
 
                 Unregister(hotkey);
 
                 result = NativeMethods.RegisterHotKey(IntPtr.Zero, hotkey.GetHashCode(), (uint)hotkey.Modifiers, (uint)KeyInterop.VirtualKeyFromKey(hotkey.Key));
 
                 if (!_registered.ContainsKey(hotkey))
+                {
                     _registered.Add(hotkey, action);
+                }
             }
             catch
             {
-                // ignored
             }
 
             return result;
         }
 
-        /// <summary>
-        /// Unregisters the specified hotkey.
-        /// </summary>
-        /// <param name="hotkey">The hotkey.</param>
-        /// <returns></returns>
         public bool Unregister(Hotkey hotkey)
         {
             var result = false;
@@ -197,7 +150,9 @@ namespace WinMemoryCleaner
             try
             {
                 if (!_isSupported || hotkey == null)
+                {
                     return false;
+                }
 
                 result = NativeMethods.UnregisterHotKey(IntPtr.Zero, hotkey.GetHashCode());
 
@@ -205,12 +160,9 @@ namespace WinMemoryCleaner
             }
             catch
             {
-                // ignored
             }
 
             return result;
         }
-
-        #endregion
     }
 }

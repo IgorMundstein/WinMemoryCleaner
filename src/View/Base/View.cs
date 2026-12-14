@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,17 +10,8 @@ using System.Windows.Threading;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// View
-    /// </summary>
-    /// <seealso cref="Window" />
     public abstract class View : Window
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="View" /> class.
-        /// </summary>
-        /// <param name="owner">The owner.</param>
-        /// <param name="isDialog">if set to <c>true</c> [is dialog].</param>
         protected View(Window owner = null, bool isDialog = false)
             : base()
         {
@@ -27,23 +22,16 @@ namespace WinMemoryCleaner
             Owner = owner;
 
             if (IsDialog && Owner != null)
+            {
                 WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
 
             // If you need custom centering, use dispatcher (no need for Visibility.Hidden)
             Dispatcher.BeginInvoke(new Action(CenterOverOwner), DispatcherPriority.Loaded);
         }
 
-        /// <summary>
-        /// Gets a value indicating whether this instance is dialog.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if this instance is dialog; otherwise, <c>false</c>.
-        /// </value>
         public bool IsDialog { get; private set; }
 
-        /// <summary>
-        /// Centers over owner.
-        /// </summary>
         protected void CenterOverOwner()
         {
             if (Owner != null)
@@ -53,31 +41,22 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Called when [window closed].
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
         protected void OnWindowClosed(object sender, EventArgs e)
         {
             if (Owner != null)
+            {
                 Owner.IsEnabled = true;
+            }
         }
 
-        /// <summary>
-        /// Called when [window loaded].
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
         protected void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
             if (Owner != null)
+            {
                 Owner.IsEnabled = false;
+            }
         }
 
-        /// <summary>
-        /// Refreshes this instance.
-        /// </summary>
         protected void Refresh()
         {
             // Refresh main window

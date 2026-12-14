@@ -1,4 +1,8 @@
-﻿using Microsoft.Win32;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -6,36 +10,25 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Security.Principal;
 using System.ServiceProcess;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
-using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Windows Memory Cleaner
-    /// </summary>
     public partial class App : IDisposable
     {
-        #region Fields
-
         private static bool _isRunning;
         private static Mutex _mutex;
         private static NotifyIcon _notifyIcon;
         private static readonly List<string> _notifications = new List<string>();
         private static readonly object _showHidelock = new object();
 
-        #endregion
-
-        #region Constructors
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="App" /> class.
-        /// </summary>
         public App()
         {
             // Log
@@ -47,16 +40,6 @@ namespace WinMemoryCleaner
             Dispatcher.UnhandledException += OnDispatcherUnhandledException;
         }
 
-        #endregion
-
-        #region Properties
-
-        /// <summary>
-        /// Gets a value indicating whether this instance is in debug mode.
-        /// </summary>
-        /// <value>
-        /// <c>true</c> if this instance is in debug mode; otherwise, <c>false</c>.
-        /// </value>
         public static bool IsInDebugMode
         {
             get
@@ -69,12 +52,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets a value indicating whether this instance is in design mode.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if this instance is in design mode; otherwise, <c>false</c>.
-        /// </value>
         public static bool IsInDesignMode
         {
             get
@@ -83,33 +60,18 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// App path
-        /// </summary>
         public static string Path { get; private set; }
 
-        /// <summary>
-        /// App version
-        /// </summary>
         public static Version Version { get; private set; }
 
-        #endregion
-
-        #region IDisposable
-
-        /// <summary>
-        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
-        /// </summary>
+        /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
         public void Dispose()
         {
             Dispose(true);
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>
-        /// Releases unmanaged and - optionally - managed resources.
-        /// </summary>
-        /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
+        /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
         protected virtual void Dispose(bool disposing)
         {
             if (disposing)
@@ -122,7 +84,6 @@ namespace WinMemoryCleaner
                 }
                 catch
                 {
-                    // ignored
                 }
 
                 if (_mutex != null)
@@ -133,7 +94,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
 
                     try
@@ -142,7 +102,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
 
                     _mutex = null;
@@ -151,25 +110,23 @@ namespace WinMemoryCleaner
                 try
                 {
                     if (_notifyIcon != null)
+                    {
                         _notifyIcon.Dispose();
+                    }
                 }
                 catch
                 {
-                    // ignored
                 }
             }
         }
 
-        #endregion
-
-        #region Methods
-
         private void Initialize()
         {
             // DI/IOC
-            DependencyInjection.Container.Register<IComputerService, ComputerService>();
-            DependencyInjection.Container.Register<IHotkeyService, HotkeyService>();
-            DependencyInjection.Container.Register<INotificationService, NotificationService>();
+            DependencyInjection.RegisterSingleton<IHotkeyService, HotkeyService>();
+            DependencyInjection.RegisterSingleton<IMemoryService, MemoryService>();
+            DependencyInjection.RegisterSingleton<INotificationService, NotificationService>();
+            DependencyInjection.RegisterSingleton<IOperatingSystem, OperatingSystemService>();
 
             // App properties
             Path = Helper.GetExecutablePath();
@@ -183,33 +140,14 @@ namespace WinMemoryCleaner
 
             // App Migration
             if (!_isRunning)
+            {
                 Migrator.Run();
+            }
 
             // App priority
             SetPriority(Settings.RunOnPriority);
         }
 
-        /// <summary>
-        /// Navigates the specified URI.
-        /// </summary>
-        /// <param name="uri">The URI.</param>
-        public static void Navigate(Uri uri)
-        {
-            if (uri == null)
-                return;
-
-            using (Process.Start(new ProcessStartInfo
-            {
-                FileName = uri.AbsoluteUri,
-                UseShellExecute = true
-            })) { }
-        }
-
-        /// <summary>
-        /// Called when [dispatcher unhandled exception].
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="DispatcherUnhandledExceptionEventArgs" /> instance containing the event data.</param>
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
             e.Handled = true;
@@ -217,11 +155,7 @@ namespace WinMemoryCleaner
             Logger.Error(e.Exception);
         }
 
-        /// <summary>
-        /// Handles power mode changes (suspend/resume from hibernation).
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="PowerModeChangedEventArgs" /> instance containing the event data.</param>
+        /// <summary>Handles power mode changes (suspend/resume from hibernation).</summary>
         private static void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
             try
@@ -233,8 +167,10 @@ namespace WinMemoryCleaner
                         {
                             try
                             {
+                                var operatingSystemService = DependencyInjection.Resolve<IOperatingSystem>();
+
                                 // XP/2003 need more stabilization time before reinitialization
-                                Thread.Sleep(Environment.OSVersion.Version.Major < 6 ? 10000 : 5000);
+                                Thread.Sleep(operatingSystemService.OperatingSystem.IsWindowsXpOrLess ? 10000 : 5000);
 
                                 // Retry logic for handling transient failures during system resume
                                 const int maxRetries = 3;
@@ -245,10 +181,12 @@ namespace WinMemoryCleaner
                                 {
                                     try
                                     {
-                                        var mainViewModel = DependencyInjection.Container.Resolve<MainViewModel>();
+                                        var mainViewModel = DependencyInjection.Resolve<MainViewModel>();
 
                                         if (mainViewModel == null)
+                                        {
                                             throw new InvalidOperationException("MainViewModel could not be resolved from the DI container");
+                                        }
 
                                         mainViewModel.ReinitializeAfterHibernation();
                                         return;
@@ -284,11 +222,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Called when [process exit].
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="EventArgs" /> instance containing the event data.</param>
         private void OnProcessExit(object sender, EventArgs e)
         {
             Dispose();
@@ -296,7 +229,9 @@ namespace WinMemoryCleaner
             try
             {
                 if (Updater.Process != null)
+                {
                     Process.Start(Updater.Process);
+                }
             }
             catch (Exception ex)
             {
@@ -304,12 +239,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Called when [notify icon click].
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="EventArgs" /> instance containing the event data.</param>
-        private void OnNotifyIconClick(object sender, System.Windows.Forms.MouseEventArgs e)
+        private void OnNotifyIconClick(object sender, MouseEventArgs e)
         {
             lock (_showHidelock)
             {
@@ -318,13 +248,15 @@ namespace WinMemoryCleaner
                     // Show/Hide
                     case MouseButtons.Left:
                         if (MainWindow == null)
+                        {
                             return;
+                        }
 
                         if (MainWindow.OwnedWindows.Cast<View>().Any(window => window != null && window.IsDialog))
                         {
                             MainWindow.Activate();
-                            MainWindow.Topmost = true;
-                            MainWindow.Topmost = Settings.AlwaysOnTop;
+                            MainWindow.SetCurrentValue(Window.TopmostProperty, true);
+                            MainWindow.SetCurrentValue(Window.TopmostProperty, Settings.AlwaysOnTop);
 
                             return;
                         }
@@ -333,33 +265,22 @@ namespace WinMemoryCleaner
                         {
                             case Visibility.Collapsed:
                             case Visibility.Hidden:
-                                MainWindow.Show();
-
-                                MainWindow.WindowState = WindowState.Normal;
-
-                                MainWindow.Activate();
-                                MainWindow.Focus();
-
-                                MainWindow.Topmost = true;
-                                MainWindow.Topmost = Settings.AlwaysOnTop;
-                                MainWindow.ShowInTaskbar = true;
-
-                                // Focus the Optimize button when restoring from notification area
-                                MainWindow.Dispatcher.BeginInvoke((Action)(() =>
+                                try
                                 {
-                                    var mainWindow = MainWindow as MainWindow;
-
-                                    if (mainWindow != null)
+                                    ShowAndActivateMainWindow();
+                                }
+                                catch (ArgumentException)
+                                {
+                                    try
                                     {
-                                        var optimizeButton = mainWindow.FindName("Optimize") as UIElement;
-
-                                        if (optimizeButton != null)
-                                        {
-                                            Keyboard.Focus(optimizeButton);
-                                            FocusManager.SetFocusedElement(mainWindow, optimizeButton);
-                                        }
+                                        MainWindow.Close();
                                     }
-                                }), DispatcherPriority.ApplicationIdle);
+                                    finally
+                                    {
+                                        MainWindow = new MainWindow();
+                                        ShowAndActivateMainWindow();
+                                    }
+                                }
                                 break;
 
                             case Visibility.Visible:
@@ -375,21 +296,89 @@ namespace WinMemoryCleaner
                     // Optimize
                     case MouseButtons.Middle:
                         if (!Settings.TrayIconOptimizeOnMiddleMouseClick)
+                        {
                             return;
+                        }
 
-                        var mainViewModel = DependencyInjection.Container.Resolve<MainViewModel>();
+                        var mainViewModel = DependencyInjection.Resolve<MainViewModel>();
 
                         if (mainViewModel.OptimizeCommand.CanExecute(null))
+                        {
                             mainViewModel.OptimizeCommand.Execute(null);
+                        }
+
                         break;
                 }
             }
         }
 
-        /// <summary>
-        /// Raises the <see cref="E:Startup" /> event.
-        /// </summary>
-        /// <param name="startupEvent">The <see cref="StartupEventArgs" /> instance containing the event data.</param>
+        internal static Enums.StartupType ParseStartupArguments(string[] args, Version currentVersion, out Enums.Memory.Areas memoryAreas, out List<string> notifications)
+        {
+            var startupType = Enums.StartupType.App;
+            memoryAreas = Enums.Memory.Areas.None;
+            notifications = new List<string>();
+
+            if (args == null || args.Length == 0)
+            {
+                return startupType;
+            }
+
+            foreach (var rawArg in args)
+            {
+                if (string.IsNullOrWhiteSpace(rawArg))
+                {
+                    continue;
+                }
+
+                var argument = rawArg.Trim().Trim('"').Replace("-", "/").Replace("/", string.Empty).Trim();
+
+                if (string.IsNullOrEmpty(argument))
+                {
+                    continue;
+                }
+
+                // Memory areas to optimize (reject arbitrary numeric values)
+                if (!char.IsDigit(argument[0]))
+                {
+                    Enums.Memory.Areas area;
+
+                    if (Enum.TryParse(argument, true, out area) && area != Enums.Memory.Areas.None)
+                    {
+                        memoryAreas |= area;
+                        startupType = Enums.StartupType.Silent;
+                    }
+                }
+
+                if (argument.Equals(Constants.App.CommandLineArgument.Install, StringComparison.OrdinalIgnoreCase))
+                {
+                    startupType = Enums.StartupType.Installation;
+                }
+                else if (argument.Equals(Constants.App.CommandLineArgument.Reset, StringComparison.OrdinalIgnoreCase))
+                {
+                    startupType = Enums.StartupType.Reset;
+                }
+                else if (argument.Equals(Constants.App.CommandLineArgument.Service, StringComparison.OrdinalIgnoreCase))
+                {
+                    startupType = Enums.StartupType.Service;
+                }
+                else if (argument.Equals(Constants.App.CommandLineArgument.Uninstall, StringComparison.OrdinalIgnoreCase))
+                {
+                    startupType = Enums.StartupType.Uninstallation;
+                }
+                else if (currentVersion != null && argument.Equals(currentVersion.ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    notifications.Add(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, string.Format(Localizer.Culture, Constants.App.VersionFormat, currentVersion.Major, currentVersion.Minor, currentVersion.Build)));
+                }
+            }
+
+            if ((memoryAreas & Enums.Memory.Areas.StandbyList) != 0 && (memoryAreas & Enums.Memory.Areas.StandbyListLowPriority) != 0)
+            {
+                memoryAreas &= ~Enums.Memory.Areas.StandbyListLowPriority;
+            }
+
+            return startupType;
+        }
+
         protected override void OnStartup(StartupEventArgs startupEvent)
         {
             var startupType = Enums.StartupType.App;
@@ -399,42 +388,14 @@ namespace WinMemoryCleaner
                 Initialize();
 
                 var commandLineArguments = startupEvent != null ? startupEvent.Args.Select(arg => arg.Replace("-", "/").Trim()).ToArray() : null;
-                var memoryAreas = Enums.Memory.Areas.None;
+                Enums.Memory.Areas memoryAreas;
+                List<string> parsedNotifications;
 
-                if (commandLineArguments != null)
+                startupType = ParseStartupArguments(commandLineArguments, Version, out memoryAreas, out parsedNotifications);
+
+                if (parsedNotifications.Count > 0)
                 {
-                    // Update to the latest version
-                    Updater.Update(commandLineArguments);
-
-                    // Process command‑line arguments
-                    foreach (var argument in commandLineArguments.Select(arg => arg.Replace("/", string.Empty)))
-                    {
-                        // Memory areas to optimize
-                        Enums.Memory.Areas area;
-
-                        if (Enum.TryParse(argument, true, out area))
-                            memoryAreas |= area;
-
-                        // Startup Type
-                        if (memoryAreas != Enums.Memory.Areas.None)
-                            startupType = Enums.StartupType.Silent;
-
-                        if (argument.Equals(Constants.App.CommandLineArgument.Install, StringComparison.OrdinalIgnoreCase))
-                            startupType = Enums.StartupType.Installation;
-
-                        if (argument.Equals(Constants.App.CommandLineArgument.Reset, StringComparison.OrdinalIgnoreCase))
-                            startupType = Enums.StartupType.Reset;
-
-                        if (argument.Equals(Constants.App.CommandLineArgument.Service, StringComparison.OrdinalIgnoreCase))
-                            startupType = Enums.StartupType.Service;
-
-                        if (argument.Equals(Constants.App.CommandLineArgument.Uninstall, StringComparison.OrdinalIgnoreCase))
-                            startupType = Enums.StartupType.Uninstallation;
-
-                        // Notify version update
-                        if (argument.Equals(Version.ToString()))
-                            _notifications.Add(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build)));
-                    }
+                    _notifications.AddRange(parsedNotifications);
                 }
 
                 switch (startupType)
@@ -446,14 +407,22 @@ namespace WinMemoryCleaner
                             {
                                 var appHandle = NativeMethods.FindWindow(null, Constants.App.Title);
 
-                                if (appHandle != IntPtr.Zero && NativeMethods.IsWindowVisible(appHandle))
+                                if (appHandle == IntPtr.Zero && Version != null)
+                                {
+                                    var versionedTitle = string.Format(Localizer.Culture, "{0} {1}", Constants.App.Title, string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build));
+                                    appHandle = NativeMethods.FindWindow(null, versionedTitle);
+                                }
+
+                                if (appHandle != IntPtr.Zero)
                                 {
                                     int appId;
 
-                                    if (NativeMethods.GetWindowThreadProcessId(appHandle, out appId) != Constants.Windows.SystemErrorCode.ErrorSuccess)
+                                    if (NativeMethods.GetWindowThreadProcessId(appHandle, out appId) != Constants.Win.SystemErrorCode.ErrorSuccess)
+                                    {
                                         NativeMethods.AllowSetForegroundWindow(appId);
+                                    }
 
-                                    NativeMethods.ShowWindowAsync(appHandle, Constants.Windows.ShowWindow.Restore);
+                                    NativeMethods.ShowWindowAsync(appHandle, Constants.Win.ShowWindow.Restore);
                                     NativeMethods.SetForegroundWindow(appHandle);
                                 }
                             }
@@ -463,30 +432,32 @@ namespace WinMemoryCleaner
                             }
                         }
 
+                        if (commandLineArguments != null)
+                        {
+                            // Update to the latest version
+                            Updater.Update(commandLineArguments);
+                        }
+
                         NativeMethods.AllowSetForegroundWindow(Process.GetCurrentProcess().Id);
 
                         // App startup shortcut
                         Helper.StartMenuShortcut(Settings.CreateStartMenuShortcut);
 
                         // Theme
-                        ThemeManager.Theme = Enums.Theme.Dark;
+                        Themer.Theme = Enums.Theme.Dark;
 
                         // Notification Areas
                         _notifyIcon = new NotifyIcon();
                         _notifyIcon.MouseUp += OnNotifyIconClick;
 
                         // DI/IOC
-                        DependencyInjection.Container.Register(_notifyIcon);
+                        DependencyInjection.RegisterInstance(_notifyIcon);
 
                         var mainWindow = new MainWindow();
 
                         if (!Settings.StartMinimized)
                         {
-                            mainWindow.Show();
-                            mainWindow.Activate();
-                            mainWindow.Focus();
-                            mainWindow.Topmost = true;
-                            mainWindow.Topmost = Settings.AlwaysOnTop;
+                            ShowAndActivateMainWindow();
                         }
 
                         // Subscribe to power events
@@ -496,7 +467,7 @@ namespace WinMemoryCleaner
                         foreach (var notification in _notifications)
                         {
                             Logger.Information(notification);
-                            DependencyInjection.Container.Resolve<INotificationService>().Notify(notification);
+                            DependencyInjection.Resolve<INotificationService>().Notify(notification);
                         }
 
                         RunOnStartup(Settings.RunOnStartup);
@@ -533,7 +504,7 @@ namespace WinMemoryCleaner
 
                             Settings.Reset(keepLanguage: true); // Reset settings to defaults while preserving language preference
                             Settings.AutoUpdate = false;        // Disable auto-update to prevent potential update-related issues
-                            
+
                             Settings.Save();
 
                             Logger.Information(Localizer.String.ResetCommand);
@@ -553,14 +524,18 @@ namespace WinMemoryCleaner
                         using (var service = new WinService())
                         {
                             if (IsInDebugMode)
+                            {
                                 service.OnDebug(null);
+                            }
                             else
+                            {
                                 ServiceBase.Run(service);
+                            }
                         }
                         break;
 
                     case Enums.StartupType.Silent:
-                        DependencyInjection.Container.Resolve<IComputerService>().Optimize(Enums.Memory.Optimization.Reason.Manual, memoryAreas);
+                        DependencyInjection.Resolve<IMemoryService>().Optimize(Enums.Memory.Optimization.Reason.Manual, memoryAreas);
 
                         Shutdown();
                         break;
@@ -577,25 +552,19 @@ namespace WinMemoryCleaner
                 Logger.Error(e);
 
                 if (startupType == Enums.StartupType.App)
+                {
                     ShowDialog(e);
+                }
 
                 Shutdown(true);
             }
         }
 
-        /// <summary>
-        /// Called when [unhandled exception].
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="UnhandledExceptionEventArgs" /> instance containing the event data.</param>
         private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
         {
             Logger.Error((Exception)e.ExceptionObject);
         }
 
-        /// <summary>
-        /// Releases the app memory
-        /// </summary>
         public static void ReleaseMemory()
         {
             // Garbage Collector
@@ -607,7 +576,6 @@ namespace WinMemoryCleaner
             }
             catch
             {
-                // ignored
             }
 
             // Optimize App Working Set
@@ -617,18 +585,15 @@ namespace WinMemoryCleaner
             }
             catch (Exception)
             {
-                // ignored
             }
         }
 
-        /// <summary>
-        /// Runs the app on startup
-        /// </summary>
-        /// <param name="enable">if set to <c>true</c> [enable].</param>
         public static void RunOnStartup(bool enable)
         {
             try
             {
+                var operatingSystemService = DependencyInjection.Resolve<IOperatingSystem>();
+
                 if (enable)
                 {
                     var isTaskCreated = false;
@@ -636,83 +601,81 @@ namespace WinMemoryCleaner
                     try
                     {
                         var taskXml = string.Format
-                            (
-                                CultureInfo.InvariantCulture,
-                                @"<?xml version=""1.0"" encoding=""UTF-16""?>
-                                <Task version=""1.2""
-	                                xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
-	                                <RegistrationInfo>
-		                                <Author>{3}</Author>
-		                                <Description>Runs {0} at logon.</Description>
-		                                <Date>{4}</Date>
-	                                </RegistrationInfo>
-	                                <Triggers>
-		                                <LogonTrigger>
-			                                <Enabled>true</Enabled>
-		                                </LogonTrigger>
-	                                </Triggers>
-	                                <Principals>
-		                                <Principal id=""Author"">
-			                                <UserId>{2}</UserId>
-			                                <LogonType>InteractiveToken</LogonType>
-			                                <RunLevel>HighestAvailable</RunLevel>
-		                                </Principal>
-	                                </Principals>
-	                                <Settings>
-		                                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-		                                <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-		                                <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-		                                <AllowHardTerminate>true</AllowHardTerminate>
-		                                <StartWhenAvailable>true</StartWhenAvailable>
-		                                <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-		                                <IdleSettings>
-			                                <WaitTimeout>PT10M</WaitTimeout>
-			                                <StopOnIdleEnd>false</StopOnIdleEnd>
-			                                <RestartOnIdle>false</RestartOnIdle>
-		                                </IdleSettings>
-		                                <AllowStartOnDemand>true</AllowStartOnDemand>
-		                                <Enabled>true</Enabled>
-		                                <Hidden>false</Hidden>
-		                                <RunOnlyIfIdle>false</RunOnlyIfIdle>
-		                                <WakeToRun>false</WakeToRun>
-		                                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-		                                <Priority>7</Priority>
-	                                </Settings>
-	                                <Actions Context=""Author"">
-		                                <Exec>
-			                                <Command>""{1}""</Command>
-		                                </Exec>
-	                                </Actions>
-                                </Task>",
-                                Constants.App.Title,
-                                Path,
-                                WindowsIdentity.GetCurrent().User.Value,
-                                string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName),
-                                DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
-                            );
+                        (
+                            CultureInfo.InvariantCulture,
+                            @"<?xml version=""1.0"" encoding=""UTF-16""?>
+                            <Task version=""1.2""
+	                            xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+	                            <RegistrationInfo>
+		                            <Author>{3}</Author>
+		                            <Description>Runs {0} at logon.</Description>
+		                            <Date>{4}</Date>
+	                            </RegistrationInfo>
+	                            <Triggers>
+		                            <LogonTrigger>
+			                            <Enabled>true</Enabled>
+		                            </LogonTrigger>
+	                            </Triggers>
+	                            <Principals>
+		                            <Principal id=""Author"">
+			                            <UserId>{2}</UserId>
+			                            <LogonType>InteractiveToken</LogonType>
+			                            <RunLevel>HighestAvailable</RunLevel>
+		                            </Principal>
+	                            </Principals>
+	                            <Settings>
+		                            <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+		                            <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+		                            <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+		                            <AllowHardTerminate>true</AllowHardTerminate>
+		                            <StartWhenAvailable>true</StartWhenAvailable>
+		                            <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+		                            <IdleSettings>
+			                            <WaitTimeout>PT10M</WaitTimeout>
+			                            <StopOnIdleEnd>false</StopOnIdleEnd>
+			                            <RestartOnIdle>false</RestartOnIdle>
+		                            </IdleSettings>
+		                            <AllowStartOnDemand>true</AllowStartOnDemand>
+		                            <Enabled>true</Enabled>
+		                            <Hidden>false</Hidden>
+		                            <RunOnlyIfIdle>false</RunOnlyIfIdle>
+		                            <WakeToRun>false</WakeToRun>
+		                            <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+		                            <Priority>7</Priority>
+	                            </Settings>
+	                            <Actions Context=""Author"">
+		                            <Exec>
+			                            <Command>""{1}""</Command>
+		                            </Exec>
+	                            </Actions>
+                            </Task>",
+                            SecurityElement.Escape(Constants.App.Title),
+                            SecurityElement.Escape(Path),
+                            WindowsIdentity.GetCurrent().User.Value,
+                            SecurityElement.Escape(string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName)),
+                            DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
+                        );
 
-                                var tempXmlFile = System.IO.Path.GetTempFileName();
+                        var tempXmlFile = System.IO.Path.GetTempFileName();
 
-                        File.WriteAllText(tempXmlFile, taskXml);
+                        File.WriteAllText(tempXmlFile, taskXml, Encoding.Unicode);
 
-                        var createStartInfo = new ProcessStartInfo("schtasks")
+                        var createResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
                         {
                             Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile),
                             CreateNoWindow = true,
                             UseShellExecute = false,
                             WindowStyle = ProcessWindowStyle.Hidden,
                             RedirectStandardError = true
-                        };
+                        });
 
-                        using (var createProcess = Process.Start(createStartInfo))
+                        if (createResult.ExitCode == Constants.Win.SystemErrorCode.ErrorSuccess)
                         {
-                            var errorMessage = createProcess.StandardError.ReadToEnd();
-                            createProcess.WaitForExit();
-
-                            if (createProcess.ExitCode == Constants.Windows.SystemErrorCode.ErrorSuccess)
-                                isTaskCreated = true;
-                            else
-                                Logger.Error(string.Format(Localizer.Culture, "XML task creation failed (will attempt fallback). Error: {0}", errorMessage));
+                            isTaskCreated = true;
+                        }
+                        else
+                        {
+                            Logger.Error(string.Format(Localizer.Culture, "XML task creation failed (will attempt fallback). Error: {0}", createResult.Error));
                         }
 
                         Helper.DeleteFile(tempXmlFile);
@@ -726,39 +689,30 @@ namespace WinMemoryCleaner
                     {
                         Logger.Information("Attempting basic fallback method to create startup task.");
 
-                        var createStartInfo = new ProcessStartInfo("schtasks")
+                        var fallbackResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
                         {
                             Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /SC ONLOGON /TN ""{0}"" /TR ""{1}"" /RU ""{2}""", Constants.App.Title, Path, Environment.UserName),
                             CreateNoWindow = true,
                             UseShellExecute = false,
                             WindowStyle = ProcessWindowStyle.Hidden,
                             RedirectStandardError = true
-                        };
+                        });
 
-                        using (var createProcess = Process.Start(createStartInfo))
+                        if (fallbackResult.ExitCode != Constants.Win.SystemErrorCode.ErrorSuccess)
                         {
-                            var errorMessage = createProcess.StandardError.ReadToEnd();
-                            createProcess.WaitForExit();
-
-                            if (createProcess.ExitCode != Constants.Windows.SystemErrorCode.ErrorSuccess)
-                                Logger.Error(string.Format(Localizer.Culture, "Fallback task creation also failed for '{0}'. Error: {1}", Constants.App.Title, errorMessage));
+                            Logger.Error(string.Format(Localizer.Culture, "Fallback task creation also failed for '{0}'. Error: {1}", Constants.App.Title, fallbackResult.Error));
                         }
                     }
                 }
                 else
                 {
-                    var deleteStartInfo = new ProcessStartInfo("schtasks")
+                    operatingSystemService.Run(new ProcessStartInfo("schtasks")
                     {
                         Arguments = string.Format(CultureInfo.InvariantCulture, @"/DELETE /F /TN ""{0}""", Constants.App.Title),
                         CreateNoWindow = true,
                         UseShellExecute = false,
                         WindowStyle = ProcessWindowStyle.Hidden
-                    };
-
-                    using (var deleteProcess = Process.Start(deleteStartInfo))
-                    {
-                        deleteProcess.WaitForExit();
-                    }
+                    });
                 }
             }
             catch (Exception e)
@@ -767,9 +721,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Sets the app priority for the Windows
-        /// </summary>
         public static void SetPriority(Enums.Priority priority)
         {
             bool priorityBoostEnabled;
@@ -810,7 +761,6 @@ namespace WinMemoryCleaner
             }
             catch
             {
-                // ignored
             }
 
             try
@@ -823,7 +773,6 @@ namespace WinMemoryCleaner
                 }
                 catch
                 {
-                    // ignored
                 }
 
                 try
@@ -832,7 +781,6 @@ namespace WinMemoryCleaner
                 }
                 catch
                 {
-                    // ignored
                 }
 
                 foreach (ProcessThread thread in process.Threads)
@@ -843,7 +791,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
 
                     try
@@ -852,34 +799,34 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
                 }
             }
             catch
             {
-                // ignored
             }
         }
 
-        /// <summary>
-        /// Shows a dialog
-        /// </summary>
-        /// <param name="exception">Exception</param>
-        /// <param name="message">The message.</param>
+        /// <summary>Helper to Show, Activate, and Set Focus on the Main Window. Extracts complex UI logic to avoid duplication in the try-catch recovery block.</summary>
+        private void ShowAndActivateMainWindow()
+        {
+            MainWindow.WindowState = WindowState.Normal;
+
+            MainWindow.Show();
+            MainWindow.Activate();
+            MainWindow.Focus();
+
+            MainWindow.SetCurrentValue(Window.TopmostProperty, true);
+            MainWindow.SetCurrentValue(Window.TopmostProperty, Settings.AlwaysOnTop);
+
+            MainWindow.ShowInTaskbar = true;
+        }
+
         private void ShowDialog(Exception exception, string message = null)
         {
             ShowDialog(message ?? exception.GetMessage(), MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
-        /// <summary>
-        /// Shows the dialog.
-        /// </summary>
-        /// <param name="message">The message.</param>
-        /// <param name="button">The button.</param>
-        /// <param name="icon">The icon.</param>
-        /// <param name="defaultResult">The default result.</param>
-        /// <param name="options">The options.</param>
         private void ShowDialog(string message, MessageBoxButton button = MessageBoxButton.OK, MessageBoxImage icon = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.OK, System.Windows.MessageBoxOptions options = System.Windows.MessageBoxOptions.None)
         {
             try
@@ -888,29 +835,25 @@ namespace WinMemoryCleaner
             }
             catch
             {
-                // ignored
             }
         }
 
-        /// <summary>
-        /// Shuts down the app
-        /// </summary>
-        /// <param name="force">if set to <c>true</c> [force].</param>
+        /// <summary>Initiates the termination of the application lifecycle. Attempts a graceful shutdown via the current application instance first; if that fails or is bypassed, enforces an immediate process exit.</summary>
         public static void Shutdown(bool force = false)
         {
-            try
+            if (!force && Current != null)
             {
-                if (force)
-                    Environment.Exit(Constants.Windows.SystemErrorCode.ErrorSuccess);
-                else
+                try
+                {
                     Current.Shutdown();
+                    return;
+                }
+                catch
+                {
+                }
             }
-            catch
-            {
-                Environment.Exit(Constants.Windows.SystemErrorCode.ErrorSuccess);
-            }
-        }
 
-        #endregion
+            Environment.Exit(Constants.Win.SystemErrorCode.ErrorSuccess);
+        }
     }
 }

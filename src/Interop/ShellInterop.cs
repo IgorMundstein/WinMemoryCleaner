@@ -1,25 +1,20 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Windows Shell API
-    /// </summary>
     internal static class ShellInterop
     {
-        #region Classes
-
         [ComImport]
         [Guid("00021401-0000-0000-C000-000000000046")]
         internal class ShellLink
         {
         }
-
-        #endregion
-
-        #region Interfaces
 
         [ComImport]
         [Guid("000214F9-0000-0000-C000-000000000046")]
@@ -45,7 +40,5 @@ namespace WinMemoryCleaner
             void Resolve(IntPtr hwnd, int fFlags);
             void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
         }
-
-        #endregion
     }
 }

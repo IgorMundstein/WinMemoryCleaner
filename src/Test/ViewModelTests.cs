@@ -1,23 +1,27 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
-
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace WinMemoryCleaner.Test
 {
-
     public static class ViewModelTests
     {
-        #region MainViewModel Tests
-
-
         public sealed class MainViewModelTests : IDisposable
         {
-            private IComputerService _computerService;
             private IHotkeyService _hotkeyService;
+            private IMemoryService _memoryService;
             private INotificationService _notificationService;
+            private IOperatingSystem _operatingSystemService;
             private MainViewModel _viewModel;
 
             public MainViewModelTests()
@@ -49,11 +53,12 @@ namespace WinMemoryCleaner.Test
                     typeof(App).GetProperty("Version").SetValue(null, version, null);
                 }
 
-                _computerService = new ComputerService();
                 _hotkeyService = new HotkeyService();
+                _memoryService = new MemoryService(new OperatingSystemService());
                 _notificationService = new NotificationService(new NotifyIcon());
+                _operatingSystemService = new OperatingSystemService();
 
-                _viewModel = new MainViewModel(_computerService, _hotkeyService, _notificationService);
+                _viewModel = new MainViewModel(_hotkeyService, _memoryService, _notificationService, _operatingSystemService);
 
                 // Wait for Computer.Memory to be initialized (with timeout)
                 var maxWait = 50; // 500ms max wait
@@ -67,7 +72,7 @@ namespace WinMemoryCleaner.Test
                 // If still null after waiting, initialize it manually
                 if (_viewModel.Computer.Memory == null)
                 {
-                    _viewModel.Computer.Memory = _computerService.Memory;
+                    _viewModel.Computer.Memory = _memoryService.Memory;
                 }
             }
 
@@ -94,8 +99,6 @@ namespace WinMemoryCleaner.Test
                 GC.SuppressFinalize(this);
             }
 
-            #region Constructor Tests
-
             [Test]
             public void Constructor_InitializesCommands()
             {
@@ -121,10 +124,6 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(1, _viewModel.MemoryUsageThresholds.First());
                 Assert.AreEqual(99, _viewModel.MemoryUsageThresholds.Last());
             }
-
-            #endregion
-
-            #region Property Tests
 
             [Test]
             public void AlwaysOnTop_SetValue_UpdatesSettings()
@@ -517,10 +516,6 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNotEmpty(header);
             }
 
-            #endregion
-
-            #region Command Tests
-
             [Test]
             public void OptimizeCommand_CanExecute_WithValidMemoryAreas_ReturnsTrue()
             {
@@ -554,10 +549,6 @@ namespace WinMemoryCleaner.Test
             {
                 Assert.IsNotNull(_viewModel.ResetSettingsToDefaultConfigurationCommand);
             }
-
-            #endregion
-
-            #region Method Tests
 
             [Test]
             public void ReinitializeAfterHibernation_UpdatesMemory()
@@ -593,10 +584,6 @@ namespace WinMemoryCleaner.Test
                 // After disposal, optimization should definitely not be running
                 Assert.IsFalse(_viewModel.IsOptimizationRunning);
             }
-
-            #endregion
-
-            #region Integration Tests
 
             [Test]
             public void CompactMode_Toggle_RaisesPropertyChanged()
@@ -649,21 +636,15 @@ namespace WinMemoryCleaner.Test
 
                 Assert.IsTrue(_viewModel.CanOptimize);
             }
-
-            #endregion
         }
 
-        #endregion
-
-        #region MessageViewModel Tests
-
-
-        public sealed class MessageViewModelTests : IDisposable
+        public sealed class MessageDialogViewModelTests : IDisposable
         {
             private INotificationService _notificationService;
-            private MessageViewModel _viewModel;
+            private IOperatingSystem _operatingSystemService;
+            private MessageDialogViewModel _viewModel;
 
-            public MessageViewModelTests()
+            public MessageDialogViewModelTests()
             {
                 SetUp();
             }
@@ -671,7 +652,8 @@ namespace WinMemoryCleaner.Test
             public void SetUp()
             {
                 _notificationService = new NotificationService(new NotifyIcon());
-                _viewModel = new MessageViewModel(_notificationService);
+                _operatingSystemService = new OperatingSystemService();
+                _viewModel = new MessageDialogViewModel(_notificationService, _operatingSystemService);
             }
 
             public void Dispose()
@@ -744,17 +726,13 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region DonationViewModel Tests
-
-
-        public sealed class DonationViewModelTests : IDisposable
+        public sealed class SupportViewModelTests : IDisposable
         {
             private INotificationService _notificationService;
-            private DonationViewModel _viewModel;
+            private IOperatingSystem _operatingSystemService;
+            private SupportViewModel _viewModel;
 
-            public DonationViewModelTests()
+            public SupportViewModelTests()
             {
                 SetUp();
             }
@@ -762,7 +740,8 @@ namespace WinMemoryCleaner.Test
             public void SetUp()
             {
                 _notificationService = new NotificationService(new NotifyIcon());
-                _viewModel = new DonationViewModel(_notificationService);
+                _operatingSystemService = new OperatingSystemService();
+                _viewModel = new SupportViewModel(_notificationService, _operatingSystemService);
             }
 
             public void Dispose()
@@ -785,8 +764,400 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
+        [TestFixture]
+        public class ViewModelBehaviorTests
+        {
+            private sealed class FakeHotkeyService : IHotkeyService
+            {
+                public bool RegisterResult { get; set; }
+                public int RegisterCalls { get; private set; }
+                public int UnregisterCalls { get; private set; }
+
+                public FakeHotkeyService()
+                {
+                    RegisterResult = true;
+                    Keys = new List<Key> { Key.M, Key.O };
+                    Modifiers = new Dictionary<ModifierKeys, string>
+                    {
+                        { ModifierKeys.Control | ModifierKeys.Alt, "CTRL + ALT" }
+                    };
+                }
+
+                public List<Key> Keys { get; private set; }
+
+                public Dictionary<ModifierKeys, string> Modifiers { get; private set; }
+
+                public void Dispose()
+                {
+                }
+
+                public bool Register(Hotkey hotkey, Action action)
+                {
+                    RegisterCalls++;
+                    return RegisterResult;
+                }
+
+                public bool Unregister(Hotkey hotkey)
+                {
+                    UnregisterCalls++;
+                    return true;
+                }
+            }
+
+            private sealed class FakeMemoryService : IMemoryService
+            {
+                public Memory Memory { get; set; }
+
+                public FakeMemoryService()
+                {
+                    Memory = Mocker.CreateLowMemoryUsage();
+                }
+
+                public event Action<byte, string> OnOptimizeProgressUpdate;
+
+                public void Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
+                {
+                    RaiseProgress(1, "Step 1");
+                }
+
+                public void RaiseProgress(byte value, string step)
+                {
+                    if (OnOptimizeProgressUpdate != null)
+                    {
+                        OnOptimizeProgressUpdate(value, step);
+                    }
+                }
+            }
+
+            private sealed class FakeNotificationService : INotificationService
+            {
+                public bool ThrowOnLoading { get; set; }
+                public string LastNotificationMessage { get; private set; }
+                public int InitializeCalls { get; private set; }
+                public int UpdateCalls { get; private set; }
+
+                public void Dispose()
+                {
+                }
+
+                public void Initialize()
+                {
+                    InitializeCalls++;
+                }
+
+                public void Loading(bool running)
+                {
+                    if (ThrowOnLoading)
+                    {
+                        throw new InvalidOperationException("loading error");
+                    }
+                }
+
+                public void Notify(string message, string title = null, int timeout = 5, Enums.Icon.Notification icon = Enums.Icon.Notification.None)
+                {
+                    LastNotificationMessage = message;
+                }
+
+                public void Update(Memory memory, bool isOptimizing = false)
+                {
+                    UpdateCalls++;
+                }
+            }
+
+            private sealed class FakeOperatingSystemService : IOperatingSystem
+            {
+                public ProcessStartInfo LastStartInfo { get; private set; }
+
+                public FakeOperatingSystemService(OperatingSystem os = null)
+                {
+                    OperatingSystem = os ?? Mocker.CreateWindows10OS();
+                }
+
+                public OperatingSystem OperatingSystem { get; private set; }
+
+                public ProcessResult Run(ProcessStartInfo startInfo)
+                {
+                    LastStartInfo = startInfo;
+                    return new ProcessResult { ExitCode = 0 };
+                }
+            }
+
+            private sealed class TestableViewModel : ViewModel
+            {
+                public TestableViewModel(INotificationService notificationService, IOperatingSystem operatingSystemService)
+                    : base(notificationService, operatingSystemService)
+                {
+                }
+
+                public void InvokeNotify(string message)
+                {
+                    Notify(message, "Title", 1, Enums.Icon.Notification.Information);
+                }
+            }
+
+            [Test]
+            public void BaseViewModel_NavigateNotifyAndIsBusy_HandleAllPaths()
+            {
+                using (var notification = new FakeNotificationService { ThrowOnLoading = true })
+                {
+                    var os = new FakeOperatingSystemService();
+                    var vm = new TestableViewModel(notification, os);
+
+                    vm.IsBusy = true;
+                    Assert.IsTrue(vm.IsBusy);
+
+                    vm.NavigateUriCommand.Execute(null);
+                    Assert.IsNull(os.LastStartInfo);
+
+                    var uri = new Uri("https://github.com/IgorMundstein/WinMemoryCleaner");
+                    vm.NavigateUriCommand.Execute(uri);
+                    Assert.IsNotNull(os.LastStartInfo);
+                    Assert.AreEqual(uri.AbsoluteUri, os.LastStartInfo.FileName);
+                    Assert.IsTrue(os.LastStartInfo.UseShellExecute);
+
+                    vm.InvokeNotify("Hello");
+                    Assert.AreEqual("Hello", notification.LastNotificationMessage);
+                }
+            }
+
+            [Test]
+            public void MainViewModel_MemoryAreasAndMutualExclusion_UpdateSettings()
+            {
+                var origAreas = Settings.MemoryAreas;
+
+                try
+                {
+                    Settings.MemoryAreas = Enums.Memory.Areas.None;
+
+                    using (var hotkey = new FakeHotkeyService())
+                    using (var notification = new FakeNotificationService())
+                    using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                    {
+                        var items = vm.MemoryAreaItems;
+                        Assert.AreEqual(8, items.Count);
+
+                        foreach (var item in items)
+                        {
+                            item.Value = true;
+                        }
+
+                        var allSet = vm.MemoryAreas;
+                        Assert.IsTrue((allSet & Enums.Memory.Areas.WorkingSet) != 0);
+                        Assert.IsTrue((allSet & Enums.Memory.Areas.StandbyListLowPriority) != 0);
+                        Assert.IsTrue((allSet & Enums.Memory.Areas.StandbyList) == 0);
+
+                        var standbyItem = items.First(i => i.Name == Localizer.String.StandbyList);
+                        standbyItem.Value = true;
+                        Assert.IsTrue((vm.MemoryAreas & Enums.Memory.Areas.StandbyList) != 0);
+                        Assert.IsTrue((vm.MemoryAreas & Enums.Memory.Areas.StandbyListLowPriority) == 0);
+
+                        standbyItem.Value = false;
+                        Assert.IsTrue((vm.MemoryAreas & Enums.Memory.Areas.StandbyList) == 0);
+                    }
+                }
+                finally
+                {
+                    Settings.MemoryAreas = origAreas;
+                    Settings.Save();
+                }
+            }
+
+            [Test]
+            public void MainViewModel_ProcessExclusionHotkeysTrayAndLanguage_UpdateCorrectly()
+            {
+                var origExclusions = Settings.ProcessExclusionList.ToList();
+                var origUseHotkey = Settings.UseHotkey;
+                var origKey = Settings.OptimizationKey;
+                var origMod = Settings.OptimizationModifiers;
+                var origShowMem = Settings.TrayIconShowMemoryUsage;
+                var origTransparent = Settings.TrayIconUseTransparentBackground;
+                var origMiddle = Settings.TrayIconOptimizeOnMiddleMouseClick;
+                var origLang = Localizer.Language;
+                var origDanger = Settings.TrayIconDangerLevel;
+                var origWarning = Settings.TrayIconWarningLevel;
+
+                try
+                {
+                    using (var hotkey = new FakeHotkeyService())
+                    using (var notification = new FakeNotificationService())
+                    {
+                        var memory = new FakeMemoryService();
+                        var os = new FakeOperatingSystemService();
+
+                        using (var vm = new MainViewModel(hotkey, memory, notification, os))
+                        {
+                            vm.AddProcessToExclusionListCommand.Execute("   ");
+                            vm.AddProcessToExclusionListCommand.Execute("FakeAuditProc");
+                            Assert.IsTrue(vm.ProcessExclusionList.Contains("FakeAuditProc"));
+
+                            vm.AddProcessToExclusionListCommand.Execute("FakeAuditProc");
+                            vm.RemoveProcessFromExclusionListCommand.Execute("FakeAuditProc");
+                            Assert.IsFalse(vm.ProcessExclusionList.Contains("FakeAuditProc"));
+
+                            vm.UseHotkey = true;
+                            hotkey.RegisterResult = false;
+                            vm.OptimizationKey = Key.O;
+                            Assert.IsFalse(vm.IsOptimizationKeyValid);
+                            Assert.IsFalse(string.IsNullOrEmpty(notification.LastNotificationMessage));
+
+                            hotkey.RegisterResult = true;
+                            vm.OptimizationModifiers = ModifierKeys.Control | ModifierKeys.Alt;
+                            vm.OptimizationKey = Key.M;
+                            Assert.IsTrue(vm.IsOptimizationKeyValid);
+
+                            var trayItems = vm.TrayIconItems;
+                            Assert.IsTrue(trayItems.Count > 0);
+                            vm.TrayIconShowMemoryUsage = !origShowMem;
+                            vm.TrayIconShowMemoryUsage = origShowMem;
+                            vm.TrayIconUseTransparentBackground = !origTransparent;
+                            vm.TrayIconOptimizeOnMiddleMouseClick = !origMiddle;
+                            vm.TrayIconDangerLevel = 92;
+                            vm.TrayIconWarningLevel = 82;
+                            vm.TrayIconBackgroundColor = new SolidColorBrush(Colors.Black);
+                            vm.TrayIconDangerColor = new SolidColorBrush(Colors.Red);
+                            vm.TrayIconOptimizingColor = new SolidColorBrush(Colors.Blue);
+                            vm.TrayIconTextColor = new SolidColorBrush(Colors.White);
+                            vm.TrayIconWarningColor = new SolidColorBrush(Colors.Orange);
+
+                            var settingItems = vm.SettingItems;
+                            Assert.IsTrue(settingItems.Count > 0);
+
+                            var origAlwaysOnTop = Settings.AlwaysOnTop;
+                            var origInterval = Settings.AutoOptimizationInterval;
+                            var origUsage = Settings.AutoOptimizationMemoryUsage;
+                            var origAutoUpdate = Settings.AutoUpdate;
+                            var origCloseAfter = Settings.CloseAfterOptimization;
+                            var origCloseToTray = Settings.CloseToTheNotificationArea;
+                            var origCompact = Settings.CompactMode;
+                            var origFont = Settings.FontSize;
+                            var origPriority = Settings.RunOnPriority;
+                            var origShowNotif = Settings.ShowOptimizationNotifications;
+                            var origShowVirt = Settings.ShowVirtualMemory;
+                            var origStartMin = Settings.StartMinimized;
+
+                            try
+                            {
+                                vm.AlwaysOnTop = !origAlwaysOnTop;
+                                vm.AutoOptimizationInterval = 2;
+                                vm.AutoOptimizationMemoryUsage = 75;
+                                vm.AutoUpdate = !origAutoUpdate;
+                                vm.CloseAfterOptimization = !origCloseAfter;
+                                vm.CloseToTheNotificationArea = !origCloseToTray;
+                                vm.CompactMode = !origCompact;
+                                vm.FontSize = 14;
+                                vm.RunOnLowPriority = true;
+                                vm.RunOnLowPriority = false;
+                                vm.ShowOptimizationNotifications = !origShowNotif;
+                                vm.ShowVirtualMemory = !origShowVirt;
+                                vm.StartMinimized = !origStartMin;
+                                vm.SelectedProcess = "notepad";
+
+                                Assert.IsFalse(string.IsNullOrEmpty(vm.AutoOptimizationMemoryIntervalDescription));
+                                Assert.IsFalse(string.IsNullOrEmpty(vm.AutoOptimizationMemoryUsageDescription));
+                                Assert.IsFalse(string.IsNullOrEmpty(vm.AutoOptimizationMemoryUsageWarning));
+                                Assert.IsFalse(string.IsNullOrEmpty(vm.PhysicalMemoryHeader));
+                                Assert.IsFalse(string.IsNullOrEmpty(vm.VirtualMemoryHeader));
+                                Assert.IsTrue(vm.CanAddProcessToExclusionList);
+                            }
+                            finally
+                            {
+                                Settings.AlwaysOnTop = origAlwaysOnTop;
+                                Settings.AutoOptimizationInterval = origInterval;
+                                Settings.AutoOptimizationMemoryUsage = origUsage;
+                                Settings.AutoUpdate = origAutoUpdate;
+                                Settings.CloseAfterOptimization = origCloseAfter;
+                                Settings.CloseToTheNotificationArea = origCloseToTray;
+                                Settings.CompactMode = origCompact;
+                                Settings.FontSize = origFont;
+                                Settings.RunOnPriority = origPriority;
+                                Settings.ShowOptimizationNotifications = origShowNotif;
+                                Settings.ShowVirtualMemory = origShowVirt;
+                                Settings.StartMinimized = origStartMin;
+                            }
+
+                            vm.Language = new Language(new CultureInfo("de"));
+                            Assert.AreEqual("de", vm.Language.Name);
+
+                            memory.RaiseProgress(1, "Working Set");
+                            Assert.AreEqual("Working Set", vm.OptimizationProgressStep);
+
+                            vm.ReinitializeAfterHibernation();
+                            Assert.IsTrue(notification.UpdateCalls > 0);
+                        }
+                    }
+                }
+                finally
+                {
+                    Settings.ProcessExclusionList.Clear();
+                    foreach (var p in origExclusions)
+                    {
+                        Settings.ProcessExclusionList.Add(p);
+                    }
+
+                    Settings.UseHotkey = origUseHotkey;
+                    Settings.OptimizationKey = origKey;
+                    Settings.OptimizationModifiers = origMod;
+                    Settings.TrayIconShowMemoryUsage = origShowMem;
+                    Settings.TrayIconUseTransparentBackground = origTransparent;
+                    Settings.TrayIconOptimizeOnMiddleMouseClick = origMiddle;
+                    Settings.TrayIconDangerLevel = origDanger;
+                    Settings.TrayIconWarningLevel = origWarning;
+                    Localizer.Language = origLang;
+                    Settings.Language = origLang.Name;
+                    Settings.Save();
+                }
+            }
+
+            [Test]
+            public void MainViewModel_ResetSettingsCommand_ResetsAndUpdatesNotificationService()
+            {
+                var origAreas = Settings.MemoryAreas;
+                var origFontSize = Settings.FontSize;
+                var origLang = Localizer.Language;
+
+                try
+                {
+                    using (var hotkey = new FakeHotkeyService())
+                    using (var notification = new FakeNotificationService())
+                    using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                    {
+                        vm.ResetSettingsToDefaultConfigurationCommand.Execute(null);
+
+                        Assert.IsTrue(notification.InitializeCalls > 0);
+                        Assert.IsTrue(notification.UpdateCalls > 0);
+                        Assert.IsNotNull(vm.MemoryAreaItems);
+                    }
+                }
+                finally
+                {
+                    Settings.MemoryAreas = origAreas;
+                    Settings.FontSize = origFontSize;
+                    Localizer.Language = origLang;
+                    Settings.Language = origLang.Name;
+                    Settings.Save();
+                }
+            }
+
+            [Test]
+            public void ViewModelLocator_ResolvesAndDisposesAllViewModels()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                {
+                    DependencyInjection.RegisterInstance<IHotkeyService>(hotkey);
+                    DependencyInjection.RegisterInstance<IMemoryService>(new FakeMemoryService());
+                    DependencyInjection.RegisterInstance<INotificationService>(notification);
+                    DependencyInjection.RegisterInstance<IOperatingSystem>(new FakeOperatingSystemService());
+
+                    using (var locator = new ViewModelLocator())
+                    {
+                        Assert.IsNotNull(locator.MainViewModel);
+                        Assert.IsNotNull(locator.MessageDialogViewModel);
+                        Assert.IsNotNull(locator.SupportViewModel);
+                    }
+                }
+            }
+        }
     }
 }
 
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

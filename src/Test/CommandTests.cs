@@ -1,18 +1,15 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
 using System;
 using NUnit.Framework;
 
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
-
 namespace WinMemoryCleaner.Test
 {
-    /// <summary>
-    /// Unit tests for Command classes
-    /// </summary>
     [TestFixture]
     public sealed class CommandTests
     {
-        #region RelayCommand Tests
-
         [TestFixture]
         public class RelayCommandTests
         {
@@ -84,10 +81,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region RelayCommand<T> Tests
-
         [TestFixture]
         public class RelayCommandGenericTests
         {
@@ -149,17 +142,10 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region Helper Classes
-
         private class TestObject
         {
             public int Value { get; set; }
         }
-
-        #endregion
     }
 }
 
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

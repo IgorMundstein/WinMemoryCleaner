@@ -1,12 +1,11 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
+using System;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Enumerators
-    /// </summary>
     public static class Enums
     {
         public static class Dialog
@@ -14,6 +13,7 @@ namespace WinMemoryCleaner
             public enum Button
             {
                 None,
+                Ok,
                 Yes,
                 No
             }
@@ -77,6 +77,7 @@ namespace WinMemoryCleaner
             Normal,
             High
         }
+
         public enum ServiceStatus
         {
             ContinuePending = 5,
@@ -107,5 +108,3 @@ namespace WinMemoryCleaner
         }
     }
 }
-
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

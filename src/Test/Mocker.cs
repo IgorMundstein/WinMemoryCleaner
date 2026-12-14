@@ -1,20 +1,18 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
 using System.Globalization;
 using System.Windows.Input;
 
 namespace WinMemoryCleaner.Test
 {
-    /// <summary>
-    /// Mocker - Helper class for creating test data and mock objects
-    /// </summary>
+    /// <summary>Mocker - Helper class for creating test data and mock objects</summary>
     public static class Mocker
     {
-        #region Memory Mock Data
-
-        /// <summary>
-        /// Creates a valid MemoryStatusEx struct for testing
-        /// </summary>
+        /// <summary>Creates a valid MemoryStatusEx struct for testing</summary>
         [System.CLSCompliant(false)]
-        public static Structs.Windows.MemoryStatusEx CreateMemoryStatusEx
+        public static Structs.Win.MemoryStatusEx CreateMemoryStatusEx
         (
             ulong totalPhysical = 8589934592, // 8 GB
             ulong availPhysical = 4294967296, // 4 GB
@@ -23,7 +21,7 @@ namespace WinMemoryCleaner.Test
             byte memoryLoad = 50
         )
         {
-            return new Structs.Windows.MemoryStatusEx
+            return new Structs.Win.MemoryStatusEx
             {
                 MemoryLoad = memoryLoad,
                 TotalPhys = (long)totalPhysical,
@@ -36,9 +34,7 @@ namespace WinMemoryCleaner.Test
             };
         }
 
-        /// <summary>
-        /// Creates a Memory object with high memory usage for testing
-        /// </summary>
+        /// <summary>Creates a Memory object with high memory usage for testing</summary>
         /// <returns>Memory object with 80% usage</returns>
         public static Memory CreateHighMemoryUsage()
         {
@@ -50,9 +46,7 @@ namespace WinMemoryCleaner.Test
             ));
         }
 
-        /// <summary>
-        /// Creates a Memory object with low memory usage for testing
-        /// </summary>
+        /// <summary>Creates a Memory object with low memory usage for testing</summary>
         /// <returns>Memory object with 20% usage</returns>
         public static Memory CreateLowMemoryUsage()
         {
@@ -64,9 +58,7 @@ namespace WinMemoryCleaner.Test
             ));
         }
 
-        /// <summary>
-        /// Creates a Memory object with critical memory usage for testing
-        /// </summary>
+        /// <summary>Creates a Memory object with critical memory usage for testing</summary>
         /// <returns>Memory object with 95% usage</returns>
         public static Memory CreateCriticalMemoryUsage()
         {
@@ -78,19 +70,12 @@ namespace WinMemoryCleaner.Test
             ));
         }
 
-        #endregion
-
-        #region Operating System Mock Data
-
-        /// <summary>
-        /// Creates an OperatingSystem object for Windows 10 testing
-        /// </summary>
+        /// <summary>Creates an OperatingSystem object for Windows 10 testing</summary>
         /// <returns>Windows 10 OperatingSystem object</returns>
         public static OperatingSystem CreateWindows10OS()
         {
             return new OperatingSystem
             {
-                Is64Bit = true,
                 IsWindows7OrGreater = true,
                 IsWindows8OrGreater = true,
                 IsWindows81OrGreater = true,
@@ -99,15 +84,12 @@ namespace WinMemoryCleaner.Test
             };
         }
 
-        /// <summary>
-        /// Creates an OperatingSystem object for Windows 7 testing
-        /// </summary>
+        /// <summary>Creates an OperatingSystem object for Windows 7 testing</summary>
         /// <returns>Windows 7 OperatingSystem object</returns>
         public static OperatingSystem CreateWindows7OS()
         {
             return new OperatingSystem
             {
-                Is64Bit = true,
                 IsWindows7OrGreater = true,
                 IsWindows8OrGreater = false,
                 IsWindows81OrGreater = false,
@@ -116,15 +98,12 @@ namespace WinMemoryCleaner.Test
             };
         }
 
-        /// <summary>
-        /// Creates an OperatingSystem object for Windows Vista testing
-        /// </summary>
+        /// <summary>Creates an OperatingSystem object for Windows Vista testing</summary>
         /// <returns>Windows Vista OperatingSystem object</returns>
         public static OperatingSystem CreateWindowsVistaOS()
         {
             return new OperatingSystem
             {
-                Is64Bit = false,
                 IsWindows7OrGreater = false,
                 IsWindows8OrGreater = false,
                 IsWindows81OrGreater = false,
@@ -133,13 +112,7 @@ namespace WinMemoryCleaner.Test
             };
         }
 
-        #endregion
-
-        #region Computer Mock Data
-
-        /// <summary>
-        /// Creates a Computer object with typical configuration
-        /// </summary>
+        /// <summary>Creates a Computer object with typical configuration</summary>
         /// <returns>Computer object with typical memory and OS</returns>
         public static Computer CreateTypicalComputer()
         {
@@ -150,9 +123,7 @@ namespace WinMemoryCleaner.Test
             };
         }
 
-        /// <summary>
-        /// Creates a Computer object with high memory usage
-        /// </summary>
+        /// <summary>Creates a Computer object with high memory usage</summary>
         /// <returns>Computer object with high memory usage</returns>
         public static Computer CreateHighMemoryComputer()
         {
@@ -163,54 +134,26 @@ namespace WinMemoryCleaner.Test
             };
         }
 
-        #endregion
-
-        #region JSON Mock Data
-
-        /// <summary>
-        /// Creates a test JSON string
-        /// </summary>
         public static string CreateJsonString(string key, string value)
         {
             return string.Format(CultureInfo.InvariantCulture, "{{\"" + key + "\":\"" + value + "\"}}");
         }
 
-        /// <summary>
-        /// Creates a minified JSON object string
-        /// </summary>
         public static string CreateMinifiedJson()
         {
             return "{\"name\":\"test\",\"value\":123,\"nested\":{\"key\":\"value\"}}";
         }
 
-        /// <summary>
-        /// Creates a formatted JSON object string
-        /// </summary>
         public static string CreateFormattedJson()
         {
             return "{\r\n  \"name\": \"test\",\r\n  \"value\": 123,\r\n  \"nested\": {\r\n    \"key\": \"value\"\r\n  }\r\n}";
         }
 
-        #endregion
-
-        #region Log Mock Data
-
-        /// <summary>
-        /// Creates a test Log object
-        /// </summary>
-        /// <param name="level">Log level</param>
-        /// <param name="message">Log message</param>
-        /// <returns>Log object</returns>
         public static Log CreateLog(Enums.Log.Levels level, string message)
         {
             return new Log(level, message);
         }
 
-        /// <summary>
-        /// Creates a test LogOptimizationData object
-        /// </summary>
-        /// <param name="reason">Optimization reason</param>
-        /// <returns>LogOptimizationData object</returns>
         public static LogOptimizationData CreateLogOptimizationData(string reason = "Test")
         {
             var data = new LogOptimizationData
@@ -241,16 +184,6 @@ namespace WinMemoryCleaner.Test
             return data;
         }
 
-        #endregion
-
-        #region Hotkey Mock Data
-
-        /// <summary>
-        /// Creates a test Hotkey object
-        /// </summary>
-        /// <param name="modifiers">Modifier keys</param>
-        /// <param name="key">Key</param>
-        /// <returns>Hotkey object</returns>
         public static Hotkey CreateHotkey
         (
             ModifierKeys modifiers = ModifierKeys.Control | ModifierKeys.Alt,
@@ -258,7 +191,5 @@ namespace WinMemoryCleaner.Test
         {
             return new Hotkey(modifiers, key);
         }
-
-        #endregion
     }
 }

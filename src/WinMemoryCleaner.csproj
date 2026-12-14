@@ -44,7 +44,6 @@
     <DefineConstants>DEBUG;TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
-    <DocumentationFile>bin\Debug\WinMemoryCleaner.xml</DocumentationFile>
     <LangVersion>4</LangVersion>
     <Prefer32Bit>false</Prefer32Bit>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -64,7 +63,6 @@
     <WarningLevel>4</WarningLevel>
     <LangVersion>4</LangVersion>
     <Prefer32Bit>false</Prefer32Bit>
-    <DocumentationFile>bin\Release\WinMemoryCleaner.xml</DocumentationFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <CodeAnalysisRuleSet>AllRules.ruleset</CodeAnalysisRuleSet>
     <NoWarn>CS3001, CS3003</NoWarn>
@@ -100,11 +98,11 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
-    <Page Include="View\Window\DonationWindow.xaml">
+    <Page Include="View\Window\MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
-    <Page Include="View\Window\MainWindow.xaml">
+    <Page Include="View\Window\SupportWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -122,7 +120,6 @@
     <Compile Include="Core\DependencyInjection.cs" />
     <Compile Include="Core\Enums.cs" />
     <Compile Include="Core\ExtensionMethods.cs" />
-    <Compile Include="Core\GlobalSuppressions.cs" />
     <Compile Include="Core\Helper.cs" />
     <Compile Include="Core\Localizer.cs" />
     <Compile Include="Core\Logger.cs" />
@@ -130,11 +127,10 @@
     <Compile Include="Core\ObservableObject.cs" />
     <Compile Include="Core\Settings.cs" />
     <Compile Include="Core\Structs.cs" />
-    <Compile Include="Core\ThemeManager.cs" />
+    <Compile Include="Core\Themer.cs" />
     <Compile Include="Core\Updater.cs" />
-    <Compile Include="Interfaces\IComputerService.cs" />
-    <Compile Include="Interfaces\IJsonSerializable.cs" />
     <Compile Include="Interfaces\IHotkeyService.cs" />
+    <Compile Include="Interfaces\IJsonSerializable.cs" />
     <Compile Include="Interfaces\ILogData.cs" />
     <Compile Include="Interfaces\IMemoryService.cs" />
     <Compile Include="Interfaces\INotificationService.cs" />
@@ -154,16 +150,20 @@
     <Compile Include="Model\Memory\MemoryStats.cs" />
     <Compile Include="Model\ObservableItem.cs" />
     <Compile Include="Model\OperatingSystem.cs" />
+    <Compile Include="Model\ProcessResult.cs" />
     <Compile Include="Model\Theme.cs" />
-    <Compile Include="Service\ComputerService.cs" />
     <Compile Include="Service\HotkeyService.cs" />
+    <Compile Include="Service\MemoryService.cs" />
     <Compile Include="Service\NotificationService.cs" />
+    <Compile Include="Service\OperatingSystemService.cs" />
     <Compile Include="Test\CommandTests.cs" />
     <Compile Include="Test\ConverterTests.cs" />
     <Compile Include="Test\CoreTests.cs" />
     <Compile Include="Test\IntegrationTests.cs" />
+    <Compile Include="Test\LocalizationTests.cs" />
     <Compile Include="Test\Mocker.cs" />
     <Compile Include="Test\ModelTests.cs" />
+    <Compile Include="Test\ReflectionCoverageTests.cs" />
     <Compile Include="Test\ServiceTests.cs" />
     <Compile Include="Test\TestCleanup.cs" />
     <Compile Include="Test\ViewModelTests.cs" />
@@ -174,17 +174,18 @@
     <Compile Include="View\Dialog\MessageDialog.xaml.cs">
       <DependentUpon>MessageDialog.xaml</DependentUpon>
     </Compile>
-    <Compile Include="View\Window\DonationWindow.xaml.cs">
-      <DependentUpon>DonationWindow.xaml</DependentUpon>
-    </Compile>
     <Compile Include="View\Window\MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="View\Window\SupportWindow.xaml.cs">
+      <DependentUpon>SupportWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="ViewModel\Base\ViewModel.cs" />
-    <Compile Include="ViewModel\DonationViewModel.cs" />
     <Compile Include="ViewModel\MainViewModel.cs" />
-    <Compile Include="ViewModel\MessageViewModel.cs" />
+    <Compile Include="ViewModel\MessageDialogViewModel.cs" />
+    <Compile Include="ViewModel\SupportViewModel.cs" />
     <Compile Include="ViewModel\ViewModelLocator.cs" />
     <Compile Include="WindowsService\WinService.cs">
       <SubType>Component</SubType>
@@ -224,6 +225,7 @@
     <EmbeddedResource Include="Resources\Localization\Serbian.json" />
     <EmbeddedResource Include="Resources\Localization\Slovenian.json" />
     <EmbeddedResource Include="Resources\Localization\Spanish.json" />
+    <EmbeddedResource Include="Resources\Localization\Tamil.json" />
     <EmbeddedResource Include="Resources\Localization\Thai.json" />
     <EmbeddedResource Include="Resources\Localization\Turkish.json" />
     <EmbeddedResource Include="Resources\Localization\Ukrainian.json" />

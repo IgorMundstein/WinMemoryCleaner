@@ -1,51 +1,41 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// View Model Locator
-    /// </summary>
     public class ViewModelLocator : IDisposable
     {
-        #region Constructors
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="ViewModelLocator" /> class.
-        /// </summary>
         public ViewModelLocator()
         {
-            IComputerService computerService = null;
             IHotkeyService hotKeyService = null;
+            IMemoryService memoryService = null;
             INotificationService notificationService = null;
+            IOperatingSystem operatingSystemService = null;
 
             if (!App.IsInDesignMode)
             {
-                computerService = DependencyInjection.Container.Resolve<IComputerService>();
-                hotKeyService = DependencyInjection.Container.Resolve<IHotkeyService>();
-                notificationService = DependencyInjection.Container.Resolve<INotificationService>();
+                hotKeyService = DependencyInjection.Resolve<IHotkeyService>();
+                memoryService = DependencyInjection.Resolve<IMemoryService>();
+                notificationService = DependencyInjection.Resolve<INotificationService>();
+                operatingSystemService = DependencyInjection.Resolve<IOperatingSystem>();
             }
 
-            DonationViewModel = new DonationViewModel(notificationService);
-            MainViewModel = new MainViewModel(computerService, hotKeyService, notificationService);
-            MessageViewModel = new MessageViewModel(notificationService);
+            MainViewModel = new MainViewModel(hotKeyService, memoryService, notificationService, operatingSystemService);
+            MessageDialogViewModel = new MessageDialogViewModel(notificationService, operatingSystemService);
+            SupportViewModel = new SupportViewModel(notificationService, operatingSystemService);
         }
 
-        #endregion
-
-        #region IDisposable
-
-        /// <summary>
-        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
-        /// </summary>
+        /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
         public void Dispose()
         {
             Dispose(true);
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>
-        /// Releases unmanaged and - optionally - managed resources.
-        /// </summary>
+        /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
         /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
         protected virtual void Dispose(bool disposing)
         {
@@ -54,64 +44,50 @@ namespace WinMemoryCleaner
                 try
                 {
                     if (MainViewModel != null)
+                    {
                         MainViewModel.Dispose();
+                    }
                 }
                 catch
                 {
-                    // ignored
                 }
             }
         }
 
-        #endregion
-
-        #region Properties
-
-        /// <summary>
-        /// Donation View Model
-        /// </summary>
-        public DonationViewModel DonationViewModel
-        {
-            get
-            {
-                return DependencyInjection.Container.Resolve<DonationViewModel>();
-            }
-            private set
-            {
-                DependencyInjection.Container.Register(value);
-            }
-        }
-
-        /// <summary>
-        /// Main View Model
-        /// </summary>
         public MainViewModel MainViewModel
         {
             get
             {
-                return DependencyInjection.Container.Resolve<MainViewModel>();
+                return DependencyInjection.Resolve<MainViewModel>();
             }
             private set
             {
-                DependencyInjection.Container.Register(value);
+                DependencyInjection.RegisterInstance(value);
             }
         }
 
-        /// <summary>
-        /// Message View Model
-        /// </summary>
-        public MessageViewModel MessageViewModel
+        public MessageDialogViewModel MessageDialogViewModel
         {
             get
             {
-                return DependencyInjection.Container.Resolve<MessageViewModel>();
+                return DependencyInjection.Resolve<MessageDialogViewModel>();
             }
             private set
             {
-                DependencyInjection.Container.Register(value);
+                DependencyInjection.RegisterInstance(value);
             }
         }
 
-        #endregion
+        public SupportViewModel SupportViewModel
+        {
+            get
+            {
+                return DependencyInjection.Resolve<SupportViewModel>();
+            }
+            private set
+            {
+                DependencyInjection.RegisterInstance(value);
+            }
+        }
     }
 }

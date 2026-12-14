@@ -1,20 +1,17 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
 using NUnit.Framework;
 using System;
-
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
+using System.Globalization;
+using System.Windows;
 
 namespace WinMemoryCleaner.Test
 {
-    /// <summary>
-    /// Unit tests for Model classes
-    /// </summary>
-    
     [TestFixture]
     public sealed class ModelTests
     {
-        #region Computer Tests
-
-        
         [TestFixture]
         public class ComputerTests
         {
@@ -64,11 +61,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region Hotkey Tests
-
-        
         [TestFixture]
         public class HotkeyTests
         {
@@ -104,6 +96,15 @@ namespace WinMemoryCleaner.Test
                 var hotkey = new Hotkey(System.Windows.Input.ModifierKeys.Control, System.Windows.Input.Key.M);
 
                 Assert.IsFalse(hotkey.Equals((object)null));
+            }
+
+            [Test]
+            public void Equals_WithSameReference_ReturnsTrue()
+            {
+                var hotkey = new Hotkey(System.Windows.Input.ModifierKeys.Control, System.Windows.Input.Key.M);
+
+                Assert.IsTrue(hotkey.Equals(hotkey));
+                Assert.IsTrue(hotkey.Equals((object)hotkey));
             }
 
             [Test]
@@ -167,14 +168,57 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region Language Tests
-
-        
         [TestFixture]
         public class LanguageTests
         {
+            [Test]
+            public void Constructor_WithNullCulture_ThrowsArgumentNullException()
+            {
+                Assert.Throws<ArgumentNullException>(() => new Language(null));
+            }
+
+            [Test]
+            public void DisplayNames_HandleSpecialLocalesAndRtl()
+            {
+                var ptBr = new Language(new CultureInfo(Constants.Win.Locale.Name.BrazilianPortuguese));
+                var ptPt = new Language(new CultureInfo(Constants.Win.Locale.Name.EuropeanPortuguese));
+                var zhHans = new Language(new CultureInfo(Constants.Win.Locale.Name.SimplifiedChinese));
+                var zhHant = new Language(new CultureInfo(Constants.Win.Locale.Name.TraditionalChinese));
+                var en = new Language(new CultureInfo(Constants.Win.Locale.Name.English));
+                var ar = new Language(new CultureInfo("ar"));
+
+                Assert.AreEqual("Portuguese", ptBr.DisplayEnglishName);
+                Assert.AreEqual("Português (BR)", ptBr.DisplayNativeName);
+                Assert.AreEqual("Portuguese", ptPt.DisplayEnglishName);
+                Assert.AreEqual("Português (PT)", ptPt.DisplayNativeName);
+                Assert.AreEqual("Chinese (S)", zhHans.DisplayEnglishName);
+                Assert.AreEqual("Chinese (T)", zhHant.DisplayEnglishName);
+                Assert.AreEqual(en.EnglishName, en.DisplayEnglishName);
+                Assert.AreEqual(en.NativeName, en.DisplayNativeName);
+                Assert.AreEqual(FlowDirection.LeftToRight, en.Direction);
+                Assert.AreEqual(FlowDirection.RightToLeft, ar.Direction);
+                Assert.AreEqual(en.EnglishName, en.ToString());
+                Assert.IsTrue(ptBr.ToString().Contains("Portuguese"));
+            }
+
+            [Test]
+            public void EqualsAndGetHashCode_HandleAllBranches()
+            {
+                var en1 = new Language(new CultureInfo("en"));
+                var en2 = new Language(new CultureInfo("en"));
+                var de = new Language(new CultureInfo("de"));
+
+                Assert.IsFalse(en1.Equals((Language)null));
+                Assert.IsFalse(en1.Equals((object)null));
+                Assert.IsFalse(en1.Equals("not a language"));
+                Assert.IsTrue(en1.Equals(en1));
+                Assert.IsTrue(en1.Equals((object)en1));
+                Assert.IsTrue(en1.Equals(en2));
+                Assert.IsTrue(en1.Equals((object)en2));
+                Assert.IsFalse(en1.Equals(de));
+                Assert.AreEqual(en1.GetHashCode(), en2.GetHashCode());
+            }
+
             [Test]
             public void WithCulture_CanBeInstantiated()
             {
@@ -182,11 +226,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region Localization Tests
-
-        
         [TestFixture]
         public class LocalizationTests
         {
@@ -197,14 +236,42 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region Log Tests
-
-        
         [TestFixture]
         public class LogTests
         {
+            [Test]
+            public void ToString_ReturnsFormattedMessage()
+            {
+                var log = new Log(Enums.Log.Levels.Warning, "Disk full", null, "TestMethod");
+                var text = log.ToString();
+
+                Assert.IsTrue(text.Contains("Disk full"));
+            }
+
+            [Test]
+            public void LogOptimizationData_ToJsonAndToString_SerializeAllAreas()
+            {
+                var data = Mocker.CreateLogOptimizationData("Manual");
+                var json = Helper.Serialize(data, true);
+                var summary = data.ToString();
+
+                Assert.IsTrue(json.Contains("Manual"));
+                Assert.IsTrue(json.Contains("Access Denied"));
+                Assert.IsTrue(json.Contains("Working Set"));
+                Assert.IsTrue(summary.Contains("Manual"));
+                Assert.IsTrue(summary.Contains("3 area(s)"));
+            }
+
+            [Test]
+            public void OperatingSystem_HasHotkeyManager_MatchesVistaOrGreater()
+            {
+                var win10 = Mocker.CreateWindows10OS();
+                var xp = new OperatingSystem { IsWindowsVistaOrGreater = false, IsWindowsXpOrLess = true };
+
+                Assert.IsTrue(win10.HasHotkeyManager);
+                Assert.IsFalse(xp.HasHotkeyManager);
+            }
+
             [Test]
             public void WithLevelAndMessage_CanBeInstantiated()
             {
@@ -212,11 +279,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region Memory Tests
-
-        
         [TestFixture]
         public class MemoryTests
         {
@@ -315,11 +377,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region MemorySize Tests
-
-        
         [TestFixture]
         public class MemorySizeTests
         {
@@ -408,11 +465,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region MemoryStats Tests
-
-        
         [TestFixture]
         public class MemoryStatsTests
         {
@@ -547,13 +599,34 @@ namespace WinMemoryCleaner.Test
 
                 Assert.IsNotNull(stats.Used);
             }
+
+            [Test]
+            public void Percentage_WithDifferentUsedAndTotalUnits_ComputesFromBytesNotScaledValues()
+            {
+                // 32 GB total, 512 MB used -> 1% used, 99% free (previously divided 512 MB by 32 GB = 1600%)
+                const long total = 32L * 1024L * 1024L * 1024L;
+                const long used = 512L * 1024L * 1024L;
+                const long free = total - used;
+
+                var stats = new MemoryStats(free, total);
+
+                Assert.AreEqual(1, stats.Used.Percentage);
+                Assert.AreEqual(99, stats.Free.Percentage);
+            }
+
+            [Test]
+            public void Percentage_OutOfRangeExplicitUsedValue_IsClampedToValidRange()
+            {
+                var overStats = new MemoryStats(0, 1024, 150);
+                var underStats = new MemoryStats(1024, 1024, -10);
+
+                Assert.AreEqual(100, overStats.Used.Percentage);
+                Assert.AreEqual(0, overStats.Free.Percentage);
+                Assert.AreEqual(0, underStats.Used.Percentage);
+                Assert.AreEqual(100, underStats.Free.Percentage);
+            }
         }
 
-        #endregion
-
-        #region ObservableItem Tests
-
-        
         [TestFixture]
         public class ObservableItemTests
         {
@@ -562,10 +635,37 @@ namespace WinMemoryCleaner.Test
             {
                 Assert.DoesNotThrow(() => new ObservableItem<string>("TestItem", () => "value", null));
             }
-        }
 
-        #endregion
+            [Test]
+            public void IsEnabledAndValue_GetSetAndNotify_WorkCorrectly()
+            {
+                var backing = "initial";
+                var changedProps = new System.Collections.Generic.List<string>();
+                var item = new ObservableItem<string>("Item", () => backing, v => backing = v, true);
+                item.PropertyChanged += (s, e) => changedProps.Add(e.PropertyName);
+
+                Assert.AreEqual("Item", item.Name);
+                Assert.IsTrue(item.IsEnabled);
+                Assert.AreEqual("initial", item.Value);
+
+                item.IsEnabled = true;
+                Assert.AreEqual(0, changedProps.Count);
+
+                item.IsEnabled = false;
+                Assert.IsFalse(item.IsEnabled);
+                Assert.AreEqual(1, changedProps.Count);
+
+                item.Value = "updated";
+                Assert.AreEqual("updated", backing);
+                Assert.AreEqual("updated", item.Value);
+                Assert.AreEqual(2, changedProps.Count);
+
+                var readOnlyItem = new ObservableItem<int>("ReadOnly", null, null, false);
+                Assert.AreEqual(0, readOnlyItem.Value);
+                readOnlyItem.Value = 42;
+                Assert.AreEqual(0, readOnlyItem.Value);
+            }
+        }
     }
 }
 
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -12,16 +16,10 @@ using WpfApplication = System.Windows.Application;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Main View Model
-    /// </summary>
     public class MainViewModel : ViewModel, IDisposable
     {
-        #region Fields
-
         private readonly CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
         private Computer _computer;
-        private readonly IComputerService _computerService;
         private readonly IHotkeyService _hotKeyService;
         private bool _isOptimizationKeyValid;
         private bool _isOptimizationRunning;
@@ -29,6 +27,8 @@ namespace WinMemoryCleaner
         private DateTimeOffset _lastAutoOptimizationByInterval = DateTimeOffset.Now;
         private DateTimeOffset _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
         private readonly object _lockObject = new object();
+        private ObservableCollection<ObservableItem<bool>> _memoryAreaItems;
+        private readonly IMemoryService _memoryService;
         private byte _optimizationProgressPercentage;
         private string _optimizationProgressStep = Localizer.String.Optimize;
         private byte _optimizationProgressTotal = byte.MaxValue;
@@ -36,21 +36,11 @@ namespace WinMemoryCleaner
         private string _selectedProcess;
         private ObservableCollection<ObservableItem<bool>> _trayIconItems;
 
-        #endregion
-
-        #region Constructors
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MainViewModel" /> class.
-        /// </summary>
-        /// <param name="computerService">Computer service</param>
-        /// <param name="hotKeyService">Hotkey service.</param>
-        /// <param name="notificationService">Notification service</param>
-        public MainViewModel(IComputerService computerService, IHotkeyService hotKeyService, INotificationService notificationService)
-            : base(notificationService)
+        public MainViewModel(IHotkeyService hotKeyService, IMemoryService memoryService, INotificationService notificationService, IOperatingSystem operatingSystemService)
+            : base(notificationService, operatingSystemService)
         {
-            _computerService = computerService;
             _hotKeyService = hotKeyService;
+            _memoryService = memoryService;
 
             // Commands
             AddProcessToExclusionListCommand = new RelayCommand<string>(AddProcessToExclusionList, () => CanAddProcessToExclusionList);
@@ -67,7 +57,6 @@ namespace WinMemoryCleaner
 
             if (App.IsInDesignMode)
             {
-                _computerService = new ComputerService();
                 _hotKeyService = new HotkeyService();
 
                 Settings.AutoUpdate = true;
@@ -80,25 +69,15 @@ namespace WinMemoryCleaner
             }
             else
             {
-                _computerService.OnOptimizeProgressUpdate += OnOptimizeProgressUpdate;
+                _memoryService.OnOptimizeProgressUpdate += OnOptimizeProgressUpdate;
 
-                Computer.OperatingSystem = _computerService.OperatingSystem;
+                Computer.OperatingSystem = OperatingSystemService.OperatingSystem;
                 UseHotkey = Settings.UseHotkey;
 
                 MonitorAsync();
             }
         }
 
-        #endregion
-
-        #region Properties
-
-        /// <summary>
-        /// Gets or sets a value indicating whether [always on top].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [always on top]; otherwise, <c>false</c>.
-        /// </value>
         public bool AlwaysOnTop
         {
             get { return Settings.AlwaysOnTop; }
@@ -120,12 +99,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the automatic optimization interval.
-        /// </summary>
-        /// <value>
-        /// The automatic optimization interval.
-        /// </value>
+        /// <summary>Gets or sets the automatic optimization interval.</summary>
         public int AutoOptimizationInterval
         {
             get { return Settings.AutoOptimizationInterval; }
@@ -150,12 +124,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the automatic optimization memory usage.
-        /// </summary>
-        /// <value>
-        /// The automatic optimization memory usage.
-        /// </value>
+        /// <summary>Gets or sets the automatic optimization memory usage.</summary>
         public int AutoOptimizationMemoryUsage
         {
             get { return Settings.AutoOptimizationMemoryUsage; }
@@ -180,45 +149,25 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the automatic optimization memory interval description.
-        /// </summary>
-        /// <value>
-        /// The automatic optimization memory interval description.
-        /// </value>
+        /// <summary>Gets the automatic optimization memory interval description.</summary>
         public string AutoOptimizationMemoryIntervalDescription
         {
             get { return string.Format(Localizer.Culture, Localizer.String.EveryHour, AutoOptimizationInterval); }
         }
 
-        /// <summary>
-        /// Gets the automatic optimization memory usage description.
-        /// </summary>
-        /// <value>
-        /// The automatic optimization memory usage description.
-        /// </value>
+        /// <summary>Gets the automatic optimization memory usage description.</summary>
         public string AutoOptimizationMemoryUsageDescription
         {
             get { return string.Format(Localizer.Culture, Localizer.String.WhenFreePhysicalMemoryIsBelow, AutoOptimizationMemoryUsage); }
         }
 
-        /// <summary>
-        /// Gets the automatic optimization memory usage warning.
-        /// </summary>
-        /// <value>
-        /// The automatic optimization memory usage warning.
-        /// </value>
+        /// <summary>Gets the automatic optimization memory usage warning.</summary>
         public string AutoOptimizationMemoryUsageWarning
         {
             get { return string.Format(Localizer.Culture, Localizer.String.AutoOptimizationInterval, Constants.App.AutoOptimizationMemoryUsageInterval); }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [automatic update].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [automatic update]; otherwise, <c>false</c>.
-        /// </value>
+        /// <summary>Gets or sets a value indicating whether [automatic update].</summary>
         public bool AutoUpdate
         {
             get { return Settings.AutoUpdate; }
@@ -228,7 +177,8 @@ namespace WinMemoryCleaner
                 {
                     IsBusy = true;
 
-                    Settings.AutoUpdate = Helper.IsAutoUpdateSupported && value;
+                    Settings.AutoUpdate = Updater.IsAutoUpdateSupported && value;
+
                     Settings.Save();
 
                     RaisePropertyChanged();
@@ -240,59 +190,29 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the brushes.
-        /// </summary>
-        /// <value>
-        /// The brushes.
-        /// </value>
         public ObservableCollection<SolidColorBrush> Brushes
         {
             get
             {
-                return new ObservableCollection<SolidColorBrush>(App.IsInDesignMode ? new List<SolidColorBrush> { System.Windows.Media.Brushes.White } : ThemeManager.Brushes);
+                return new ObservableCollection<SolidColorBrush>(App.IsInDesignMode ? new List<SolidColorBrush> { System.Windows.Media.Brushes.White } : Themer.Brushes);
             }
         }
 
-        /// <summary>
-        /// Gets a value indicating whether this instance can add process to exclusion list.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if this instance can add process to exclusion list; otherwise, <c>false</c>.
-        /// </value>
         public bool CanAddProcessToExclusionList
         {
             get { return SelectedProcess != null; }
         }
 
-        /// <summary>
-        /// Gets a value indicating whether this instance can optimize.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if this instance can optimize; otherwise, <c>false</c>.
-        /// </value>
         public bool CanOptimize
         {
             get { return MemoryAreas != Enums.Memory.Areas.None && !IsOptimizationRunning; }
         }
 
-        /// <summary>
-        /// Gets a value indicating whether this instance can run on startup.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if this instance can run on startup; otherwise, <c>false</c>.
-        /// </value>
         public bool CanRunOnStartup
         {
             get { return !WinService.IsInstalled; }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [close after optimization].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [close after optimization]; otherwise, <c>false</c>.
-        /// </value>
         public bool CloseAfterOptimization
         {
             get { return Settings.CloseAfterOptimization; }
@@ -314,12 +234,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [close to the notification area].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [close to the notification area]; otherwise, <c>false</c>.
-        /// </value>
         public bool CloseToTheNotificationArea
         {
             get { return Settings.CloseToTheNotificationArea; }
@@ -341,12 +255,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [compact mode].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [compact mode]; otherwise, <c>false</c>.
-        /// </value>
         public bool CompactMode
         {
             get { return Settings.CompactMode; }
@@ -371,12 +279,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [create start menu shortcut].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [create start menu shortcut]; otherwise, <c>false</c>.
-        /// </value>
         public bool CreateStartMenuShortcut
         {
             get { return Settings.CreateStartMenuShortcut; }
@@ -400,12 +302,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the computer.
-        /// </summary>
-        /// <value>
-        /// The computer.
-        /// </value>
         public Computer Computer
         {
             get { return _computer; }
@@ -416,12 +312,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the size of the font.
-        /// </summary>
-        /// <value>
-        /// The size of the font.
-        /// </value>
         public double FontSize
         {
             get { return Settings.FontSize; }
@@ -434,12 +324,9 @@ namespace WinMemoryCleaner
                     Settings.FontSize = value;
                     Settings.Save();
 
-                if (WpfApplication.Current != null)
-                {
-                    WpfApplication.Current.Dispatcher.Invoke((Action)(() =>
+                    if (WpfApplication.Current != null)
                     {
-                        WpfApplication.Current.Resources["FontSize"] = value;
-                        }));
+                        WpfApplication.Current.Dispatcher.Invoke((Action)(() => WpfApplication.Current.Resources["FontSize"] = value));
                     }
 
                     RaisePropertyChanged();
@@ -451,31 +338,21 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether optimization key is valid.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if optimization key is valid; otherwise, <c>false</c>.
-        /// </value>
         public bool IsOptimizationKeyValid
         {
             get { return _isOptimizationKeyValid; }
             set
             {
                 if (_isReiniziliating)
+                {
                     return;
+                }
 
                 _isOptimizationKeyValid = value;
                 RaisePropertyChanged();
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether is optimization running.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if is optimization running; otherwise, <c>false</c>.
-        /// </value>
         public bool IsOptimizationRunning
         {
             get { return _isOptimizationRunning; }
@@ -486,12 +363,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the keyboard keys.
-        /// </summary>
-        /// <value>
-        /// The keyboard keys.
-        /// </value>
         public List<Key> KeyboardKeys
         {
             get
@@ -500,12 +371,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the keyboard modifiers.
-        /// </summary>
-        /// <value>
-        /// The keyboard modifiers.
-        /// </value>
         public Dictionary<ModifierKeys, string> KeyboardModifiers
         {
             get
@@ -514,12 +379,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the language.
-        /// </summary>
-        /// <value>
-        /// The language.
-        /// </value>
         public Language Language
         {
             get
@@ -533,15 +392,18 @@ namespace WinMemoryCleaner
                     IsBusy = true;
 
                     if (Localizer.Language != null && Localizer.Language.Equals(value))
+                    {
                         return;
+                    }
 
                     Localizer.Language = value;
 
                     if (!App.IsInDesignMode)
                     {
-                        Computer.Memory = _computerService.Memory;
+                        Computer.Memory = _memoryService.Memory;
                         RaisePropertyChanged(() => Computer);
 
+                        _memoryAreaItems = null;
                         _trayIconItems = null;
 
                         NotificationService.Initialize();
@@ -570,61 +432,56 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the memory area items.
-        /// </summary>
-        /// <value>
-        /// The memory area items.
-        /// </value>
         public ObservableCollection<ObservableItem<bool>> MemoryAreaItems
         {
             get
             {
-                var items = new List<ObservableItem<bool>>();
-
-                Action<string, Enums.Memory.Areas, bool> add = (name, area, isEnabled) =>
+                if (_memoryAreaItems == null)
                 {
+                    var items = new List<ObservableItem<bool>>();
 
-                    items.Add(new ObservableItem<bool>
-                    (
-                        name,
-                        () => (MemoryAreas & area) == area,
-                        (value) => { MemoryAreas = area; },
-                        isEnabled
-                    ));
-                };
+                    Action<string, Enums.Memory.Areas, bool> add = (name, area, isEnabled) => items.Add(new ObservableItem<bool>
+                        (
+                            name,
+                            () => (MemoryAreas & area) == area,
+                            (value) => UpdateMemoryArea(area, value),
+                            isEnabled
+                        ));
 
-                add(Localizer.String.CombinedPageList, Enums.Memory.Areas.CombinedPageList, Computer.OperatingSystem.HasCombinedPageList);
-                add(Localizer.String.ModifiedFileCache, Enums.Memory.Areas.ModifiedFileCache, Computer.OperatingSystem.HasModifiedFileCache);
-                add(Localizer.String.ModifiedPageList, Enums.Memory.Areas.ModifiedPageList, Computer.OperatingSystem.HasModifiedPageList);
-                add(Localizer.String.RegistryCache, Enums.Memory.Areas.RegistryCache, Computer.OperatingSystem.HasRegistryHive);
-                add(Localizer.String.StandbyList, Enums.Memory.Areas.StandbyList, Computer.OperatingSystem.HasStandbyList);
-                add(Localizer.String.StandbyListLowPriority, Enums.Memory.Areas.StandbyListLowPriority, Computer.OperatingSystem.HasStandbyList);
-                add(Localizer.String.SystemFileCache, Enums.Memory.Areas.SystemFileCache, Computer.OperatingSystem.HasSystemFileCache);
-                add(Localizer.String.WorkingSet, Enums.Memory.Areas.WorkingSet, Computer.OperatingSystem.HasWorkingSet);
+                    add(Localizer.String.CombinedPageList, Enums.Memory.Areas.CombinedPageList, Computer.OperatingSystem.HasCombinedPageList);
+                    add(Localizer.String.ModifiedFileCache, Enums.Memory.Areas.ModifiedFileCache, Computer.OperatingSystem.HasModifiedFileCache);
+                    add(Localizer.String.ModifiedPageList, Enums.Memory.Areas.ModifiedPageList, Computer.OperatingSystem.HasModifiedPageList);
+                    add(Localizer.String.RegistryCache, Enums.Memory.Areas.RegistryCache, Computer.OperatingSystem.HasRegistryHive);
+                    add(Localizer.String.StandbyList, Enums.Memory.Areas.StandbyList, Computer.OperatingSystem.HasStandbyList);
+                    add(Localizer.String.StandbyListLowPriority, Enums.Memory.Areas.StandbyListLowPriority, Computer.OperatingSystem.HasStandbyList);
+                    add(Localizer.String.SystemFileCache, Enums.Memory.Areas.SystemFileCache, Computer.OperatingSystem.HasSystemFileCache);
+                    add(Localizer.String.WorkingSet, Enums.Memory.Areas.WorkingSet, Computer.OperatingSystem.HasWorkingSet);
 
-                return new ObservableCollection<ObservableItem<bool>>(items.OrderBy(item => item.Name));
+                    _memoryAreaItems = new ObservableCollection<ObservableItem<bool>>(items.OrderBy(item => item.Name));
+                }
+
+                return _memoryAreaItems;
             }
         }
 
-        /// <summary>
-        /// Gets or sets the memory areas.
-        /// </summary>
-        /// <value>
-        /// The memory areas.
-        /// </value>
         public Enums.Memory.Areas MemoryAreas
         {
             get
             {
                 if (!Computer.OperatingSystem.HasCombinedPageList)
+                {
                     Settings.MemoryAreas &= ~Enums.Memory.Areas.CombinedPageList;
+                }
 
                 if (!Computer.OperatingSystem.HasModifiedPageList)
+                {
                     Settings.MemoryAreas &= ~Enums.Memory.Areas.ModifiedPageList;
+                }
 
                 if (!Computer.OperatingSystem.HasRegistryHive)
+                {
                     Settings.MemoryAreas &= ~Enums.Memory.Areas.RegistryCache;
+                }
 
                 if (!Computer.OperatingSystem.HasStandbyList)
                 {
@@ -633,64 +490,25 @@ namespace WinMemoryCleaner
                 }
 
                 if (!Computer.OperatingSystem.HasSystemFileCache)
+                {
                     Settings.MemoryAreas &= ~Enums.Memory.Areas.SystemFileCache;
+                }
 
                 if (!Computer.OperatingSystem.HasWorkingSet)
+                {
                     Settings.MemoryAreas &= ~Enums.Memory.Areas.WorkingSet;
+                }
 
                 return Settings.MemoryAreas;
             }
             set
             {
-                try
-                {
-                    IsBusy = true;
-
-                    if ((Settings.MemoryAreas & value) != 0)
-                        Settings.MemoryAreas &= ~value;
-                    else
-                        Settings.MemoryAreas |= value;
-
-                    switch (value)
-                    {
-                        case Enums.Memory.Areas.StandbyList:
-                            if ((Settings.MemoryAreas & Enums.Memory.Areas.StandbyListLowPriority) != 0)
-                                Settings.MemoryAreas &= ~Enums.Memory.Areas.StandbyListLowPriority;
-                            break;
-
-                        case Enums.Memory.Areas.StandbyListLowPriority:
-                            if ((Settings.MemoryAreas & Enums.Memory.Areas.StandbyList) != 0)
-                                Settings.MemoryAreas &= ~Enums.Memory.Areas.StandbyList;
-                            break;
-                    }
-
-                    Settings.Save();
-
-                    RaisePropertyChanged();
-                    RaisePropertyChanged(() => CanOptimize);
-                    RaisePropertyChanged(() => MemoryAreaItems);
-                }
-                finally
-                {
-                    IsBusy = false;
-                }
+                UpdateMemoryArea(value);
             }
         }
 
-        /// <summary>
-        /// Gets the memory usage thresholds.
-        /// </summary>
-        /// <value>
-        /// The memory usage thresholds.
-        /// </value>
         public List<byte> MemoryUsageThresholds { get; private set; }
 
-        /// <summary>
-        /// Gets or sets the optimization key.
-        /// </summary>
-        /// <value>
-        /// The optimization key.
-        /// </value>
         public Key OptimizationKey
         {
             get { return Settings.OptimizationKey; }
@@ -709,12 +527,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the optimization modifiers.
-        /// </summary>
-        /// <value>
-        /// The optimization modifiers.
-        /// </value>
         public ModifierKeys OptimizationModifiers
         {
             get { return Settings.OptimizationModifiers; }
@@ -733,12 +545,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the optimization progress percentage.
-        /// </summary>
-        /// <value>
-        /// The optimization progress percentage.
-        /// </value>
         public byte OptimizationProgressPercentage
         {
             get { return _optimizationProgressPercentage; }
@@ -749,12 +555,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the optimization progress step.
-        /// </summary>
-        /// <value>
-        /// The optimization progress step.
-        /// </value>
         public string OptimizationProgressStep
         {
             get { return _optimizationProgressStep; }
@@ -765,12 +565,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the optimization progress total.
-        /// </summary>
-        /// <value>
-        /// The optimization progress total.
-        /// </value>
         public byte OptimizationProgressTotal
         {
             get { return _optimizationProgressTotal; }
@@ -781,12 +575,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the optimization progress value.
-        /// </summary>
-        /// <value>
-        /// The optimization progress value.
-        /// </value>
         public byte OptimizationProgressValue
         {
             get { return _optimizationProgressValue; }
@@ -797,9 +585,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Physical Memory Header
-        /// </summary>
         public string PhysicalMemoryHeader
         {
             get
@@ -808,46 +593,54 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the processes.
-        /// </summary>
-        /// <value>
-        /// The processes.
-        /// </value>
         public ObservableCollection<string> Processes
         {
             get
             {
-                var processes = new ObservableCollection<string>(Process.GetProcesses()
-                    .Where(process => process != null && !process.ProcessName.Equals(Constants.App.Name) && !Settings.ProcessExclusionList.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase))
-                    .Select(process => process.ProcessName.ToLower(Localizer.Culture).Replace(".exe", string.Empty))
-                    .Distinct()
-                    .OrderBy(name => name));
+                var processNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var process in Process.GetProcesses())
+                {
+                    if (process == null)
+                    {
+                        continue;
+                    }
+
+                    using (process)
+                    {
+                        try
+                        {
+                            var processName = process.ProcessName;
+
+                            if (!string.IsNullOrWhiteSpace(processName)
+                                && !processName.Equals(Constants.App.Name, StringComparison.OrdinalIgnoreCase)
+                                && !Settings.ProcessExclusionList.Contains(processName, StringComparer.OrdinalIgnoreCase))
+                            {
+                                processNames.Add(processName.ToLower(Localizer.Culture).Replace(".exe", string.Empty));
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+
+                var processes = new ObservableCollection<string>(processNames.OrderBy(name => name));
 
                 if (!processes.Contains(SelectedProcess, StringComparer.OrdinalIgnoreCase))
+                {
                     SelectedProcess = processes.FirstOrDefault();
+                }
 
                 return processes;
             }
         }
 
-        /// <summary>
-        /// Gets or sets the process exclusion list.
-        /// </summary>
-        /// <value>
-        /// The process exclusion list.
-        /// </value>
         public ObservableCollection<string> ProcessExclusionList
         {
             get { return new ObservableCollection<string>(Settings.ProcessExclusionList); }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [run on low priority].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [run on low priority]; otherwise, <c>false</c>.
-        /// </value>
         public bool RunOnLowPriority
         {
             get { return Settings.RunOnPriority == Enums.Priority.Low; }
@@ -873,12 +666,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [run on startup].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [run on startup]; otherwise, <c>false</c>.
-        /// </value>
         public bool RunOnStartup
         {
             get { return Settings.RunOnStartup; }
@@ -902,12 +689,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the selected process.
-        /// </summary>
-        /// <value>
-        /// The selected process.
-        /// </value>
         public string SelectedProcess
         {
             get { return _selectedProcess; }
@@ -918,12 +699,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the setting items.
-        /// </summary>
-        /// <value>
-        /// The setting items.
-        /// </value>
         public ObservableCollection<ObservableItem<bool>> SettingItems
         {
             get
@@ -933,7 +708,7 @@ namespace WinMemoryCleaner
                     new List<ObservableItem<bool>>
                     {
                        new ObservableItem<bool>(Localizer.String.AlwaysOnTop, () => AlwaysOnTop, value => AlwaysOnTop = value),
-                       new ObservableItem<bool>(Localizer.String.AutoUpdate, () => AutoUpdate, value => AutoUpdate = value, Helper.IsAutoUpdateSupported),
+                       new ObservableItem<bool>(Localizer.String.AutoUpdate, () => AutoUpdate, value => AutoUpdate = value, Updater.IsAutoUpdateSupported),
                        new ObservableItem<bool>(Localizer.String.CloseAfterOptimization, () => CloseAfterOptimization, value => CloseAfterOptimization = value),
                        new ObservableItem<bool>(Localizer.String.CloseToTheNotificationArea, () => CloseToTheNotificationArea, value => CloseToTheNotificationArea = value),
                        new ObservableItem<bool>(Localizer.String.CreateStartMenuShortcut, () => CreateStartMenuShortcut, value => CreateStartMenuShortcut = value),
@@ -948,12 +723,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [show optimization notifications].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [show optimization notifications]; otherwise, <c>false</c>.
-        /// </value>
         public bool ShowOptimizationNotifications
         {
             get { return Settings.ShowOptimizationNotifications; }
@@ -975,12 +744,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [show virtual memory].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [show virtual memory]; otherwise, <c>false</c>.
-        /// </value>
         public bool ShowVirtualMemory
         {
             get { return Settings.ShowVirtualMemory; }
@@ -1004,12 +767,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [start minimized].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [start minimized]; otherwise, <c>false</c>.
-        /// </value>
         public bool StartMinimized
         {
             get { return Settings.StartMinimized; }
@@ -1031,12 +788,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating can [use hotkey].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [use hotkey]; otherwise, <c>false</c>.
-        /// </value>
+        /// <summary>Gets or sets a value indicating can [use hotkey].</summary>
         public bool UseHotkey
         {
             get { return Settings.UseHotkey; }
@@ -1050,9 +802,13 @@ namespace WinMemoryCleaner
                     Settings.Save();
 
                     if (value)
+                    {
                         RegisterOptimizationHotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
+                    }
                     else
+                    {
                         UnregisterOptimizationHotkey();
+                    }
 
                     RaisePropertyChanged();
                 }
@@ -1063,14 +819,11 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the title.
-        /// </summary>
         public string Title
         {
             get
             {
-                var beta = App.IsInDebugMode ? "\u200E‎ (BETA)\u200E" : null;
+                var beta = App.IsInDebugMode ? "\u200E (BETA)\u200E" : null;
                 var version = App.IsInDesignMode ? Assembly.GetExecutingAssembly().GetName().Version : App.Version;
 
                 return CompactMode
@@ -1079,23 +832,21 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the color of the tray icon background.
-        /// </summary>
-        /// <value>
-        /// The color of the tray icon background.
-        /// </value>
         public Brush TrayIconBackgroundColor
         {
             get
             {
                 if (App.IsInDesignMode)
+                {
                     return System.Windows.Media.Brushes.White;
+                }
 
                 var brush = Settings.TrayIconBackgroundColor as System.Drawing.SolidBrush;
 
                 if (brush == null)
+                {
                     return Brushes.FirstOrDefault(b => b.Color == Colors.White) ?? Brushes.First();
+                }
 
                 return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
                     ?? Brushes.FirstOrDefault(b => b.Color == Colors.White)
@@ -1104,7 +855,9 @@ namespace WinMemoryCleaner
             set
             {
                 if (value == null)
+                {
                     return;
+                }
 
                 Settings.TrayIconBackgroundColor = value.ToBrush();
                 Settings.Save();
@@ -1115,23 +868,22 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the color of the tray icon on the danger level.
-        /// </summary>
-        /// <value>
-        /// The color of the tray icon on the danger level.
-        /// </value>
+        /// <summary>Gets or sets the color of the tray icon on the danger level.</summary>
         public Brush TrayIconDangerColor
         {
             get
             {
                 if (App.IsInDesignMode)
+                {
                     return System.Windows.Media.Brushes.White;
+                }
 
                 var brush = Settings.TrayIconDangerColor as System.Drawing.SolidBrush;
 
                 if (brush == null)
+                {
                     return Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed) ?? Brushes.First();
+                }
 
                 return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
                     ?? Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed)
@@ -1140,7 +892,9 @@ namespace WinMemoryCleaner
             set
             {
                 if (value == null)
+                {
                     return;
+                }
 
                 Settings.TrayIconDangerColor = value.ToBrush();
                 Settings.Save();
@@ -1151,12 +905,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the tray icon danger level value.
-        /// </summary>
-        /// <value>
-        /// The tray icon danger level value.
-        /// </value>
         public byte TrayIconDangerLevel
         {
             get { return Settings.TrayIconDangerLevel; }
@@ -1180,12 +928,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [tray icon optimize on middle mouse click].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [tray icon optimize on middle mouse click]; otherwise, <c>false</c>.
-        /// </value>
         public bool TrayIconOptimizeOnMiddleMouseClick
         {
             get { return Settings.TrayIconOptimizeOnMiddleMouseClick; }
@@ -1207,23 +949,21 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the color of the tray icon optimizing.
-        /// </summary>
-        /// <value>
-        /// The color of the tray icon optimizing.
-        /// </value>
         public Brush TrayIconOptimizingColor
         {
             get
             {
                 if (App.IsInDesignMode)
+                {
                     return System.Windows.Media.Brushes.White;
+                }
 
                 var brush = Settings.TrayIconOptimizingColor as System.Drawing.SolidBrush;
 
                 if (brush == null)
+                {
                     return Brushes.FirstOrDefault(b => b.Color == Colors.DimGray) ?? Brushes.First();
+                }
 
                 return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
                     ?? Brushes.FirstOrDefault(b => b.Color == Colors.DimGray)
@@ -1232,7 +972,9 @@ namespace WinMemoryCleaner
             set
             {
                 if (value == null)
+                {
                     return;
+                }
 
                 Settings.TrayIconOptimizingColor = value.ToBrush();
                 Settings.Save();
@@ -1243,12 +985,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the tray icon items.
-        /// </summary>
-        /// <value>
-        /// The tray icon items.
-        /// </value>
         public ObservableCollection<ObservableItem<bool>> TrayIconItems
         {
             get
@@ -1269,12 +1005,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [tray icon show memory usage].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [tray icon show memory usage]; otherwise, <c>false</c>.
-        /// </value>
         public bool TrayIconShowMemoryUsage
         {
             get { return Settings.TrayIconShowMemoryUsage; }
@@ -1294,7 +1024,9 @@ namespace WinMemoryCleaner
                     var useTransparentBackgroundItem = TrayIconItems.FirstOrDefault(item => item.Name == Localizer.String.UseTransparentBackground);
 
                     if (useTransparentBackgroundItem != null)
+                    {
                         useTransparentBackgroundItem.IsEnabled = value;
+                    }
                 }
                 finally
                 {
@@ -1303,23 +1035,21 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the color of the tray icon text.
-        /// </summary>
-        /// <value>
-        /// The color of the tray icon text.
-        /// </value>
         public Brush TrayIconTextColor
         {
             get
             {
                 if (App.IsInDesignMode)
+                {
                     return System.Windows.Media.Brushes.White;
+                }
 
                 var brush = Settings.TrayIconTextColor as System.Drawing.SolidBrush;
 
                 if (brush == null)
+                {
                     return Brushes.FirstOrDefault(b => b.Color == Colors.White) ?? Brushes.First();
+                }
 
                 return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
                     ?? Brushes.FirstOrDefault(b => b.Color == Colors.White)
@@ -1328,7 +1058,9 @@ namespace WinMemoryCleaner
             set
             {
                 if (value == null)
+                {
                     return;
+                }
 
                 Settings.TrayIconTextColor = value.ToBrush();
                 Settings.Save();
@@ -1339,12 +1071,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets a value indicating whether [tray icon use transparent background].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [tray icon use transparent background]; otherwise, <c>false</c>.
-        /// </value>
         public bool TrayIconUseTransparentBackground
         {
             get { return Settings.TrayIconUseTransparentBackground; }
@@ -1368,23 +1094,22 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the color of the tray icon on the warning level.
-        /// </summary>
-        /// <value>
-        /// The color of the tray icon on the warning level.
-        /// </value>
+        /// <summary>Gets or sets the color of the tray icon on the warning level.</summary>
         public Brush TrayIconWarningColor
         {
             get
             {
                 if (App.IsInDesignMode)
+                {
                     return System.Windows.Media.Brushes.White;
+                }
 
                 var brush = Settings.TrayIconWarningColor as System.Drawing.SolidBrush;
 
                 if (brush == null)
+                {
                     return Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed) ?? Brushes.First();
+                }
 
                 return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
                   ?? Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed)
@@ -1393,7 +1118,9 @@ namespace WinMemoryCleaner
             set
             {
                 if (value == null)
+                {
                     return;
+                }
 
                 Settings.TrayIconWarningColor = value.ToBrush();
                 Settings.Save();
@@ -1404,12 +1131,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets or sets the tray icon warning level value.
-        /// </summary>
-        /// <value>
-        /// The tray icon warning level value.
-        /// </value>
         public byte TrayIconWarningLevel
         {
             get { return Settings.TrayIconWarningLevel; }
@@ -1433,9 +1154,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Virtual Memory Header
-        /// </summary>
         public string VirtualMemoryHeader
         {
             get
@@ -1444,23 +1162,14 @@ namespace WinMemoryCleaner
             }
         }
 
-        #endregion
-
-        #region IDisposable
-
-        /// <summary>
-        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
-        /// </summary>
+        /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
         public void Dispose()
         {
             Dispose(true);
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>
-        /// Releases unmanaged and - optionally - managed resources.
-        /// </summary>
-        /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
+        /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
         protected virtual void Dispose(bool disposing)
         {
             if (disposing)
@@ -1473,7 +1182,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
 
                     try
@@ -1482,7 +1190,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
 
                     try
@@ -1491,7 +1198,6 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
                 }
 
@@ -1503,80 +1209,29 @@ namespace WinMemoryCleaner
                     }
                     catch
                     {
-                        // ignored
                     }
                 }
             }
         }
 
-        #endregion
-
-        #region Commands
-
-        /// <summary>
-        /// Gets the add process to exclusion list.
-        /// </summary>
-        /// <value>
-        /// The add process to exclusion list.
-        /// </value>
         public ICommand AddProcessToExclusionListCommand { get; private set; }
 
-        /// <summary>
-        /// Gets the optimize command.
-        /// </summary>
-        /// <value>
-        /// The optimize command.
-        /// </value>
         public ICommand OptimizeCommand { get; private set; }
 
-        /// <summary>
-        /// Gets the remove process from exclusion list command.
-        /// </summary>
-        /// <value>
-        /// The remove process from exclusion list command.
-        /// </value>
         public ICommand RemoveProcessFromExclusionListCommand { get; private set; }
 
-        /// <summary>
-        /// Gets the reset settings to default configuration command.
-        /// </summary>
-        /// <value>
-        /// The reset settings to default configuration command.
-        /// </value>
         public ICommand ResetSettingsToDefaultConfigurationCommand { get; private set; }
 
-        #endregion
-
-        #region Actions
-
-        /// <summary>
-        /// Occurs when [on add process to exclusion list command completed].
-        /// </summary>
         public event Action OnAddProcessToExclusionListCommandCompleted;
 
-        /// <summary>
-        /// Occurs when [on language change completed].
-        /// </summary>
         public event Action OnLanguageChangeCompleted;
 
-        /// <summary>
-        /// Occurs when [on optimize command completed].
-        /// </summary>
         public event Action OnOptimizeCommandCompleted;
 
-        /// <summary>
-        /// Occurs when [on remove process from exclusion list command completed].
-        /// </summary>
         public event Action OnRemoveProcessFromExclusionListCommandCompleted;
 
-        #endregion
+        public event Action OnResetSettingsCompleted;
 
-        #region Methods
-
-        /// <summary>
-        /// Adds the process to exclusion list.
-        /// </summary>
-        /// <param name="process">The process.</param>
         private void AddProcessToExclusionList(string process)
         {
             try
@@ -1592,12 +1247,12 @@ namespace WinMemoryCleaner
                         RaisePropertyChanged(() => Processes);
                         RaisePropertyChanged(() => ProcessExclusionList);
 
-                if (OnAddProcessToExclusionListCommandCompleted != null)
-                {
-                    WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                            {
-                                OnAddProcessToExclusionListCommandCompleted();
-                            });
+                        if (OnAddProcessToExclusionListCommandCompleted != null)
+                        {
+                            WpfApplication.Current.Dispatcher.Invoke((Action)delegate
+                                    {
+                                        OnAddProcessToExclusionListCommandCompleted();
+                                    });
                         }
                     }
                 }
@@ -1608,22 +1263,28 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Monitor App Resources
-        /// </summary>
-        private void MonitorApp()
+        private void MonitorApp(CancellationToken cancellationToken)
         {
-            while (!_cancellationTokenSource.Token.IsCancellationRequested)
+            while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
                     // Check if it's busy
                     if (IsBusy)
+                    {
+                        if (cancellationToken.WaitHandle.WaitOne(1000))
+                        {
+                            break;
+                        }
+
                         continue;
+                    }
 
                     // Delay
-                    if (_cancellationTokenSource.Token.WaitHandle.WaitOne(60000))
+                    if (cancellationToken.WaitHandle.WaitOne(60000))
+                    {
                         break;
+                    }
 
                     // Update app
                     Updater.Update();
@@ -1659,6 +1320,10 @@ namespace WinMemoryCleaner
                         }
                     }
                 }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
                 catch (Exception e)
                 {
                     Logger.Debug(e);
@@ -1666,15 +1331,14 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Monitor Background Tasks
-        /// </summary>
         private void MonitorAsync()
         {
+            var cancellationToken = _cancellationTokenSource.Token;
+
             // Monitor App Resources
             try
             {
-                ThreadPool.QueueUserWorkItem(_ => MonitorApp());
+                ThreadPool.QueueUserWorkItem(_ => MonitorApp(cancellationToken));
             }
             catch (Exception e)
             {
@@ -1684,7 +1348,7 @@ namespace WinMemoryCleaner
             // Monitor Computer Resources
             try
             {
-                ThreadPool.QueueUserWorkItem(_ => MonitorComputer());
+                ThreadPool.QueueUserWorkItem(_ => MonitorComputer(cancellationToken));
             }
             catch (Exception e)
             {
@@ -1692,26 +1356,30 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Monitor Computer Resources
-        /// </summary>
-        private void MonitorComputer()
+        private void MonitorComputer(CancellationToken cancellationToken)
         {
             // App priority
             App.SetPriority(Settings.RunOnPriority);
 
-            while (!_cancellationTokenSource.Token.IsCancellationRequested)
+            while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
                     // Check if it's busy
                     if (IsBusy)
+                    {
+                        if (cancellationToken.WaitHandle.WaitOne(1000))
+                        {
+                            break;
+                        }
+
                         continue;
+                    }
 
                     lock (_lockObject)
                     {
                         // Update memory info
-                        Computer.Memory = _computerService.Memory;
+                        Computer.Memory = _memoryService.Memory;
 
                         RaisePropertyChanged(() => Computer);
                         RaisePropertyChanged(() => VirtualMemoryHeader);
@@ -1720,8 +1388,14 @@ namespace WinMemoryCleaner
                     }
 
                     // Delay
-                    if (_cancellationTokenSource.Token.WaitHandle.WaitOne(5000))
+                    if (cancellationToken.WaitHandle.WaitOne(5000))
+                    {
                         break;
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
                 }
                 catch (Exception e)
                 {
@@ -1730,11 +1404,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Called when [optimize progress is update].
-        /// </summary>
-        /// <param name="value">The value.</param>
-        /// <param name="step">The step.</param>
         private void OnOptimizeProgressUpdate(byte value, string step)
         {
             OptimizationProgressPercentage = (byte)(value * 100 / OptimizationProgressTotal);
@@ -1742,10 +1411,6 @@ namespace WinMemoryCleaner
             OptimizationProgressValue = value;
         }
 
-        /// <summary>
-        /// Optimize
-        /// </summary>
-        /// <param name="reason">Optimization reason</param>
         private void Optimize(Enums.Memory.Optimization.Reason reason)
         {
             lock (_lockObject)
@@ -1764,10 +1429,10 @@ namespace WinMemoryCleaner
                     var tempPhysicalAvailable = Computer.Memory.Physical.Free.Bytes;
                     var tempVirtualAvailable = Computer.Memory.Virtual.Free.Bytes;
 
-                    _computerService.Optimize(reason, Settings.MemoryAreas);
+                    _memoryService.Optimize(reason, Settings.MemoryAreas);
 
                     // Update memory info
-                    Computer.Memory = _computerService.Memory;
+                    Computer.Memory = _memoryService.Memory;
                     RaisePropertyChanged(() => Computer);
 
                     // Notification
@@ -1792,34 +1457,30 @@ namespace WinMemoryCleaner
 
                     // Raise the event after IsOptimizationRunning is set to false
                     // Use BeginInvoke to ensure it runs after all property changes propagate
-                    WpfApplication.Current.Dispatcher.BeginInvoke((Action)(() =>
-                    {
-                        // Force command manager to re-evaluate CanExecute on all commands
-                        CommandManager.InvalidateRequerySuggested();
-                    }), System.Windows.Threading.DispatcherPriority.Normal);
-
-                    // Raise completion event with lower priority to ensure commands are refreshed first
-                    if (OnOptimizeCommandCompleted != null)
+                    if (WpfApplication.Current != null && WpfApplication.Current.Dispatcher != null)
                     {
                         WpfApplication.Current.Dispatcher.BeginInvoke((Action)(() =>
-                         {
-                             OnOptimizeCommandCompleted();
-                         }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                            // Force command manager to re-evaluate CanExecute on all commands
+                            CommandManager.InvalidateRequerySuggested()), System.Windows.Threading.DispatcherPriority.Normal);
+
+                        // Raise completion event with lower priority to ensure commands are refreshed first
+                        if (OnOptimizeCommandCompleted != null)
+                        {
+                            WpfApplication.Current.Dispatcher.BeginInvoke((Action)(() => OnOptimizeCommandCompleted()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        }
                     }
                 }
             }
         }
 
-        /// <summary>
-        /// Optimize
-        /// </summary>
-        /// <param name="reason">Optimization reason</param>
         private void OptimizeAsync(Enums.Memory.Optimization.Reason reason)
         {
             try
             {
                 if (IsOptimizationRunning)
+                {
                     return;
+                }
 
                 OptimizationProgressStep = Localizer.String.Optimize;
                 OptimizationProgressValue = 0;
@@ -1833,11 +1494,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Registers the optimization hotkey.
-        /// </summary>
-        /// <param name="modifiers">The modifiers.</param>
-        /// <param name="key">The key.</param>
         private void RegisterOptimizationHotkey(ModifierKeys modifiers, Key key)
         {
             UnregisterOptimizationHotkey();
@@ -1865,9 +1521,7 @@ namespace WinMemoryCleaner
             RaisePropertyChanged(() => OptimizationModifiers);
         }
 
-        /// <summary>
-        /// Reinitializes app after system resume from hibernation.
-        /// </summary>
+        /// <summary>Reinitializes app after system resume from hibernation.</summary>
         public void ReinitializeAfterHibernation()
         {
             try
@@ -1877,9 +1531,11 @@ namespace WinMemoryCleaner
                     _isReiniziliating = true;
 
                     if (UseHotkey)
+                    {
                         RegisterOptimizationHotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
+                    }
 
-                    Computer.Memory = _computerService.Memory;
+                    Computer.Memory = _memoryService.Memory;
 
                     NotificationService.Update(Computer.Memory, IsOptimizationRunning);
 
@@ -1898,10 +1554,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Removes the process from exclusion list.
-        /// </summary>
-        /// <param name="process">The process.</param>
         private void RemoveProcessFromExclusionList(string process)
         {
             try
@@ -1909,7 +1561,9 @@ namespace WinMemoryCleaner
                 IsBusy = true;
 
                 if (Settings.ProcessExclusionList.Remove(process))
+                {
                     Settings.Save();
+                }
 
                 RaisePropertyChanged(() => Processes);
                 RaisePropertyChanged(() => ProcessExclusionList);
@@ -1928,9 +1582,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Resets settings to the default configuration.
-        /// </summary>
         private void ResetSettingsToDefaultConfiguration()
         {
             try
@@ -1938,18 +1589,31 @@ namespace WinMemoryCleaner
                 IsBusy = true;
 
                 Settings.Reset(true);
-                ThemeManager.Theme = Enums.Theme.Dark;
+                Themer.Theme = Enums.Theme.Dark;
 
                 FontSize = Settings.FontSize;
                 OptimizationKey = Settings.OptimizationKey;
                 OptimizationModifiers = Settings.OptimizationModifiers;
 
+                _memoryAreaItems = null;
                 _trayIconItems = null;
 
                 NotificationService.Initialize();
                 NotificationService.Update(Computer.Memory, IsOptimizationRunning);
 
+                RaisePropertyChanged(() => MemoryAreaItems);
+                RaisePropertyChanged(() => MemoryAreas);
+                RaisePropertyChanged(() => CanOptimize);
+
                 RaisePropertyChanged(string.Empty);
+
+                if (OnResetSettingsCompleted != null)
+                {
+                    WpfApplication.Current.Dispatcher.Invoke((Action)delegate
+                    {
+                        OnResetSettingsCompleted();
+                    });
+                }
             }
             finally
             {
@@ -1957,9 +1621,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Unregisters the optimization hotkey.
-        /// </summary>
         private void UnregisterOptimizationHotkey()
         {
             _hotKeyService.Unregister(new Hotkey(Settings.OptimizationModifiers, Settings.OptimizationKey));
@@ -1967,6 +1628,81 @@ namespace WinMemoryCleaner
             IsOptimizationKeyValid = true;
         }
 
-        #endregion
+        private void UpdateMemoryArea(Enums.Memory.Areas area, bool? enabled = null)
+        {
+            try
+            {
+                IsBusy = true;
+
+                // enabled == null -> preserve previous toggle behavior
+                if (enabled.HasValue)
+                {
+                    if (enabled.Value)
+                    {
+                        Settings.MemoryAreas |= area;
+                    }
+                    else
+                    {
+                        Settings.MemoryAreas &= ~area;
+                    }
+                }
+                else
+                {
+                    // toggle bits present in 'area'
+                    if ((Settings.MemoryAreas & area) != 0)
+                    {
+                        Settings.MemoryAreas &= ~area;
+                    }
+                    else
+                    {
+                        Settings.MemoryAreas |= area;
+                    }
+                }
+
+                // Enforce mutual exclusion between the two standby list options
+                switch (area)
+                {
+                    case Enums.Memory.Areas.StandbyList:
+                        if ((Settings.MemoryAreas & Enums.Memory.Areas.StandbyListLowPriority) != 0)
+                        {
+                            Settings.MemoryAreas &= ~Enums.Memory.Areas.StandbyListLowPriority;
+                        }
+
+                        break;
+
+                    case Enums.Memory.Areas.StandbyListLowPriority:
+                        if ((Settings.MemoryAreas & Enums.Memory.Areas.StandbyList) != 0)
+                        {
+                            Settings.MemoryAreas &= ~Enums.Memory.Areas.StandbyList;
+                        }
+
+                        break;
+                }
+
+                Settings.Save();
+
+                // Update UI without recreating collection (preserves focus)
+                if (_memoryAreaItems != null)
+                {
+                    foreach (var item in _memoryAreaItems)
+                    {
+                        item.Refresh();
+                    }
+
+                    RaisePropertyChanged(() => CanOptimize);
+                }
+                else
+                {
+                    // first access will build collection
+                    RaisePropertyChanged(() => MemoryAreaItems);
+                    RaisePropertyChanged(() => CanOptimize);
+                }
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
     }
 }
+

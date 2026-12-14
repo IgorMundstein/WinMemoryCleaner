@@ -1,22 +1,15 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Log Item
-    /// </summary>
     public class Log : IJsonSerializable
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="Log" /> class.
-        /// </summary>
-        /// <param name="level">The level.</param>
-        /// <param name="method">The method.</param>
-        /// <param name="message">The message.</param>
-        /// <param name="data">The data.</param>
-        /// <param name="timestamp">The timestamp.</param>
         public Log(Enums.Log.Levels level, string message, ILogData data = null, [CallerMemberName] string method = null, DateTimeOffset? timestamp = null)
         {
             Data = data;
@@ -26,49 +19,17 @@ namespace WinMemoryCleaner
             Timestamp = timestamp ?? DateTimeOffset.Now;
         }
 
-        /// <summary>
-        /// Gets the data.
-        /// </summary>
-        /// <value>
-        /// The data.
-        /// </value>
         public ILogData Data { get; private set; }
 
-        /// <summary>
-        /// Gets or sets the level.
-        /// </summary>
-        /// <value>
-        /// The level.
-        /// </value>
         public Enums.Log.Levels Level { get; private set; }
 
-        /// <summary>
-        /// Gets or sets the message.
-        /// </summary>
-        /// <value>
-        /// The message.
-        /// </value>
         public string Message { get; private set; }
 
-        /// <summary>
-        /// Gets or sets the method.
-        /// </summary>
-        /// <value>
-        /// The method.
-        /// </value>
         public string Method { get; private set; }
 
-        /// <summary>
-        /// Gets or sets the timestamp.
-        /// </summary>
-        /// <value>
-        /// The timestamp.
-        /// </value>
         public DateTimeOffset Timestamp { get; private set; }
 
-        /// <summary>
-        /// Converts the log to a JSON-serializable object.
-        /// </summary>
+        /// <summary>Converts the log to a JSON-serializable object.</summary>
         /// <returns>An anonymous object ready for JSON serialization.</returns>
         public object ToJson()
         {
@@ -83,9 +44,7 @@ namespace WinMemoryCleaner
                 : (object)new { timestamp, level, method = Method, message = Message, data };
         }
 
-        /// <summary>
-        /// Returns a human-readable string representation for debugging.
-        /// </summary>
+        /// <summary>Returns a human-readable string representation for debugging.</summary>
         /// <returns>A formatted string showing timestamp, level, and message.</returns>
         public override string ToString()
         {

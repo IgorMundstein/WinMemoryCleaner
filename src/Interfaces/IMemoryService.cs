@@ -1,20 +1,17 @@
-﻿namespace WinMemoryCleaner
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
+
+namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// IMemoryService
-    /// </summary>
     public interface IMemoryService
     {
-        /// <summary>
-        /// Gets the memory info (RAM)
-        /// </summary>
         Memory Memory { get; }
 
-        /// <summary>
-        /// Optimize the computer
-        /// </summary>
-        /// <param name="reason">Optimization reason</param>
-        /// <param name="areas">Memory areas</param>
+        event Action<byte, string> OnOptimizeProgressUpdate;
+
         void Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas);
     }
 }

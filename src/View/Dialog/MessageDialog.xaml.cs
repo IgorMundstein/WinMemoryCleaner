@@ -1,45 +1,37 @@
-﻿using System.Windows;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System.Windows;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// MessageDialog
-    /// </summary>
-    /// <seealso cref="View" />
-    /// <seealso cref="System.Windows.Markup.IComponentConnector" />
     public partial class MessageDialog : View
     {
-        private readonly MessageViewModel _viewModel;
+        private readonly MessageDialogViewModel _viewModel;
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MessageDialog"/> class.
-        /// </summary>
         public MessageDialog(Window owner = null)
             : base(owner, true)
         {
             InitializeComponent();
 
-            _viewModel = DataContext as MessageViewModel;
+            _viewModel = DataContext as MessageDialogViewModel;
+
+            ShowInTaskbar = false;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+            if (owner != null)
+            {
+                MaxWidth = owner.ActualWidth * 0.9;
+            }
         }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MessageDialog" /> class.
-        /// </summary>
-        /// <param name="owner">The owner.</param>
-        /// <param name="message">The message.</param>
-        /// <param name="rightButton">The right button.</param>
-        /// <param name="leftButton">The left button.</param>
-        /// <param name="showInTaskbar">if set to <c>true</c> [show in taskbar].</param>
-        /// <param name="windowStartupLocation">The window startup location.</param>
-        public MessageDialog(Window owner, string message, Enums.Dialog.Button rightButton, Enums.Dialog.Button leftButton = Enums.Dialog.Button.None, bool showInTaskbar = false, WindowStartupLocation windowStartupLocation = WindowStartupLocation.CenterOwner)
+        public MessageDialog(Window owner, string message, Enums.Dialog.Button rightButton, Enums.Dialog.Button leftButton = Enums.Dialog.Button.None)
             : this(owner)
         {
             _viewModel.LeftButton = leftButton.GetKeyValue();
             _viewModel.Message = message;
             _viewModel.RightButton = rightButton.GetKeyValue();
-            
-            ShowInTaskbar = showInTaskbar;
-            WindowStartupLocation = windowStartupLocation;
 
             InitializeComponent();
         }

@@ -19,17 +19,17 @@
             Title="{x:Static local:Constants+App.Title}"
             Topmost="{Binding AlwaysOnTop}"
             UseLayoutRounding="True"
-            WindowStartupLocation="CenterScreen"
+            WindowStartupLocation="Manual"
             WindowStyle="None">
     <!-- Window -->
-    <Border Background="{DynamicResource PrimaryBackground}" 
-            BorderBrush="{DynamicResource PrimaryBorder}" 
-            BorderThickness="1" 
+    <Border Background="{DynamicResource PrimaryBackground}"
+            BorderBrush="{DynamicResource PrimaryBorder}"
+            BorderThickness="1"
             CornerRadius="8"
             IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBooleanConverter}, FallbackValue=True}">
         <StackPanel>
             <!-- Header -->
-            <Grid Margin="10, 10, 0, 0">
+            <Grid Margin="10, 10, 10, 5">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -51,8 +51,8 @@
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
                     <!-- Help Button -->
-                    <Button Background="Transparent" 
-                            BorderBrush="Transparent" 
+                    <Button Background="Transparent"
+                            BorderBrush="Transparent"
                             BorderThickness="0"
                             Click="OnHelpButtonClick"
                             Content="?"
@@ -86,17 +86,17 @@
                                 <MenuItem Click="OnResetSettingsToDefaultConfigurationClick"
                                           Header="{Binding Path=(local:Localizer.String).Reset}">
                                     <MenuItem.Icon>
-                                        <Path Data="M12,4 C7.58,4 4,7.58 4,12 C4,16.42 7.58,20 12,20 C15.84,20 19.14,17.22 19.83,13.5 H17.83 C17.2,16.14 14.86,18 12,18 C8.69,18 6,15.31 6,12 C6,8.69 8.69,6 12,6 V10 L17,5 L12,0 V4 Z" 
+                                        <Path Data="M12,4 C7.58,4 4,7.58 4,12 C4,16.42 7.58,20 12,20 C15.84,20 19.14,17.22 19.83,13.5 H17.83 C17.2,16.14 14.86,18 12,18 C8.69,18 6,15.31 6,12 C6,8.69 8.69,6 12,6 V10 L17,5 L12,0 V4 Z"
                                               Fill="White"
                                               Height="20"
                                               Margin="0"
-                                              Stretch="Uniform" 
+                                              Stretch="Uniform"
                                               Width="20" />
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <Separator Margin="0, 5, 0, 0" />
-                                <MenuItem Click="OnDonateMenuItemClick"
-                                          Header="{Binding Path=(local:Localizer.String).Donate}">
+                                <MenuItem Click="OnSupportMenuItemClick"
+                                          Header="{Binding Path=(local:Localizer.String).Support}">
                                     <MenuItem.Icon>
                                         <Path Data="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41 0.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
                                               Fill="Red"
@@ -118,7 +118,7 @@
                                   IsChecked="{Binding CompactMode}"
                                   Padding="0, -3, 0, 0"
                                   VerticalAlignment="Center">
-                        <Grid Background="Transparent"                              
+                        <Grid Background="Transparent"
                               Margin="10, 3, 10, 0"
                               VerticalAlignment="Center">
                             <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}, Mode=FindAncestor}}"
@@ -146,8 +146,8 @@
                         </ToggleButton.Resources>
                     </ToggleButton>
                     <!-- Minimize Button -->
-                    <Button Background="Transparent" 
-                            BorderBrush="Transparent" 
+                    <Button Background="Transparent"
+                            BorderBrush="Transparent"
                             BorderThickness="0"
                             Click="OnMinimizeButtonClick"
                             Cursor="Arrow"
@@ -156,7 +156,7 @@
                             VerticalAlignment="Center">
                         <Grid Background="Transparent"
                               Height="12"
-                              Margin="10, 3, 10, 0"                              
+                              Margin="10, 3, 10, 0"
                               VerticalAlignment="Center">
                             <Path Data="M9,0 L8,1 8,1 8,1 0,1 0,1 z"
                                   HorizontalAlignment="Center"
@@ -168,8 +168,8 @@
                         </Grid>
                     </Button>
                     <!-- Close Button -->
-                    <Button Background="Transparent" 
-                            BorderBrush="Transparent" 
+                    <Button Background="Transparent"
+                            BorderBrush="Transparent"
                             BorderThickness="0"
                             Click="OnCloseButtonClick"
                             Cursor="Arrow"
@@ -178,7 +178,7 @@
                             VerticalAlignment="Center">
                         <Grid Background="Transparent"
                               Height="12"
-                              Margin="10, 3, 10, 0"
+                              Margin="10, 3, 0, 0"
                               VerticalAlignment="Center">
                             <Path Data="M0,0 L1,1 M0,1 L1,0"
                                   Height="10"
@@ -208,15 +208,40 @@
                 <!-- Settings -->
                 <GroupBox Grid.Column="0"
                           Grid.Row="0"
-                          Header="{Binding Path=(local:Localizer.String).Settings}"
+                          HeaderTemplate="{x:Null}"
                           Margin="0, 5, 5, 0">
+                    <GroupBox.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Viewbox Grid.Column="0"
+                                     Height="14"
+                                     Margin="0,0,6,0"
+                                     VerticalAlignment="Center"
+                                     Width="14">
+                                <Path Data="M19.4 13c0-0.3 0.1-0.6 0.1-1s-0.1-0.7-0.1-1l2.1-1.7c0.2-0.2 0.2-0.4 0.1-0.6l-2-3.5c-0.1-0.2-0.4-0.3-0.6-0.2l-2.5 1c-0.5-0.4-1.1-0.7-1.7-1l-0.4-2.6C14.5 2.2 14.2 2 14 2h-4c-0.3 0-0.5 0.2-0.5 0.5l-0.4 2.6c-0.6 0.2-1.2 0.6-1.7 1l-2.5-1c-0.2-0.1-0.5 0-0.6 0.2l-2 3.5c-0.1 0.2-0.1 0.5 0.1 0.6l2.1 1.7c0 0.3-0.1 0.6-0.1 1s0.1 0.7 0.1 1l-2.1 1.7c-0.2 0.2-0.2 0.4-0.1 0.6l2 3.5c0.1 0.2 0.4 0.3 0.6 0.2l2.5-1c0.5 0.4 1.1 0.7 1.7 1l0.4 2.6c0 0.3 0.2 0.5 0.5 0.5h4c0.3 0 0.5-0.2 0.5-0.5l0.4-2.6c0.6-0.2 1.2-0.6 1.7-1l2.5 1c0.2 0.1 0.5 0 0.6-0.2l2-3.5c0.1-0.2 0.1-0.5-0.1-0.6L19.4 13zM12 15.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5S13.9 15.5 12 15.5z"
+                                      Fill="Transparent"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                      StrokeThickness="1" />
+                            </Viewbox>
+                            <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                       Grid.Column="1"
+                                       Margin="0"
+                                       Text="{Binding Path=(local:Localizer.String).Settings}"
+                                       Typography.Capitals="AllSmallCaps"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </GroupBox.Header>
                     <StackPanel VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal"
-                                    Margin="0, 0, 0, 6"
+                        <StackPanel Margin="0, 0, 0, 6"
+                                    Orientation="Horizontal"
                                     VerticalAlignment="Center">
                             <TextBlock FontSize="14"
                                        Margin="-2, 0, 2, 0"
-                                       Text="🌐"
+                                       Text="&#x1F310;"
                                        VerticalAlignment="Center" />
                             <ComboBox ItemsSource="{x:Static local:Localizer.Languages}"
                                       MouseRightButtonUp="OnComboBoxMouseRightButtonUp"
@@ -224,12 +249,12 @@
                                       VerticalAlignment="Center"
                                       VerticalContentAlignment="Center" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal"
-                                    Margin="0, 0, 0, 5"
+                        <StackPanel Margin="0, 0, 0, 5"
+                                    Orientation="Horizontal"
                                     VerticalAlignment="Center">
                             <TextBlock FontSize="14"
                                        Margin="1, 0, 5, 0"
-                                       Text="🗚"
+                                       Text="&#x1F5DA;"
                                        VerticalAlignment="Center" />
                             <Slider IsSnapToTickEnabled="True"
                                     Maximum="18"
@@ -255,10 +280,35 @@
                     </StackPanel>
                 </GroupBox>
                 <!-- Memory Areas -->
-                <GroupBox Grid.Column="0" 
+                <GroupBox Grid.Column="0"
                           Grid.Row="1"
-                          Header="{Binding Path=(local:Localizer.String).MemoryAreas}"
+                          HeaderTemplate="{x:Null}"
                           Margin="0, 5, 5, 0">
+                    <GroupBox.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Viewbox Grid.Column="0"
+                                     Height="14"
+                                     Margin="0,0,6,0"
+                                     VerticalAlignment="Center"
+                                     Width="14">
+                                <Path Data="M 4,6 A 3,3 0 1 1 10,6 A 3,3 0 1 1 4,6 M 17,2 V 10 M 7,14 V 22 M 14,18 A 3,3 0 1 1 20,18 A 3,3 0 1 1 14,18"
+                                      Fill="Transparent"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                      StrokeThickness="1.5" />
+                            </Viewbox>
+                            <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                       Grid.Column="1"
+                                       Margin="0"
+                                       Text="{Binding Path=(local:Localizer.String).MemoryAreas}"
+                                       Typography.Capitals="AllSmallCaps"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </GroupBox.Header>
                     <ItemsControl ItemsSource="{Binding MemoryAreaItems}"
                                   VerticalAlignment="Center">
                         <ItemsControl.ItemTemplate>
@@ -274,10 +324,35 @@
                 </GroupBox>
                 <!-- Optimization Hotkey -->
                 <GroupBox Grid.Column="0"
-                              Grid.Row="2"
-                              Header="{Binding Path=(local:Localizer.String).OptimizationHotkey}"
-                              Margin="0, 5, 5, 0"
-                              Visibility="{Binding Computer.OperatingSystem.HasHotkeyManager, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Collapsed}}">
+                          Grid.Row="2"
+                          HeaderTemplate="{x:Null}"
+                          Margin="0, 5, 5, 0"
+                          Visibility="{Binding Computer.OperatingSystem.HasHotkeyManager, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Collapsed}}">
+                    <GroupBox.Header>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Viewbox Grid.Column="0"
+                                     Height="14"
+                                     Margin="0,0,6,0"
+                                     VerticalAlignment="Center"
+                                     Width="14">
+                                <Path Data="M4,5 H20 A2,2 0 0 1 22,7 V17 A2,2 0 0 1 20,19 H4 A2,2 0 0 1 2,17 V7 A2,2 0 0 1 4,5 Z M6,10 H9 M11,10 H13 M15,10 H18 M8,14 H16"
+                                      Fill="Transparent"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                      StrokeThickness="1.5" />
+                            </Viewbox>
+                            <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                       Grid.Column="1"
+                                       Margin="0"
+                                       Text="{Binding Path=(local:Localizer.String).OptimizationHotkey}"
+                                       Typography.Capitals="AllSmallCaps"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </GroupBox.Header>
                     <StackPanel Orientation="Horizontal"
                                 VerticalAlignment="Center">
                         <CheckBox IsChecked="{Binding UseHotkey}"
@@ -291,9 +366,9 @@
                                   VerticalAlignment="Center"
                                   VerticalContentAlignment="Center" />
                         <TextBlock IsEnabled="{Binding UseHotkey}"
-                                   IsHitTestVisible="False" 
+                                   IsHitTestVisible="False"
                                    Margin="5, 0, 5, 0"
-                                   Text="+" 
+                                   Text="+"
                                    VerticalAlignment="Center" />
                         <ComboBox IsEnabled="{Binding UseHotkey}"
                                   ItemsSource="{Binding KeyboardKeys}"
@@ -305,7 +380,7 @@
                                    IsEnabled="{Binding UseHotkey}"
                                    KeyboardNavigation.TabNavigation="None"
                                    Margin="5, 0, 0, 0"
-                                   Text="{Binding Path=(local:Localizer.String).Invalid}" 
+                                   Text="{Binding Path=(local:Localizer.String).Invalid}"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding IsOptimizationKeyValid, Converter={StaticResource InverseBooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Collapsed}}" />
                     </StackPanel>
@@ -331,8 +406,32 @@
                     <!-- Tray Icon -->
                     <GroupBox Grid.Column="0"
                               Grid.Row="0"
-                              Header="{Binding Path=(local:Localizer.String).TrayIcon}"
+                              HeaderTemplate="{x:Null}"
                               Margin="5, 5, 0, 0">
+                        <GroupBox.Header>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Viewbox Grid.Column="0"
+                                         Height="14"
+                                         Margin="0,0,6,0"
+                                         VerticalAlignment="Center"
+                                         Width="14">
+                                    <Path Data="M18,13 C18,16 20,18 20,18 H4 C4,18 6,16 6,13 C6,8 9,6 12,6 C15,6 18,8 18,13 Z M12,3 L12,6 M10,21 A2,2 0 0,0 14,21"
+                                          Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                          StrokeThickness="1.5" />
+                                </Viewbox>
+                                <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                           Grid.Column="1"
+                                           Margin="0"
+                                           Text="{Binding Path=(local:Localizer.String).TrayIcon}"
+                                           Typography.Capitals="AllSmallCaps"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </GroupBox.Header>
                         <StackPanel VerticalAlignment="Center">
                             <ItemsControl ItemsSource="{Binding TrayIconItems}"
                                           VerticalAlignment="Center">
@@ -347,7 +446,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <StackPanel IsEnabled="{Binding TrayIconShowMemoryUsage}"
-                                        Margin="0, 2, 0, 0" 
+                                        Margin="0, 2, 0, 0"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
                                 <TextBlock IsEnabled="{Binding TrayIconUseTransparentBackground, Converter={StaticResource InverseBooleanConverter}}"
@@ -360,7 +459,7 @@
                                           VerticalAlignment="Center">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" 
+                                            <StackPanel Orientation="Horizontal"
                                                         VerticalAlignment="Center">
                                                 <Rectangle Fill="{Binding}"
                                                            Height="16"
@@ -368,8 +467,8 @@
                                                            RadiusY="3"
                                                            VerticalAlignment="Center"
                                                            Width="16" />
-                                                <TextBlock Text="{Binding Converter={StaticResource BrushToHexConverter}}"
-                                                           Margin="4, 0, 0, 0"
+                                                <TextBlock Margin="4, 0, 0, 0"
+                                                           Text="{Binding Converter={StaticResource BrushToHexConverter}}"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -377,7 +476,7 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel IsEnabled="{Binding TrayIconShowMemoryUsage}"
-                                        Margin="0, 5, 0, 0" 
+                                        Margin="0, 5, 0, 0"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Path=(local:Localizer.String).Text}"
@@ -388,7 +487,7 @@
                                           VerticalAlignment="Center">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" 
+                                            <StackPanel Orientation="Horizontal"
                                                         VerticalAlignment="Center">
                                                 <Rectangle Fill="{Binding}"
                                                            Height="16"
@@ -396,8 +495,8 @@
                                                            RadiusY="3"
                                                            VerticalAlignment="Center"
                                                            Width="16" />
-                                                <TextBlock Text="{Binding Converter={StaticResource BrushToHexConverter}}"
-                                                           Margin="4, 0, 0, 0"
+                                                <TextBlock Margin="4, 0, 0, 0"
+                                                           Text="{Binding Converter={StaticResource BrushToHexConverter}}"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -405,7 +504,7 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel IsEnabled="{Binding TrayIconShowMemoryUsage}"
-                                        Margin="0, 5, 0, 0" 
+                                        Margin="0, 5, 0, 0"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Path=(local:Localizer.String).Optimizing}"
@@ -416,7 +515,7 @@
                                           VerticalAlignment="Center">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" 
+                                            <StackPanel Orientation="Horizontal"
                                                         VerticalAlignment="Center">
                                                 <Rectangle Fill="{Binding}"
                                                            Height="16"
@@ -424,8 +523,8 @@
                                                            RadiusY="3"
                                                            VerticalAlignment="Center"
                                                            Width="16" />
-                                                <TextBlock Text="{Binding Converter={StaticResource BrushToHexConverter}}"
-                                                           Margin="4, 0, 0, 0"
+                                                <TextBlock Margin="4, 0, 0, 0"
+                                                           Text="{Binding Converter={StaticResource BrushToHexConverter}}"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -433,7 +532,7 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel IsEnabled="{Binding TrayIconShowMemoryUsage}"
-                                        Margin="0, 5, 0, 0" 
+                                        Margin="0, 5, 0, 0"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Path=(local:Localizer.String).WarningLevel}"
@@ -455,7 +554,7 @@
                                           VerticalAlignment="Center">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" 
+                                            <StackPanel Orientation="Horizontal"
                                                         VerticalAlignment="Center">
                                                 <Rectangle Fill="{Binding}"
                                                            Height="16"
@@ -463,8 +562,8 @@
                                                            RadiusY="3"
                                                            VerticalAlignment="Center"
                                                            Width="16" />
-                                                <TextBlock Text="{Binding Converter={StaticResource BrushToHexConverter}}"
-                                                           Margin="4, 0, 0, 0"
+                                                <TextBlock Margin="4, 0, 0, 0"
+                                                           Text="{Binding Converter={StaticResource BrushToHexConverter}}"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -472,7 +571,7 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel IsEnabled="{Binding TrayIconShowMemoryUsage}"
-                                        Margin="0, 5, 0, 0" 
+                                        Margin="0, 5, 0, 0"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Path=(local:Localizer.String).DangerLevel}"
@@ -494,7 +593,7 @@
                                           VerticalAlignment="Center">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" 
+                                            <StackPanel Orientation="Horizontal"
                                                         VerticalAlignment="Center">
                                                 <Rectangle Fill="{Binding}"
                                                            Height="16"
@@ -502,8 +601,8 @@
                                                            RadiusY="3"
                                                            VerticalAlignment="Center"
                                                            Width="16" />
-                                                <TextBlock Text="{Binding Converter={StaticResource BrushToHexConverter}}"
-                                                           Margin="4, 0, 0, 0"
+                                                <TextBlock Margin="4, 0, 0, 0"
+                                                           Text="{Binding Converter={StaticResource BrushToHexConverter}}"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -515,8 +614,32 @@
                     <!-- Process Exclusion List -->
                     <GroupBox Grid.Column="0"
                               Grid.Row="1"
-                              Header="{Binding Path=(local:Localizer.String).ProcessExclusionList}"
+                              HeaderTemplate="{x:Null}"
                               Margin="5, 5, 0, 0">
+                        <GroupBox.Header>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Viewbox Grid.Column="0"
+                                         Height="14"
+                                         Margin="0,0,6,0"
+                                         VerticalAlignment="Center"
+                                         Width="14">
+                                    <Path Data="M2,2 L22,22 M12,19 C7,19 3,12 3,12 M21,12 C21,12 19,15 16,17 M12,5 C15,5 18,8 20,10.5 M12,9 A3,3 0 0,1 15,12 A3,3 0 0,1 12,15 A3,3 0 0,1 9,12"
+                                          Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                          StrokeThickness="1.5" />
+                                </Viewbox>
+                                <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                           Grid.Column="1"
+                                           Margin="0"
+                                           Text="{Binding Path=(local:Localizer.String).ProcessExclusionList}"
+                                           Typography.Capitals="AllSmallCaps"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </GroupBox.Header>
                         <Grid VerticalAlignment="Stretch">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -526,12 +649,12 @@
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <ScrollViewer x:Name="ProcessExclusionScrollViewer"
-                                          Focusable="False"
+                            <ScrollViewer Focusable="False"
                                           Grid.Column="0"
                                           Grid.ColumnSpan="2"
                                           Grid.Row="0"
                                           Margin="0"
+                                          Name="ProcessExclusionScrollViewer"
                                           VerticalAlignment="Stretch"
                                           VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding ProcessExclusionList}"
@@ -565,15 +688,15 @@
                             <ComboBox DropDownOpened="OnProcessesDropDownOpened"
                                       Grid.Column="0"
                                       Grid.Row="1"
-                                      ItemsSource="{Binding Processes}" 
+                                      ItemsSource="{Binding Processes}"
                                       Margin="0, 5, 0, 0"
                                       MouseRightButtonUp="OnComboBoxMouseRightButtonUp"
                                       Name="Processes"
                                       SelectedValue="{Binding SelectedProcess}"
                                       VerticalAlignment="Center" />
-                            <Button Content="+"
-                                    Command="{Binding AddProcessToExclusionListCommand}"
+                            <Button Command="{Binding AddProcessToExclusionListCommand}"
                                     CommandParameter="{Binding ElementName=Processes, Path=Text}"
+                                    Content="+"
                                     Grid.Column="1"
                                     Grid.Row="1"
                                     Margin="5, 5, 0, 0"
@@ -585,8 +708,32 @@
                     <!-- Auto Optimization -->
                     <GroupBox Grid.Column="0"
                               Grid.Row="2"
-                              Header="{Binding Path=(local:Localizer.String).AutoOptimization}"
+                              HeaderTemplate="{x:Null}"
                               Margin="5, 5, 0, 0">
+                        <GroupBox.Header>
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Viewbox Grid.Column="0"
+                                         Height="14"
+                                         Margin="0,0,6,0"
+                                         VerticalAlignment="Center"
+                                         Width="14">
+                                    <Path Data="M2,13 A10,10 0 1,1 22,13 M12,13 L16,9"
+                                          Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                          StrokeThickness="1.5" />
+                                </Viewbox>
+                                <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                           Grid.Column="1"
+                                           Margin="0"
+                                           Text="{Binding Path=(local:Localizer.String).AutoOptimization}"
+                                           Typography.Capitals="AllSmallCaps"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </GroupBox.Header>
                         <StackPanel VerticalAlignment="Center">
                             <StackPanel Grid.Row="0">
                                 <TextBlock Text="{Binding AutoOptimizationMemoryIntervalDescription}" />
@@ -594,7 +741,7 @@
                                         Margin="0, 10, 0, 9"
                                         Maximum="168"
                                         Minimum="0"
-                                        Name="AutoOptimizationIntervalSlider" 
+                                        Name="AutoOptimizationIntervalSlider"
                                         TickFrequency="1"
                                         Value="{Binding AutoOptimizationInterval}"
                                         VerticalAlignment="Center" />
@@ -628,9 +775,27 @@
                 <!-- Memory Stats -->
                 <GroupBox Grid.Column="0"
                           Grid.Row="0"
-                          Header="{Binding PhysicalMemoryHeader}"
+                          HeaderTemplate="{x:Null}"
                           KeyboardNavigation.TabNavigation="None"
                           Margin="0, 5, 0, 0">
+                    <GroupBox.Header>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox Height="14"
+                                     Margin="0,0,6,0"
+                                     VerticalAlignment="Center"
+                                     Width="14">
+                                <Path Data="M6,6 H18 V18 H6 Z M6,9 H2 M6,12 H2 M6,15 H2 M18,9 H22 M18,12 H22 M18,15 H22 M9,6 V2 M12,6 V2 M15,6 V2 M9,18 V22 M12,18 V22 M15,18 V22"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                      StrokeThickness="1.5" />
+                            </Viewbox>
+                            <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                       Margin="0"
+                                       Text="{Binding PhysicalMemoryHeader}"
+                                       Typography.Capitals="AllSmallCaps"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </GroupBox.Header>
                     <Grid VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -645,13 +810,13 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <ProgressBar BorderThickness="0"
-                                     Grid.Column="0" 
+                                     Grid.Column="0"
                                      Grid.ColumnSpan="5"
                                      Grid.Row="0"
-                                     Height="5" 
-                                     Maximum="100" 
+                                     Height="5"
                                      Margin="0, 0, 0, 5"
-                                     Minimum="0" 
+                                     Maximum="100"
+                                     Minimum="0"
                                      Value="{Binding Computer.Memory.Physical.Used.Percentage}"
                                      VerticalAlignment="Center">
                             <ProgressBar.Template>
@@ -662,7 +827,7 @@
                                                 CornerRadius="3"
                                                 Name="PART_Track"
                                                 VerticalAlignment="Stretch" />
-                                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}" 
+                                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}"
                                                 BorderThickness="{TemplateBinding BorderThickness}"
                                                 CornerRadius="3"
                                                 HorizontalAlignment="Left"
@@ -672,12 +837,12 @@
                                 </ControlTemplate>
                             </ProgressBar.Template>
                         </ProgressBar>
-                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}" 
-                                BorderThickness="0" 
+                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}"
+                                BorderThickness="0"
                                 CornerRadius="3"
                                 Grid.Column="0"
                                 Grid.Row="1"
-                                Height="12" 
+                                Height="12"
                                 Margin="0, 0, 5, 0"
                                 VerticalAlignment="Center"
                                 Width="12" />
@@ -693,7 +858,7 @@
                                        VerticalAlignment="Center" />
                             <TextBlock Text=" "
                                        VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding Computer.Memory.Physical.Used.Unit}" 
+                            <TextBlock Text="{Binding Computer.Memory.Physical.Used.Unit}"
                                        VerticalAlignment="Center" />
                             <TextBlock Text=" ("
                                        VerticalAlignment="Center" />
@@ -702,12 +867,12 @@
                             <TextBlock Text="%)"
                                        VerticalAlignment="Center" />
                         </StackPanel>
-                        <Border Background="{DynamicResource MemoryBarTrackBackground}" 
-                                BorderThickness="0" 
-                                CornerRadius="3" 
+                        <Border Background="{DynamicResource MemoryBarTrackBackground}"
+                                BorderThickness="0"
+                                CornerRadius="3"
                                 Grid.Column="3"
                                 Grid.Row="1"
-                                Height="12" 
+                                Height="12"
                                 Margin="20, 0, 5, 0"
                                 VerticalAlignment="Center"
                                 Width="12" />
@@ -736,11 +901,29 @@
                 </GroupBox>
                 <GroupBox Grid.Column="0"
                           Grid.Row="1"
-                          Header="{Binding VirtualMemoryHeader}"
+                          HeaderTemplate="{x:Null}"
                           KeyboardNavigation.TabNavigation="None"
                           Margin="0, 5, 0, 0"
-                          Visibility="{Binding ShowVirtualMemory, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Collapsed}}"
-                          VerticalAlignment="Center">
+                          VerticalAlignment="Center"
+                          Visibility="{Binding ShowVirtualMemory, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Collapsed}}">
+                    <GroupBox.Header>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox Height="14"
+                                     Margin="0,0,6,0"
+                                     VerticalAlignment="Center"
+                                     Width="14">
+                                <Path Data="M6,6 H18 V18 H6 Z M6,9 H2 M6,12 H2 M6,15 H2 M18,9 H22 M18,12 H22 M18,15 H22 M9,6 V2 M12,6 V2 M15,6 V2 M9,18 V22 M12,18 V22 M15,18 V22"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                      StrokeThickness="1.5" />
+                            </Viewbox>
+                            <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                       Margin="0"
+                                       Text="{Binding VirtualMemoryHeader}"
+                                       Typography.Capitals="AllSmallCaps"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </GroupBox.Header>
                     <Grid VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -755,13 +938,13 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <ProgressBar BorderThickness="0"
-                                     Grid.Column="0" 
+                                     Grid.Column="0"
                                      Grid.ColumnSpan="5"
                                      Grid.Row="0"
-                                     Height="5" 
-                                     Maximum="100" 
+                                     Height="5"
                                      Margin="0, 0, 0, 5"
-                                     Minimum="0" 
+                                     Maximum="100"
+                                     Minimum="0"
                                      Value="{Binding Computer.Memory.Virtual.Used.Percentage}"
                                      VerticalAlignment="Center">
                             <ProgressBar.Template>
@@ -772,7 +955,7 @@
                                                 CornerRadius="3"
                                                 Name="PART_Track"
                                                 VerticalAlignment="Stretch" />
-                                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}" 
+                                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}"
                                                 BorderThickness="{TemplateBinding BorderThickness}"
                                                 CornerRadius="3"
                                                 HorizontalAlignment="Left"
@@ -782,12 +965,12 @@
                                 </ControlTemplate>
                             </ProgressBar.Template>
                         </ProgressBar>
-                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}" 
-                                BorderThickness="0" 
+                        <Border Background="{DynamicResource MemoryBarIndicatorBackground}"
+                                BorderThickness="0"
                                 CornerRadius="3"
                                 Grid.Column="0"
                                 Grid.Row="1"
-                                Height="12" 
+                                Height="12"
                                 Margin="0, 0, 5, 0"
                                 VerticalAlignment="Center"
                                 Width="12" />
@@ -812,12 +995,12 @@
                             <TextBlock Text="%)"
                                        VerticalAlignment="Center" />
                         </StackPanel>
-                        <Border Background="{DynamicResource MemoryBarTrackBackground}" 
-                                BorderThickness="0" 
-                                CornerRadius="3" 
+                        <Border Background="{DynamicResource MemoryBarTrackBackground}"
+                                BorderThickness="0"
+                                CornerRadius="3"
                                 Grid.Column="3"
                                 Grid.Row="1"
-                                Height="12" 
+                                Height="12"
                                 Margin="20, 0, 5, 0"
                                 VerticalAlignment="Center"
                                 Width="12" />
@@ -845,23 +1028,35 @@
                     </Grid>
                 </GroupBox>
                 <!-- Optimize -->
-                <Button Command="{Binding OptimizeCommand}" 
-                        Content="{Binding Path=(local:Localizer.String).Optimize}" 
+                <Button Command="{Binding OptimizeCommand}"
                         Grid.Column="0"
                         Grid.Row="2"
                         KeyboardNavigation.TabIndex="0"
                         Margin="0, 10, 0, 0"
                         Name="Optimize"
                         Padding="10, 5, 10, 5"
-                        Style="{StaticResource ButtonWithFocusFadeStyle}"
                         TabIndex="0"
-                        VerticalAlignment="Center" />
+                        VerticalAlignment="Center">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ButtonWithFocusFadeStyle}">
+                            <Setter Property="Foreground" Value="{DynamicResource SecondaryForeground}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsOptimizationRunning}" Value="True">
+                                    <Setter Property="Foreground" Value="Transparent" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                               Text="{Binding Path=(local:Localizer.String).Optimize}"
+                               VerticalAlignment="Center" />
+                </Button>
                 <Grid Grid.Column="0"
                       Grid.Row="2"
                       Height="Auto"
                       Margin="0, 10, 0, 0"
-                      Visibility="{Binding IsOptimizationRunning, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Hidden}}"
-                      VerticalAlignment="Stretch">
+                      VerticalAlignment="Stretch"
+                      Visibility="{Binding IsOptimizationRunning, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Hidden}}">
                     <ProgressBar BorderBrush="{DynamicResource Accent}"
                                  BorderThickness="1"
                                  FontWeight="Normal"
@@ -874,13 +1069,13 @@
                         <ProgressBar.Template>
                             <ControlTemplate>
                                 <Grid VerticalAlignment="Stretch">
-                                    <Border Background="{DynamicResource SecondaryBackground}"
+                                    <Border Background="{DynamicResource PrimaryBackground}"
                                             BorderBrush="{TemplateBinding BorderBrush}"
                                             BorderThickness="{TemplateBinding BorderThickness}"
                                             CornerRadius="3"
                                             Name="PART_Track"
                                             VerticalAlignment="Stretch" />
-                                    <Border Background="{DynamicResource Accent}" 
+                                    <Border Background="{DynamicResource Accent}"
                                             BorderBrush="{TemplateBinding BorderBrush}"
                                             BorderThickness="{TemplateBinding BorderThickness}"
                                             CornerRadius="3"
@@ -898,8 +1093,8 @@
                                Text="{Binding OptimizationProgressStep}"
                                VerticalAlignment="Center" />
                     <StackPanel HorizontalAlignment="Right"
-                                Orientation="Horizontal"
                                 Margin="5, 0, 10, 0"
+                                Orientation="Horizontal"
                                 VerticalAlignment="Center">
                         <TextBlock FontWeight="Normal"
                                    Foreground="{DynamicResource SecondaryForeground}"
@@ -931,3 +1126,6 @@
         </StackPanel>
     </Border>
 </local:View>
+
+
+

@@ -1,29 +1,31 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Linq;
 using System.ServiceProcess;
+using System.Threading;
 using System.Timers;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Windows Memory Cleaner Service
-    /// </summary>
     public class WinService : ServiceBase
     {
         private readonly Computer _computer;
-        private readonly IComputerService _computerService;
+        private int _isOptimizing;
+        private readonly IMemoryService _memoryService;
         private DateTimeOffset _lastAutoOptimizationByInterval = DateTimeOffset.Now;
         private DateTimeOffset _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
-        private readonly Timer _timer = new Timer(60000);
+        private readonly System.Timers.Timer _timer = new System.Timers.Timer(60000);
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="WinService" /> class.
-        /// </summary>
         public WinService()
         {
-            // App resources
+            // Resources
             _computer = new Computer();
-            _computerService = DependencyInjection.Container.Resolve<IComputerService>();
+
+            // Services
+            _memoryService = DependencyInjection.Resolve<IMemoryService>();
 
             // Service settings
             CanPauseAndContinue = false;
@@ -34,12 +36,7 @@ namespace WinMemoryCleaner
             _timer.Elapsed += OnTimer;
         }
 
-        /// <summary>
-        /// Gets a value indicating whether the service is installed.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if the service is installed; otherwise, <c>false</c>.
-        /// </value>
+        /// <summary>Gets a value indicating whether the service is installed.</summary>
         public static bool IsInstalled
         {
             get
@@ -48,12 +45,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the status.
-        /// </summary>
-        /// <value>
-        /// The status.
-        /// </value>
         public static Enums.ServiceStatus Status
         {
             get
@@ -66,7 +57,7 @@ namespace WinMemoryCleaner
 
                         return (Enums.ServiceStatus)service.Status;
                     }
-                } 
+                }
                 catch
                 {
                     return Enums.ServiceStatus.NotInstalled;
@@ -74,10 +65,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Called when debugging the service
-        /// </summary>
-        /// <param name="args"></param>
         public void OnDebug(string[] args)
         {
             OnStart(args);
@@ -86,55 +73,58 @@ namespace WinMemoryCleaner
             System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
         }
 
-        /// <summary>
-        /// Method specifies what code to execute each time a service is started. Here it configures parameters for the timer
-        /// </summary>
-        /// <param name="args"></param>
+        /// <summary>Method specifies what code to execute each time a service is started. Here it configures parameters for the timer</summary>
         protected override void OnStart(string[] args)
         {
             _timer.Start();
         }
 
-        /// <summary>
-        /// Method specifies what code to execute each time a service is stopped. Here it configures parameters for the timer
-        /// </summary>
+        /// <summary>Method specifies what code to execute each time a service is stopped. Here it configures parameters for the timer</summary>
         protected override void OnStop()
         {
             _timer.Stop();
         }
 
-        /// <summary>
-        /// Method specifies what code to execute each time a timer's interval is up
-        /// /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
+        /// <summary>Method specifies what code to execute each time a timer's interval is up</summary>
         private void OnTimer(object sender, ElapsedEventArgs e)
         {
-            // App priority
-            App.SetPriority(Settings.RunOnPriority);
-
-            // Update memory info
-            _computer.Memory = _computerService.Memory;
-
-            // Interval
-            if (Settings.AutoOptimizationInterval > 0 &&
-                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByInterval).TotalHours >= Settings.AutoOptimizationInterval)
+            if (Interlocked.CompareExchange(ref _isOptimizing, 1, 0) != 0)
             {
-                DependencyInjection.Container.Resolve<IComputerService>().Optimize(Enums.Memory.Optimization.Reason.Schedule, Settings.MemoryAreas);
-
-                _lastAutoOptimizationByInterval = DateTimeOffset.Now;
                 return;
             }
 
-            // Memory usage
-            if (Settings.AutoOptimizationMemoryUsage > 0 &&
-                _computer.Memory.Physical.Free.Percentage < Settings.AutoOptimizationMemoryUsage &&
-                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByMemoryUsage).TotalMinutes >= Constants.App.AutoOptimizationMemoryUsageInterval)
+            try
             {
-                DependencyInjection.Container.Resolve<IComputerService>().Optimize(Enums.Memory.Optimization.Reason.LowMemory, Settings.MemoryAreas);
+                // App priority
+                App.SetPriority(Settings.RunOnPriority);
 
-                _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
-                return;
+                // Update memory info
+                _computer.Memory = _memoryService.Memory;
+
+                // Interval
+                if (Settings.AutoOptimizationInterval > 0 &&
+                    DateTimeOffset.Now.Subtract(_lastAutoOptimizationByInterval).TotalHours >= Settings.AutoOptimizationInterval)
+                {
+                    _memoryService.Optimize(Enums.Memory.Optimization.Reason.Schedule, Settings.MemoryAreas);
+
+                    _lastAutoOptimizationByInterval = DateTimeOffset.Now;
+                    return;
+                }
+
+                // Memory usage
+                if (Settings.AutoOptimizationMemoryUsage > 0 &&
+                    _computer.Memory.Physical.Free.Percentage < Settings.AutoOptimizationMemoryUsage &&
+                    DateTimeOffset.Now.Subtract(_lastAutoOptimizationByMemoryUsage).TotalMinutes >= Constants.App.AutoOptimizationMemoryUsageInterval)
+                {
+                    _memoryService.Optimize(Enums.Memory.Optimization.Reason.LowMemory, Settings.MemoryAreas);
+
+                    _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
+                    return;
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isOptimizing, 0);
             }
         }
     }

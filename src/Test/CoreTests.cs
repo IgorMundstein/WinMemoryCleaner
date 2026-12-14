@@ -1,17 +1,22 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing;
+using System.Globalization;
 using System.IO;
-
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 
 namespace WinMemoryCleaner.Test
 {
-    
     public static class CoreTests
     {
-        #region Constants Tests
-
         [TestFixture]
         public class ConstantsTests
         {
@@ -57,34 +62,6 @@ namespace WinMemoryCleaner.Test
             public void App_CommandLineArgument_Uninstall_IsCorrect()
             {
                 Assert.AreEqual("Uninstall", Constants.App.CommandLineArgument.Uninstall);
-            }
-
-            [Test]
-            public void App_Donation_BitcoinUri_IsValid()
-            {
-                Assert.IsNotNull(Constants.App.Donation.BitcoinUri);
-                Assert.IsTrue(Constants.App.Donation.BitcoinUri.IsAbsoluteUri);
-            }
-
-            [Test]
-            public void App_Donation_EthereumUri_IsValid()
-            {
-                Assert.IsNotNull(Constants.App.Donation.EthereumUri);
-                Assert.IsTrue(Constants.App.Donation.EthereumUri.IsAbsoluteUri);
-            }
-
-            [Test]
-            public void App_Donation_GitHubSponsorUri_IsValid()
-            {
-                Assert.IsNotNull(Constants.App.Donation.GitHubSponsorUri);
-                Assert.IsTrue(Constants.App.Donation.GitHubSponsorUri.IsAbsoluteUri);
-            }
-
-            [Test]
-            public void App_Donation_KofiUri_IsValid()
-            {
-                Assert.IsNotNull(Constants.App.Donation.KofiUri);
-                Assert.IsTrue(Constants.App.Donation.KofiUri.IsAbsoluteUri);
             }
 
             [Test]
@@ -141,6 +118,20 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void App_Support_GitHubSponsorUri_IsValid()
+            {
+                Assert.IsNotNull(Constants.App.Support.GitHubSponsorUri);
+                Assert.IsTrue(Constants.App.Support.GitHubSponsorUri.IsAbsoluteUri);
+            }
+
+            [Test]
+            public void App_Support_KofiUri_IsValid()
+            {
+                Assert.IsNotNull(Constants.App.Support.KofiUri);
+                Assert.IsTrue(Constants.App.Support.KofiUri.IsAbsoluteUri);
+            }
+
+            [Test]
             public void App_Title_IsNotEmpty()
             {
                 Assert.IsNotNull(Constants.App.Title);
@@ -157,49 +148,45 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void Windows_Console_AttachParentProcess_IsNegativeOne()
             {
-                Assert.AreEqual(-1, Constants.Windows.Console.AttachParentProcess);
+                Assert.AreEqual(-1, Constants.Win.Console.AttachParentProcess);
             }
 
             [Test]
             public void Windows_Console_StdOutputHandle_IsNegativeEleven()
             {
-                Assert.AreEqual(-11, Constants.Windows.Console.StdOutputHandle);
+                Assert.AreEqual(-11, Constants.Win.Console.StdOutputHandle);
             }
 
             [Test]
             public void Windows_Privilege_SeDebugName_IsCorrect()
             {
-                Assert.AreEqual("SeDebugPrivilege", Constants.Windows.Privilege.SeDebugName);
+                Assert.AreEqual("SeDebugPrivilege", Constants.Win.Privilege.SeDebugName);
             }
 
             [Test]
             public void Windows_Privilege_SeIncreaseQuotaName_IsCorrect()
             {
-                Assert.AreEqual("SeIncreaseQuotaPrivilege", Constants.Windows.Privilege.SeIncreaseQuotaName);
+                Assert.AreEqual("SeIncreaseQuotaPrivilege", Constants.Win.Privilege.SeIncreaseQuotaName);
             }
 
             [Test]
             public void Windows_PrivilegeAttribute_Enabled_IsTwo()
             {
-                Assert.AreEqual(2, Constants.Windows.PrivilegeAttribute.Enabled);
+                Assert.AreEqual(2, Constants.Win.PrivilegeAttribute.Enabled);
             }
 
             [Test]
             public void Windows_SystemErrorCode_ErrorAccessDenied_IsFive()
             {
-                Assert.AreEqual(5, Constants.Windows.SystemErrorCode.ErrorAccessDenied);
+                Assert.AreEqual(5, Constants.Win.SystemErrorCode.ErrorAccessDenied);
             }
 
             [Test]
             public void Windows_SystemErrorCode_ErrorSuccess_IsZero()
             {
-                Assert.AreEqual(0, Constants.Windows.SystemErrorCode.ErrorSuccess);
+                Assert.AreEqual(0, Constants.Win.SystemErrorCode.ErrorSuccess);
             }
         }
-
-        #endregion
-
-        #region ExtensionMethods Tests
 
         [TestFixture]
         public class ExtensionMethodsTests
@@ -349,7 +336,7 @@ namespace WinMemoryCleaner.Test
             public void GetMessage_WithInnerException_ReturnsAllMessages()
             {
                 var innerException = new InvalidOperationException("Inner exception");
-                var exception = new Exception("Outer exception", innerException);
+                var exception = new ArgumentException("Outer exception", innerException);
                 var message = exception.GetMessage();
 
                 Assert.IsNotNull(message);
@@ -360,9 +347,9 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void GetMessage_WithMultipleInnerExceptions_ReturnsDeduplicatedMessages()
             {
-                var ex1 = new Exception("Message 1");
-                var ex2 = new Exception("Message 2", ex1);
-                var ex3 = new Exception("Message 1", ex2); // Duplicate message
+                var ex1 = new InvalidOperationException("Message 1");
+                var ex2 = new ArgumentException("Message 2", ex1);
+                var ex3 = new InvalidOperationException("Message 1", ex2); // Duplicate message
                 var message = ex3.GetMessage();
 
                 Assert.IsNotNull(message);
@@ -380,7 +367,7 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void GetMessage_WithException_ReturnsMessage()
             {
-                var exception = new Exception("Test exception message");
+                var exception = new InvalidOperationException("Test exception message");
                 var message = exception.GetMessage();
 
                 Assert.IsNotNull(message);
@@ -651,11 +638,194 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNotNull(result);
                 Assert.AreEqual(0, result.Key);
             }
+
+            [Test]
+            public void NullAndEdgeBranches_HandleExpectedExceptionsAndResults()
+            {
+                Assert.Throws<ArgumentNullException>(() => ExtensionMethods.DefaultValue(null));
+                Assert.Throws<ArgumentNullException>(() => ExtensionMethods.GetHex((Brush)null));
+                Assert.Throws<ArgumentNullException>(() => ExtensionMethods.RemoveWhitespaces(null));
+                Assert.Throws<ArgumentNullException>(() => ExtensionMethods.ToColor(null));
+
+                var mediaColor = System.Windows.Media.Color.FromArgb(0x80, 0x11, 0x22, 0x33);
+                Assert.AreEqual("#80112233", mediaColor.GetHex(true));
+
+                var okButton = Enums.Dialog.Button.Ok.GetKeyValue();
+                Assert.IsTrue(okButton.Value.HasValue && okButton.Value.Value);
+                Assert.Throws<NotImplementedException>(() => ((Enums.Dialog.Button)999).GetKeyValue());
+                Assert.Throws<NotImplementedException>(() => ((Enums.Memory.Optimization.Reason)999).GetString());
+
+                var emptyMsgEx = new InvalidOperationException(string.Empty);
+                Assert.IsFalse(string.IsNullOrEmpty(emptyMsgEx.GetMessage()));
+
+                var throwingMsgEx = new ThrowingMessageException();
+                Assert.IsFalse(string.IsNullOrEmpty(throwingMsgEx.GetMessage()));
+
+                var nested = new InvalidOperationException("outer", new InvalidOperationException("outer"));
+                Assert.AreEqual("outer", nested.GetMessage());
+            }
         }
 
-        #endregion
+        [TestFixture]
+        public class DependencyInjectionTests
+        {
+            private interface IDiTestService
+            {
+                string Value { get; }
+            }
 
-        #region Helper Tests
+            private sealed class DiTestService : IDiTestService
+            {
+                public string Value { get { return "ok"; } }
+            }
+
+            private interface IDiTestDependent
+            {
+                IDiTestService Dependency { get; }
+            }
+
+            private sealed class DiTestDependent : IDiTestDependent
+            {
+                private readonly IDiTestService _dependency;
+
+                public DiTestDependent(IDiTestService dependency)
+                {
+                    _dependency = dependency;
+                }
+
+                public IDiTestService Dependency { get { return _dependency; } }
+            }
+
+            private interface IDiTestInstance
+            {
+            }
+
+            private sealed class DiTestInstance : IDiTestInstance
+            {
+            }
+
+            private interface IDiUnregistered
+            {
+            }
+
+            [Test]
+            public void RegisterInstance_AndResolve_HandlesNullDuplicateAndRetrieval()
+            {
+                Assert.Throws<ArgumentNullException>(() => DependencyInjection.RegisterInstance<IDiTestInstance>(null));
+
+                var instance = new DiTestInstance();
+                DependencyInjection.RegisterInstance<IDiTestInstance>(instance);
+
+                Assert.AreSame(instance, DependencyInjection.Resolve<IDiTestInstance>());
+                Assert.Throws<InvalidOperationException>(() => DependencyInjection.RegisterInstance<IDiTestInstance>(new DiTestInstance()));
+            }
+
+            [Test]
+            public void RegisterSingleton_AndResolve_InjectsDependenciesAndCachesInstance()
+            {
+                DependencyInjection.RegisterSingleton<IDiTestService, DiTestService>();
+                DependencyInjection.RegisterSingleton<IDiTestDependent, DiTestDependent>();
+
+                Assert.Throws<InvalidOperationException>(() => DependencyInjection.RegisterSingleton<IDiTestService, DiTestService>());
+
+                var first = DependencyInjection.Resolve<IDiTestDependent>();
+                var second = DependencyInjection.Resolve<IDiTestDependent>();
+
+                Assert.IsNotNull(first);
+                Assert.AreSame(first, second);
+                Assert.IsNotNull(first.Dependency);
+                Assert.AreEqual("ok", first.Dependency.Value);
+            }
+
+            [Test]
+            public void Resolve_UnregisteredInterface_ThrowsInvalidOperationException()
+            {
+                Assert.Throws<InvalidOperationException>(() => DependencyInjection.Resolve<IDiUnregistered>());
+            }
+        }
+
+        [TestFixture]
+        public class LocalizerTests
+        {
+            [Test]
+            public void Language_SetNull_ThrowsArgumentNullException()
+            {
+                var original = Localizer.Language;
+
+                try
+                {
+                    Assert.Throws<ArgumentNullException>(() => Localizer.Language = null);
+                }
+                finally
+                {
+                    Localizer.Language = original;
+                }
+            }
+
+            [Test]
+            public void Language_SwitchAndUnsupportedCulture_RaisesEventAndRestores()
+            {
+                var original = Localizer.Language;
+                var eventRaised = false;
+                PropertyChangedEventHandler handler = (sender, args) => eventRaised = true;
+
+                Localizer.StaticPropertyChanged += handler;
+
+                try
+                {
+                    Localizer.Language = new Language(new CultureInfo("de"));
+
+                    Assert.IsTrue(eventRaised);
+                    Assert.AreEqual("de", Localizer.Language.Name);
+
+                    Assert.Throws<InvalidDataException>(() => Localizer.Language = new Language(new CultureInfo("zu")));
+                }
+                finally
+                {
+                    Localizer.StaticPropertyChanged -= handler;
+                    Localizer.Language = original;
+                    Settings.Language = original.Name;
+                    Settings.Save();
+                }
+            }
+        }
+
+        [TestFixture]
+        public class MigratorTests
+        {
+            [Test]
+            public void Run_CleansUpOrphanedTempUpdateFiles()
+            {
+                var pathProp = typeof(App).GetProperty("Path", BindingFlags.Public | BindingFlags.Static);
+                var originalPath = (string)pathProp.GetValue(null, null);
+                var fakeExeName = "WinMemoryCleaner_AuditTest.exe";
+                var orphanNew = Path.Combine(Path.GetTempPath(), fakeExeName + ".123.new");
+                var orphanDownload = Path.Combine(Path.GetTempPath(), fakeExeName + ".123.download");
+
+                try
+                {
+                    Assert.DoesNotThrow(() => Migrator.Run());
+
+                    var cleanupMethod = typeof(Migrator).GetMethod("CleanupOrphanedOldUpdateFiles", BindingFlags.NonPublic | BindingFlags.Static);
+                    cleanupMethod.Invoke(null, null);
+
+                    pathProp.SetValue(null, Path.Combine(Path.GetTempPath(), fakeExeName), null);
+                    File.WriteAllText(orphanNew, "temp");
+                    File.WriteAllText(orphanDownload, "temp");
+
+                    cleanupMethod.Invoke(null, null);
+
+                    Assert.IsFalse(File.Exists(orphanNew));
+                    Assert.IsFalse(File.Exists(orphanDownload));
+                }
+                finally
+                {
+                    pathProp.SetValue(null, originalPath, null);
+                    Helper.DeleteFile(orphanNew);
+                    Helper.DeleteFile(orphanDownload);
+                }
+            }
+        }
 
         public sealed class HelperTests
         {
@@ -729,11 +899,31 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void BuildUpdateArguments_QuotesPathsAndSanitizesArgs()
+            {
+                var version = new Version(3, 0, 9, 0);
+                var noArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, null);
+                var withArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, new[] { "/CompactMode", "arg with spaces", "a&b", "  " });
+
+                Assert.IsTrue(noArgs.Contains(@"move /y ""C:\Temp\WinMemoryCleaner.exe"" ""C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe"""));
+                Assert.IsTrue(noArgs.EndsWith(@" /3.0.9.0)", StringComparison.Ordinal));
+                Assert.IsTrue(withArgs.EndsWith(@" /3.0.9.0 /CompactMode ""arg with spaces"" ""a&b"")", StringComparison.Ordinal));
+            }
+
+            [Test]
             public void IsAutoUpdateSupported_ReturnsBoolean()
             {
-                var isSupported = Helper.IsAutoUpdateSupported;
+                var isSupported = Updater.IsAutoUpdateSupported;
 
                 Assert.IsNotNull(isSupported);
+            }
+
+            [Test]
+            public void SystemMemoryListInformation_HasExpectedMarshalSize()
+            {
+                var size = Marshal.SizeOf(typeof(Structs.Win.SystemMemoryListInformation));
+
+                Assert.AreEqual(22 * IntPtr.Size, size);
             }
 
             [Test]
@@ -809,71 +999,222 @@ namespace WinMemoryCleaner.Test
 
                 Assert.AreEqual("#000000", hexCode);
             }
-        }
 
-        #endregion
-
-        #region Localizer Tests
-
-        [TestFixture]
-        public class LocalizerTests
-        {
             [Test]
-            public void Localizer_Culture_IsNotNull()
+            public void FormatJson_HandlesEmptyEscapesArraysAndWhitespace()
             {
-                var culture = Localizer.Culture;
+                Assert.AreEqual(string.Empty, Helper.FormatJson(null));
+                Assert.AreEqual(string.Empty, Helper.FormatJson(string.Empty));
 
-                Assert.IsNotNull(culture);
+                var formatted = Helper.FormatJson("{\"text\":\"a\\\"b\\\\c\", \"arr\":[1, 2]}\t\r\n");
+
+                Assert.IsTrue(formatted.Contains("[\r\n"));
+                Assert.IsTrue(formatted.Contains("a\\\"b\\\\c"));
             }
 
             [Test]
-            public void Language_CanBeSet()
+            public void NameOf_WithNonMemberExpression_ThrowsArgumentException()
             {
-                var originalLanguage = Localizer.Language;
+                Assert.Throws<ArgumentException>(() => Helper.NameOf(() => 42));
+            }
+
+            [Test]
+            public void ReadEmbeddedResource_WithEnglishLocalization_Deserializes()
+            {
+                var resourceName = Constants.App.LocalizationResourcePath + "English" + Constants.App.EmbeddedResourcePathExtension;
+                var localization = Helper.ReadEmbeddedResource<Dictionary<string, string>>(resourceName);
+
+                Assert.IsNotNull(localization);
+                Assert.IsTrue(localization.ContainsKey("Support"));
+            }
+
+            [Test]
+            public void DeleteFile_WhenLocked_ReturnsFalseOrThrowsBasedOnFlag()
+            {
+                File.WriteAllText(_tempFilePath, "locked");
+
+                using (new FileStream(_tempFilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    Assert.IsFalse(Helper.DeleteFile(_tempFilePath, false));
+                    Assert.Throws<IOException>(() => Helper.DeleteFile(_tempFilePath, true));
+                }
+            }
+
+            [Test]
+            public void Serialize_WithNull_ThrowsArgumentNullException()
+            {
+                Assert.Throws<ArgumentNullException>(() => Helper.Serialize(null));
+            }
+
+            [Test]
+            public void Update_WhenAutoUpdateDisabled_ReturnsImmediately()
+            {
+                var original = Settings.AutoUpdate;
+
                 try
                 {
-                    Localizer.Language = Localizer.Languages.Find(language => language.Name == Constants.Windows.Locale.Name.English);
+                    Settings.AutoUpdate = false;
 
-                    Assert.IsNotNull(Localizer.Language);
-
-                    Localizer.Language = Localizer.Languages.Count > 0 ? Localizer.Languages[0] : originalLanguage; ;
-
-                    Assert.IsNotNull(Localizer.Language);
+                    Assert.DoesNotThrow(() => Updater.Update("/Test"));
                 }
                 finally
                 {
-                    Localizer.Language = originalLanguage;
+                    Settings.AutoUpdate = original;
                 }
             }
 
             [Test]
-            public void Languages_IsNotNull()
+            public void OnFileDownloadCompleted_HandlesErrorsCancellationMissingInvalidSizeAndVersionMismatch()
             {
-                var languages = Localizer.Languages;
+                var method = typeof(Updater).GetMethod("OnFileDownloadCompleted", BindingFlags.NonPublic | BindingFlags.Static);
+                var missingTemp = Path.Combine(Path.GetTempPath(), "wmc_missing_" + Guid.NewGuid() + ".exe");
+                var tinyTemp = Path.Combine(Path.GetTempPath(), "wmc_tiny_" + Guid.NewGuid() + ".exe");
+                var badExeTemp = Path.Combine(Path.GetTempPath(), "wmc_badexe_" + Guid.NewGuid() + ".exe");
 
-                Assert.IsNotNull(languages);
+                try
+                {
+                    var missingState = Tuple.Create(missingTemp, App.Path, "WinMemoryCleaner.exe", new Version(9, 9, 9, 9), new string[0]);
+                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(new InvalidOperationException("net"), false, missingState) });
+
+                    File.WriteAllText(tinyTemp, "cancelled");
+                    var cancelState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", new Version(9, 9, 9, 9), new string[0]);
+                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, true, cancelState) });
+                    Assert.IsFalse(File.Exists(tinyTemp));
+
+                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, null) });
+                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, missingState) });
+
+                    File.WriteAllBytes(tinyTemp, new byte[128]);
+                    var tinyState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", new Version(9, 9, 9, 9), new string[0]);
+                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, tinyState) });
+                    Assert.IsFalse(File.Exists(tinyTemp));
+
+                    File.Copy(typeof(Updater).Assembly.Location, badExeTemp, true);
+                    var mismatchState = Tuple.Create(badExeTemp, App.Path, "WinMemoryCleaner.exe", new Version(99, 0, 0, 0), new string[0]);
+                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, mismatchState) });
+                    Assert.IsFalse(File.Exists(badExeTemp));
+                    Assert.IsNull(Updater.Process);
+                }
+                finally
+                {
+                    Helper.DeleteFile(missingTemp);
+                    Helper.DeleteFile(tinyTemp);
+                    Helper.DeleteFile(badExeTemp);
+                    Updater.ResetState();
+                }
             }
 
             [Test]
-            public void Languages_ContainsLanguages()
+            public void Updater_VersionParsingCooldownAndArgumentValidation_HandleAllEdgeCases()
             {
-                var languages = Localizer.Languages;
+                var now = DateTimeOffset.UtcNow;
 
-                Assert.IsTrue(languages.Count > 0);
+                Assert.IsFalse(Updater.CanCheckForUpdates(false, true, DateTimeOffset.MinValue, now));
+                Assert.IsFalse(Updater.CanCheckForUpdates(true, false, DateTimeOffset.MinValue, now));
+                Assert.IsFalse(Updater.CanCheckForUpdates(true, true, now.AddHours(-1), now));
+                Assert.IsTrue(Updater.CanCheckForUpdates(true, true, now.AddHours(-24), now));
+
+                Version parsed;
+                Assert.IsTrue(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.9.0\")]", out parsed));
+                Assert.AreEqual(new Version(3, 0, 9, 0), parsed);
+                Assert.IsTrue(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.9\")]", out parsed));
+                Assert.AreEqual(new Version(3, 0, 9), parsed);
+                Assert.IsFalse(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.9-beta.1\")]", out parsed));
+                Assert.IsFalse(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.*\")]", out parsed));
+                Assert.IsFalse(Updater.TryParseAssemblyVersion(string.Empty, out parsed));
+                Assert.IsFalse(Updater.TryParseAssemblyVersion(null, out parsed));
+
+                Assert.IsTrue(Updater.ShouldUpdate(new Version(3, 0, 8, 0), new Version(3, 0, 9, 0)));
+                Assert.IsTrue(Updater.ShouldUpdate(new Version(3, 0, 9, 0), new Version(3, 0, 9, 1)));
+                Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), new Version(3, 0, 9, 0)));
+                Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), new Version(3, 0, 8, 0)));
+                Assert.IsFalse(Updater.ShouldUpdate(null, new Version(3, 0, 9, 0)));
+                Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), null));
+
+                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("", @"C:\t.exe", @"C:\p.exe", new Version(3, 0, 9, 0), null));
+                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", "", @"C:\p.exe", new Version(3, 0, 9, 0), null));
+                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", "", new Version(3, 0, 9, 0), null));
+                Assert.Throws<ArgumentNullException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", @"C:\p.exe", null, null));
+
+                var cleanedArgs = Updater.BuildUpdateArguments(
+                    "WinMemoryCleaner.exe",
+                    @"C:\Temp\WinMemoryCleaner.exe",
+                    @"C:\App\WinMemoryCleaner.exe",
+                    new Version(3, 0, 9, 0),
+                    new[] { "/3.0.8.0", "-3.0.7.0", "\"\"", "/WorkingSet", "a|b" });
+                Assert.IsFalse(cleanedArgs.Contains("3.0.8.0"));
+                Assert.IsFalse(cleanedArgs.Contains("3.0.7.0"));
+                Assert.IsTrue(cleanedArgs.EndsWith(@" /3.0.9.0 /WorkingSet ""a|b"")", StringComparison.Ordinal));
             }
 
             [Test]
-            public void String_IsNotNull()
+            public void Updater_ProcessVersionCheckAndFileDownload_CoverSuccessAndFailurePaths()
             {
-                var localization = Localizer.String;
+                var currentVersion = new Version(3, 0, 8, 0);
+                var newerInfo = "[assembly: AssemblyVersion(\"3.0.9.0\")]";
+                var sameInfo = "[assembly: AssemblyVersion(\"3.0.8.0\")]";
+                var betaInfo = "[assembly: AssemblyVersion(\"3.0.9-beta.1\")]";
+                var tempExe = Path.Combine(Path.GetTempPath(), "wmc_valid_" + Guid.NewGuid() + ".exe");
 
-                Assert.IsNotNull(localization);
+                try
+                {
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, new InvalidOperationException("net"), false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, true, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(betaInfo, null, false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(sameInfo, null, false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, string.Empty, null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, @"C:\App\", null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, null));
+
+                    Uri capturedUri = null;
+                    string capturedTemp = null;
+                    object capturedState = null;
+
+                    var started = Updater.ProcessVersionCheck(
+                        newerInfo,
+                        null,
+                        false,
+                        currentVersion,
+                        @"C:\App\WinMemoryCleaner.exe",
+                        new[] { "/WorkingSet" },
+                        (u, t, s) =>
+                        {
+                            capturedUri = u;
+                            capturedTemp = t;
+                            capturedState = s;
+                        });
+
+                    Assert.IsTrue(started);
+                    Assert.AreEqual(Constants.App.Repository.LatestExeUri, capturedUri);
+                    Assert.IsTrue(capturedTemp.EndsWith("WinMemoryCleaner.exe", StringComparison.OrdinalIgnoreCase));
+                    Assert.IsNotNull(capturedState);
+
+                    Assert.Throws<FileNotFoundException>(() => Updater.ValidateDownloadedAssembly(tempExe, new Version(3, 0, 9, 0)));
+
+                    File.Copy(typeof(Updater).Assembly.Location, tempExe, true);
+                    var actualVersion = AssemblyName.GetAssemblyName(tempExe).Version;
+
+                    Assert.Throws<ArgumentNullException>(() => Updater.ValidateDownloadedAssembly(tempExe, null));
+                    Assert.Throws<InvalidDataException>(() => Updater.ValidateDownloadedAssembly(tempExe, actualVersion, _ => null));
+
+                    var shutdownCalled = false;
+                    var successState = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", actualVersion, new[] { "/WorkingSet" });
+                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true);
+
+                    Assert.IsTrue(downloaded);
+                    Assert.IsTrue(shutdownCalled);
+                    Assert.IsNotNull(Updater.Process);
+                    Assert.AreEqual("cmd", Updater.Process.FileName);
+                    Assert.IsTrue(Updater.Process.CreateNoWindow);
+                    Assert.IsFalse(Updater.Process.UseShellExecute);
+                }
+                finally
+                {
+                    Updater.ResetState();
+                    Helper.DeleteFile(tempExe);
+                }
             }
         }
-
-        #endregion
-
-        #region Logger Tests
 
         [TestFixture]
         public class LoggerTests
@@ -898,7 +1239,7 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void Debug_WithException_DoesNotThrow()
             {
-                var testException = new Exception("Test exception");
+                var testException = new InvalidOperationException("Test exception");
 
                 Assert.DoesNotThrow(() => Logger.Debug(testException, "Test message"));
             }
@@ -918,7 +1259,7 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void Error_WithException_DoesNotThrow()
             {
-                var testException = new Exception("Test error");
+                var testException = new InvalidOperationException("Test error");
 
                 Assert.DoesNotThrow(() => Logger.Error(testException));
             }
@@ -982,15 +1323,49 @@ namespace WinMemoryCleaner.Test
             {
                 Assert.DoesNotThrow(() => Logger.Warning("Test warning message"));
             }
+
+            [Test]
+            public void ExceptionWithStackTrace_AndDispose_DoNotThrow()
+            {
+                var originalLevel = Logger.Level;
+
+                try
+                {
+                    Logger.Level = Enums.Log.Levels.Debug;
+
+                    try
+                    {
+                        throw new InvalidOperationException("Thrown for stack trace");
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        Assert.DoesNotThrow(() => Logger.Debug(ex));
+                        Assert.DoesNotThrow(() => Logger.Error(ex));
+                    }
+
+                    Assert.DoesNotThrow(() => Logger.Dispose());
+                }
+                finally
+                {
+                    Logger.Level = originalLevel;
+                }
+            }
         }
-
-        #endregion
-
-        #region ObservableObject Tests
 
         [TestFixture]
         public class ObservableObjectTests
         {
+            [Test]
+            public void Refresh_RaisesValuePropertyChanged()
+            {
+                var obj = new TestObservableObject();
+                string notified = null;
+
+                obj.PropertyChanged += (s, e) => notified = e.PropertyName;
+                obj.Refresh();
+
+                Assert.AreEqual("Value", notified);
+            }
             [Test]
             public void ImplementsINotifyPropertyChanged()
             {
@@ -1074,10 +1449,6 @@ namespace WinMemoryCleaner.Test
                 Assert.IsTrue(secondNotified);
             }
         }
-
-        #endregion
-
-        #region Settings Tests
 
         [TestFixture]
         public class SettingsTests
@@ -1269,17 +1640,13 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region ThemeManager Tests
-
         [TestFixture]
         public class ThemeManagerTests
         {
             [Test]
             public void Brushes_IsNotNull()
             {
-                var brushes = ThemeManager.Brushes;
+                var brushes = Themer.Brushes;
 
                 Assert.IsNotNull(brushes);
             }
@@ -1287,41 +1654,341 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void Cleanup_DoesNotThrow()
             {
-                Assert.DoesNotThrow(() => ThemeManager.Cleanup());
+                Assert.DoesNotThrow(() => Themer.Cleanup());
             }
 
             [Test]
             public void Theme_CanBeSet()
             {
-                var originalTheme = ThemeManager.Theme;
+                var originalTheme = Themer.Theme;
                 try
                 {
-                    ThemeManager.Theme = Enums.Theme.Light;
+                    Themer.Theme = Enums.Theme.Light;
 
-                    Assert.AreEqual(Enums.Theme.Light, ThemeManager.Theme);
+                    Assert.AreEqual(Enums.Theme.Light, Themer.Theme);
 
-                    ThemeManager.Theme = Enums.Theme.Dark;
+                    Themer.Theme = Enums.Theme.Dark;
 
-                    Assert.AreEqual(Enums.Theme.Dark, ThemeManager.Theme);
+                    Assert.AreEqual(Enums.Theme.Dark, Themer.Theme);
                 }
                 finally
                 {
-                    ThemeManager.Theme = originalTheme;
+                    Themer.Theme = originalTheme;
                 }
             }
 
             [Test]
             public void Themes_IsNotNull()
             {
-                var themes = ThemeManager.Themes;
+                var themes = Themer.Themes;
 
                 Assert.IsNotNull(themes);
             }
+
+            [Test]
+            public void ThemeColors_AndInvalidThemeAssignment_AreSafe()
+            {
+                var originalTheme = Themer.Theme;
+
+                try
+                {
+                    Assert.Throws<ArgumentException>(() => Themer.Theme = (Enums.Theme)999);
+                    Assert.IsNotNull(Themer.AccentColor);
+                    Assert.IsNotNull(Themer.PrimaryBackgroundColor);
+                    Assert.IsNotNull(Themer.PrimaryBorderColor);
+                    Assert.IsNotNull(Themer.SecondaryBorderColor);
+                    Assert.IsNotNull(Themer.SecondaryForegroundColor);
+                }
+                finally
+                {
+                    Themer.Theme = originalTheme;
+                }
+            }
+
+            [Test]
+            public void DefaultTheme_LoadsDarkThemeJsonColors()
+            {
+                var originalTheme = Themer.Theme;
+
+                try
+                {
+                    Themer.Theme = Enums.Theme.Dark;
+
+                    Assert.AreEqual(Enums.Theme.Dark, Themer.Theme);
+                    Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xAE, 0xF7), Themer.AccentColor);
+                    Assert.AreEqual(Color.FromArgb(0xFF, 0x20, 0x20, 0x20), Themer.PrimaryBackgroundColor);
+                    Assert.AreEqual(Color.FromArgb(0xFF, 0x30, 0x30, 0x30), Themer.PrimaryBorderColor);
+                    Assert.AreEqual(Color.FromArgb(0xFF, 0x70, 0x70, 0x70), Themer.SecondaryBorderColor);
+                    Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF), Themer.SecondaryForegroundColor);
+                }
+                finally
+                {
+                    Themer.Theme = originalTheme;
+                }
+            }
+
+            [Test]
+            public void LoadThemeFromResource_LoadsEmbeddedDarkAndLightThemes()
+            {
+                var darkPath = Themer.GetThemeResourcePath(Enums.Theme.Dark);
+                var lightPath = Themer.GetThemeResourcePath(Enums.Theme.Light);
+
+                Assert.AreEqual("WinMemoryCleaner.Resources.Themes.DarkTheme.json", darkPath);
+                Assert.AreEqual("WinMemoryCleaner.Resources.Themes.LightTheme.json", lightPath);
+
+                var dark = Themer.LoadThemeFromResource(darkPath);
+                var light = Themer.LoadThemeFromResource(lightPath);
+
+                Assert.IsNotNull(dark);
+                Assert.AreEqual("#00AEF7", dark.Accent);
+                Assert.AreEqual("#E0360A", dark.MemoryBarIndicatorBackground);
+                Assert.AreEqual("#00AA41", dark.MemoryBarTrackBackground);
+                Assert.AreEqual("#202020", dark.PrimaryBackground);
+                Assert.AreEqual("#303030", dark.PrimaryBorder);
+                Assert.AreEqual("#707070", dark.SecondaryBorder);
+                Assert.AreEqual("#999999", dark.SecondaryDisabled);
+                Assert.AreEqual("#FFFFFF", dark.SecondaryForeground);
+
+                Assert.IsNotNull(light);
+                Assert.AreEqual("#0078D4", light.Accent);
+                Assert.AreEqual("#D13438", light.MemoryBarIndicatorBackground);
+                Assert.AreEqual("#107C10", light.MemoryBarTrackBackground);
+                Assert.AreEqual("#FFFFFF", light.PrimaryBackground);
+                Assert.AreEqual("#CCCCCC", light.PrimaryBorder);
+                Assert.AreEqual("#E0E0E0", light.SecondaryBorder);
+                Assert.AreEqual("#666666", light.SecondaryDisabled);
+                Assert.AreEqual("#000000", light.SecondaryForeground);
+            }
+
+            [Test]
+            public void LoadThemeFromResource_MissingOrUnsafePath_ReturnsNullSafely()
+            {
+                Assert.IsNull(Themer.LoadThemeFromResource(null));
+                Assert.IsNull(Themer.LoadThemeFromResource(string.Empty));
+                Assert.IsNull(Themer.LoadThemeFromResource("   "));
+                Assert.IsNull(Themer.LoadThemeFromResource("WinMemoryCleaner.Resources.Themes...DarkTheme.json"));
+                Assert.IsNull(Themer.LoadThemeFromResource("WinMemoryCleaner.Resources.Themes." + new string('a', 260) + ".json"));
+                Assert.IsNull(Themer.LoadThemeFromResource("WinMemoryCleaner.Resources.Themes.MissingTheme.json"));
+            }
+
+            [Test]
+            public void DeserializeTheme_MalformedOrEmptyJson_ReturnsNullSafely()
+            {
+                Assert.IsNull(Themer.DeserializeTheme(null));
+                Assert.IsNull(Themer.DeserializeTheme(string.Empty));
+                Assert.IsNull(Themer.DeserializeTheme("   "));
+                Assert.IsNull(Themer.DeserializeTheme("null"));
+                Assert.IsNull(Themer.DeserializeTheme("{}"));
+                Assert.IsNull(Themer.DeserializeTheme("{ invalid json"));
+                Assert.IsNull(Themer.DeserializeTheme("{\"Accent\":\"not-a-color\"}"));
+
+                var valid = Themer.DeserializeTheme("{\"Accent\":\"#00AEF7\",\"PrimaryBackground\":\"#202020\"}");
+                Assert.IsNotNull(valid);
+                Assert.AreEqual("#00AEF7", valid.Accent);
+                Assert.AreEqual("#202020", valid.PrimaryBackground);
+            }
+
+            [Test]
+            public void ResolveTheme_FallsBackToDarkThemeWhenRequestedThemeFails()
+            {
+                var darkTheme = Themer.LoadThemeFromResource(Themer.GetThemeResourcePath(Enums.Theme.Dark));
+                Enums.Theme resolvedTheme;
+
+                var loadedDark = Themer.ResolveTheme(Enums.Theme.Dark, out resolvedTheme);
+                Assert.IsNotNull(loadedDark);
+                Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+
+                var loadedLight = Themer.ResolveTheme(Enums.Theme.Light, out resolvedTheme);
+                Assert.IsNotNull(loadedLight);
+                Assert.AreEqual(Enums.Theme.Light, resolvedTheme);
+
+                var fallbackToDark = Themer.ResolveTheme(
+                    Enums.Theme.Light,
+                    theme => theme == Enums.Theme.Dark ? darkTheme : null,
+                    out resolvedTheme);
+                Assert.AreSame(darkTheme, fallbackToDark);
+                Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+
+                var allMissing = Themer.ResolveTheme(
+                    Enums.Theme.Light,
+                    theme => null,
+                    out resolvedTheme);
+                Assert.IsNull(allMissing);
+                Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+
+                var invalidEnum = Themer.ResolveTheme(
+                    (Enums.Theme)999,
+                    theme => theme == Enums.Theme.Dark ? darkTheme : null,
+                    out resolvedTheme);
+                Assert.AreSame(darkTheme, invalidEnum);
+                Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+
+                var nullLoader = Themer.ResolveTheme(Enums.Theme.Light, null, out resolvedTheme);
+                Assert.IsNull(nullLoader);
+                Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+
+                Assert.IsNull(Themer.GetColorFromTheme(null, "Accent"));
+                Assert.IsNull(Themer.GetColorFromTheme(darkTheme, "Bad Key!"));
+                Assert.IsNull(Themer.GetColorFromTheme(darkTheme, "NonExistentProperty"));
+                Assert.IsNull(Themer.GetColorFromTheme(new Theme { Accent = "invalid" }, "Accent"));
+                Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xAE, 0xF7), Themer.GetColorFromTheme(darkTheme, "Accent").Value);
+            }
+
+            [Test]
+            public void ApplyTheme_PopulatesSwitchesAndPreservesFallbackResourcesWithoutMutatingApp()
+            {
+                var resources = new System.Windows.ResourceDictionary();
+                var darkTheme = Themer.LoadThemeFromResource(Themer.GetThemeResourcePath(Enums.Theme.Dark));
+                var lightTheme = Themer.LoadThemeFromResource(Themer.GetThemeResourcePath(Enums.Theme.Light));
+
+                Assert.IsFalse(Themer.ApplyTheme(null, resources));
+                Assert.IsFalse(Themer.ApplyTheme(darkTheme, null));
+
+                Assert.IsTrue(Themer.ApplyTheme(darkTheme, resources));
+                Assert.AreEqual(8, resources.Count);
+                Assert.AreEqual(System.Windows.Media.Color.FromRgb(0x20, 0x20, 0x20), ((System.Windows.Media.SolidColorBrush)resources["PrimaryBackground"]).Color);
+                Assert.AreEqual(System.Windows.Media.Color.FromRgb(0x00, 0xAE, 0xF7), ((System.Windows.Media.SolidColorBrush)resources["Accent"]).Color);
+
+                Assert.IsTrue(Themer.ApplyTheme(lightTheme, resources));
+                Assert.AreEqual(System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF), ((System.Windows.Media.SolidColorBrush)resources["PrimaryBackground"]).Color);
+                Assert.AreEqual(System.Windows.Media.Color.FromRgb(0x00, 0x78, 0xD4), ((System.Windows.Media.SolidColorBrush)resources["Accent"]).Color);
+
+                var partialTheme = new Theme
+                {
+                    Accent = "#112233",
+                    PrimaryBackground = "not-a-color",
+                    PrimaryBorder = string.Empty
+                };
+
+                Assert.IsTrue(Themer.ApplyTheme(partialTheme, resources));
+                Assert.AreEqual(System.Windows.Media.Color.FromRgb(0x11, 0x22, 0x33), ((System.Windows.Media.SolidColorBrush)resources["Accent"]).Color);
+                Assert.AreEqual(System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF), ((System.Windows.Media.SolidColorBrush)resources["PrimaryBackground"]).Color);
+                Assert.AreEqual(System.Windows.Media.Color.FromRgb(0xCC, 0xCC, 0xCC), ((System.Windows.Media.SolidColorBrush)resources["PrimaryBorder"]).Color);
+            }
+
+            [Test]
+            public void ThemeHelpers_ValidateAndParseHexColors()
+            {
+                var isValidHex = typeof(Themer).GetMethod("IsValidHexColor", BindingFlags.NonPublic | BindingFlags.Static);
+                var isValidKey = typeof(Themer).GetMethod("IsValidResourceKey", BindingFlags.NonPublic | BindingFlags.Static);
+                var parseHex = typeof(Themer).GetMethod("ParseHexColor", BindingFlags.NonPublic | BindingFlags.Static);
+
+                Assert.IsTrue((bool)isValidHex.Invoke(null, new object[] { "#FFF" }));
+                Assert.IsTrue((bool)isValidHex.Invoke(null, new object[] { "#202020" }));
+                Assert.IsTrue((bool)isValidHex.Invoke(null, new object[] { "#FF202020" }));
+                Assert.IsFalse((bool)isValidHex.Invoke(null, new object[] { string.Empty }));
+                Assert.IsFalse((bool)isValidHex.Invoke(null, new object[] { "#1234567890" }));
+                Assert.IsFalse((bool)isValidHex.Invoke(null, new object[] { "not-a-color" }));
+
+                Assert.IsTrue((bool)isValidKey.Invoke(null, new object[] { "PrimaryBackground" }));
+                Assert.IsFalse((bool)isValidKey.Invoke(null, new object[] { string.Empty }));
+                Assert.IsFalse((bool)isValidKey.Invoke(null, new object[] { new string('a', 101) }));
+                Assert.IsFalse((bool)isValidKey.Invoke(null, new object[] { "Bad Key!" }));
+
+                var parsed = (System.Windows.Media.Color)parseHex.Invoke(null, new object[] { "#00AEF7" });
+                Assert.AreEqual(0x00, parsed.R);
+                Assert.AreEqual(0xAE, parsed.G);
+                Assert.AreEqual(0xF7, parsed.B);
+
+                var ex1 = Assert.Throws<TargetInvocationException>(() => parseHex.Invoke(null, new object[] { string.Empty }));
+                Assert.IsInstanceOf<ArgumentException>(ex1.InnerException);
+
+                var ex2 = Assert.Throws<TargetInvocationException>(() => parseHex.Invoke(null, new object[] { "invalid" }));
+                Assert.IsInstanceOf<ArgumentException>(ex2.InnerException);
+            }
         }
 
-        #endregion
+        [TestFixture]
+        public class StartupArgumentsTests
+        {
+            [Test]
+            public void ParseStartupArguments_WithAllMemoryAreaFlags_ReturnsSilentWithExpectedAreas()
+            {
+                Enums.Memory.Areas areas;
+                List<string> notifications;
 
-        #region Helper Classes
+                var startupType = App.ParseStartupArguments(
+                    new[]
+                    {
+                        "/ModifiedFileCache",
+                        "/CombinedPageList",
+                        "/ModifiedPageList",
+                        "/RegistryCache",
+                        "/StandbyList",
+                        "/SystemFileCache",
+                        "/WorkingSet"
+                    },
+                    new Version(3, 0, 9, 0),
+                    out areas,
+                    out notifications);
+
+                Assert.AreEqual(Enums.StartupType.Silent, startupType);
+                Assert.IsTrue((areas & Enums.Memory.Areas.ModifiedFileCache) != 0);
+                Assert.IsTrue((areas & Enums.Memory.Areas.CombinedPageList) != 0);
+                Assert.IsTrue((areas & Enums.Memory.Areas.ModifiedPageList) != 0);
+                Assert.IsTrue((areas & Enums.Memory.Areas.RegistryCache) != 0);
+                Assert.IsTrue((areas & Enums.Memory.Areas.StandbyList) != 0);
+                Assert.IsTrue((areas & Enums.Memory.Areas.SystemFileCache) != 0);
+                Assert.IsTrue((areas & Enums.Memory.Areas.WorkingSet) != 0);
+                Assert.AreEqual(0, notifications.Count);
+            }
+
+            [Test]
+            public void ParseStartupArguments_HandlesHyphensCommandsInvalidNumbersMutualExclusionAndVersion()
+            {
+                Enums.Memory.Areas areas;
+                List<string> notifications;
+
+                Assert.AreEqual(Enums.StartupType.App, App.ParseStartupArguments(null, new Version(3, 0, 9, 0), out areas, out notifications));
+                Assert.AreEqual(Enums.Memory.Areas.None, areas);
+
+                Assert.AreEqual(Enums.StartupType.App, App.ParseStartupArguments(new[] { "/999", " ", string.Empty }, new Version(3, 0, 9, 0), out areas, out notifications));
+                Assert.AreEqual(Enums.Memory.Areas.None, areas);
+
+                Assert.AreEqual(Enums.StartupType.Reset, App.ParseStartupArguments(new[] { "--Reset" }, new Version(3, 0, 9, 0), out areas, out notifications));
+                Assert.AreEqual(Enums.StartupType.Installation, App.ParseStartupArguments(new[] { "-Install" }, new Version(3, 0, 9, 0), out areas, out notifications));
+                Assert.AreEqual(Enums.StartupType.Uninstallation, App.ParseStartupArguments(new[] { "/Uninstall" }, new Version(3, 0, 9, 0), out areas, out notifications));
+                Assert.AreEqual(Enums.StartupType.Service, App.ParseStartupArguments(new[] { "/Service" }, new Version(3, 0, 9, 0), out areas, out notifications));
+
+                var standbyType = App.ParseStartupArguments(new[] { "-StandbyList", "/StandbyListLowPriority" }, new Version(3, 0, 9, 0), out areas, out notifications);
+                Assert.AreEqual(Enums.StartupType.Silent, standbyType);
+                Assert.AreEqual(Enums.Memory.Areas.StandbyList, areas);
+
+                var updatedType = App.ParseStartupArguments(new[] { "/3.0.9.0" }, new Version(3, 0, 9, 0), out areas, out notifications);
+                Assert.AreEqual(Enums.StartupType.App, updatedType);
+                Assert.AreEqual(1, notifications.Count);
+            }
+        }
+
+        [Serializable]
+        public sealed class ThrowingMessageException : Exception
+        {
+            public ThrowingMessageException()
+            {
+            }
+
+            public ThrowingMessageException(string message)
+                : base(message)
+            {
+            }
+
+            public ThrowingMessageException(string message, Exception innerException)
+                : base(message, innerException)
+            {
+            }
+
+            private ThrowingMessageException(SerializationInfo info, StreamingContext context)
+                : base(info, context)
+            {
+            }
+
+            public override string Message { get { throw new InvalidOperationException("broken"); } }
+
+            public override string ToString()
+            {
+                return "ThrowingMessageException fallback";
+            }
+        }
 
         private class TestJsonSerializable : IJsonSerializable
         {
@@ -1347,9 +2014,6 @@ namespace WinMemoryCleaner.Test
                 base.RaisePropertyChanged(propertyName);
             }
         }
-
-        #endregion
     }
 }
 
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

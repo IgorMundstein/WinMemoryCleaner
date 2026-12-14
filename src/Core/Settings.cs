@@ -1,4 +1,8 @@
-﻿using Microsoft.Win32;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -6,25 +10,17 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Input;
 
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
-
 namespace WinMemoryCleaner
 {
     public static class Settings
     {
-        private static readonly CultureInfo _culture = new CultureInfo(Constants.Windows.Locale.Name.English);
-
-        #region Constructors
+        private static readonly CultureInfo _culture = new CultureInfo(Constants.Win.Locale.Name.English);
 
         static Settings()
         {
             Load();
             Save();
         }
-
-        #endregion
-
-        #region Properties
 
         public static bool AlwaysOnTop { get; set; }
 
@@ -51,6 +47,10 @@ namespace WinMemoryCleaner
         public static Key OptimizationKey { get; set; }
 
         public static ModifierKeys OptimizationModifiers { get; set; }
+
+        public static double PositionLeft { get; set; }
+
+        public static double PositionTop { get; set; }
 
         public static SortedSet<string> ProcessExclusionList { get; private set; }
 
@@ -86,10 +86,6 @@ namespace WinMemoryCleaner
 
         public static bool UseHotkey { get; set; }
 
-        #endregion
-
-        #region Methods
-
         private static void Load(bool loadUserValues = true)
         {
             // Default values
@@ -102,10 +98,12 @@ namespace WinMemoryCleaner
             CompactMode = false;
             CreateStartMenuShortcut = true;
             FontSize = 14;
-            Language = Constants.Windows.Locale.Name.English;
+            Language = Constants.Win.Locale.Name.English;
             MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.ModifiedFileCache | Enums.Memory.Areas.ModifiedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
             OptimizationKey = Key.M;
             OptimizationModifiers = ModifierKeys.Control | ModifierKeys.Shift;
+            PositionLeft = double.NaN;
+            PositionTop = double.NaN;
             ProcessExclusionList = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             RunOnPriority = Enums.Priority.Low;
             RunOnStartup = false;
@@ -128,7 +126,9 @@ namespace WinMemoryCleaner
             try
             {
                 if (!loadUserValues)
+                {
                     return;
+                }
 
                 // Process Exclusion List
                 using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.ProcessExclusionList))
@@ -136,7 +136,9 @@ namespace WinMemoryCleaner
                     if (key != null)
                     {
                         foreach (var name in key.GetValueNames())
+                        {
                             ProcessExclusionList.Add(name.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture));
+                        }
                     }
                 }
 
@@ -161,7 +163,9 @@ namespace WinMemoryCleaner
                         if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => MemoryAreas), MemoryAreas), _culture), out memoryAreas) && memoryAreas.IsValid())
                         {
                             if ((memoryAreas & Enums.Memory.Areas.StandbyList) != 0 && (memoryAreas & Enums.Memory.Areas.StandbyListLowPriority) != 0)
+                            {
                                 memoryAreas &= ~Enums.Memory.Areas.StandbyListLowPriority;
+                            }
 
                             MemoryAreas = memoryAreas;
                         }
@@ -169,17 +173,26 @@ namespace WinMemoryCleaner
                         Key optimizationKey;
 
                         if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => OptimizationKey), OptimizationKey), _culture), out optimizationKey) && optimizationKey.IsValid())
+                        {
                             OptimizationKey = optimizationKey;
+                        }
 
                         ModifierKeys optimizationModifiers;
 
                         if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => OptimizationModifiers), OptimizationModifiers), _culture), out optimizationModifiers) && optimizationModifiers.IsValid())
+                        {
                             OptimizationModifiers = optimizationModifiers;
+                        }
+
+                        PositionLeft = Convert.ToDouble(key.GetValue(Helper.NameOf(() => PositionLeft), PositionLeft), _culture);
+                        PositionTop = Convert.ToDouble(key.GetValue(Helper.NameOf(() => PositionTop), PositionTop), _culture);
 
                         Enums.Priority runOnPriority;
 
                         if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => RunOnPriority), RunOnPriority), _culture), out runOnPriority) && runOnPriority.IsValid())
+                        {
                             RunOnPriority = runOnPriority;
+                        }
 
                         RunOnStartup = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => RunOnStartup), RunOnStartup), _culture);
                         ShowOptimizationNotifications = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => ShowOptimizationNotifications), ShowOptimizationNotifications), _culture);
@@ -231,7 +244,9 @@ namespace WinMemoryCleaner
             Load(false);
 
             if (keepLanguage)
+            {
                 Language = language;
+            }
 
             Save();
         }
@@ -250,7 +265,9 @@ namespace WinMemoryCleaner
                         if (key != null)
                         {
                             foreach (var process in ProcessExclusionList)
+                            {
                                 key.SetValue(process.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture), string.Empty, RegistryValueKind.String);
+                            }
                         }
                     }
                 }
@@ -273,6 +290,8 @@ namespace WinMemoryCleaner
                         key.SetValue(Helper.NameOf(() => MemoryAreas), (int)MemoryAreas);
                         key.SetValue(Helper.NameOf(() => OptimizationKey), (int)OptimizationKey);
                         key.SetValue(Helper.NameOf(() => OptimizationModifiers), (int)OptimizationModifiers);
+                        key.SetValue(Helper.NameOf(() => PositionLeft), PositionLeft);
+                        key.SetValue(Helper.NameOf(() => PositionTop), PositionTop);
                         key.SetValue(Helper.NameOf(() => RunOnPriority), (int)RunOnPriority);
                         key.SetValue(Helper.NameOf(() => RunOnStartup), RunOnStartup ? 1 : 0);
                         key.SetValue(Helper.NameOf(() => ShowOptimizationNotifications), ShowOptimizationNotifications ? 1 : 0);
@@ -297,9 +316,5 @@ namespace WinMemoryCleaner
                 Logger.Error(e);
             }
         }
-
-        #endregion
     }
 }
-
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

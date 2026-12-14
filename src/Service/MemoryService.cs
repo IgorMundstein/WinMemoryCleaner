@@ -1,4 +1,8 @@
-﻿using Microsoft.Win32.SafeHandles;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using Microsoft.Win32.SafeHandles;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -10,33 +14,34 @@ using System.Text;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Computer Service
-    /// </summary>
-    public class ComputerService : IComputerService
+    public class MemoryService : IMemoryService
     {
-        #region Fields
+        private readonly IOperatingSystem _operatingSystemService;
+        private Memory _memory = new Memory(new Structs.Win.MemoryStatusEx());
 
-        private Memory _memory = new Memory(new Structs.Windows.MemoryStatusEx());
-        private OperatingSystem _operatingSystem;
+        public MemoryService(IOperatingSystem operatingSystemService)
+        {
+            if (operatingSystemService == null)
+            {
+                throw new ArgumentNullException("operatingSystemService");
+            }
 
-        #endregion
+            _operatingSystemService = operatingSystemService;
+        }
 
-        #region Properties
-
-        /// <summary>
-        /// Gets the memory info (RAM)
-        /// </summary>
         public Memory Memory
         {
             get
             {
                 try
                 {
-                    var memoryStatusEx = new Structs.Windows.MemoryStatusEx();
+                    var memoryStatusEx = new Structs.Win.MemoryStatusEx();
+                    int lastError;
 
-                    if (!NativeMethods.GlobalMemoryStatusEx(memoryStatusEx))
-                        Logger.Error(new Win32Exception(Marshal.GetLastWin32Error()));
+                    if (!GetGlobalMemoryStatus(memoryStatusEx, out lastError))
+                    {
+                        Logger.Error(new Win32Exception(lastError));
+                    }
 
                     _memory = new Memory(memoryStatusEx);
                 }
@@ -49,49 +54,128 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the operating system info
-        /// </summary>
-        public OperatingSystem OperatingSystem
-        {
-            get
-            {
-                if (_operatingSystem == null)
-                {
-                    var operatingSystem = Environment.OSVersion;
+        public event Action<byte, string> OnOptimizeProgressUpdate;
 
-                    _operatingSystem = new OperatingSystem
-                    {
-                        Is64Bit = Environment.Is64BitOperatingSystem,
-                        IsWindows7OrGreater = (operatingSystem.Version.Major > 6) || (operatingSystem.Version.Major == 6 && operatingSystem.Version.Minor >= 1),
-                        IsWindows8OrGreater = operatingSystem.Version.Major >= 6.2,
-                        IsWindows81OrGreater = operatingSystem.Version.Major >= 6.3,
-                        IsWindowsVistaOrGreater = operatingSystem.Version.Major >= 6,
-                        IsWindowsXpOrGreater = operatingSystem.Version.Major >= 5.1
-                    };
+        protected virtual bool GetGlobalMemoryStatus(Structs.Win.MemoryStatusEx memoryStatusEx, out int lastError)
+        {
+            if (memoryStatusEx == null)
+            {
+                throw new ArgumentNullException("memoryStatusEx");
+            }
+
+            var ok = NativeMethods.GlobalMemoryStatusEx(memoryStatusEx);
+            lastError = ok ? Constants.Win.SystemErrorCode.ErrorSuccess : Marshal.GetLastWin32Error();
+            return ok;
+        }
+
+        protected virtual int QuerySystemMemoryListInformation(out long modifiedNoWritePages)
+        {
+            modifiedNoWritePages = 0;
+            var bufferSize = Marshal.SizeOf(typeof(Structs.Win.SystemMemoryListInformation));
+            var buffer = Marshal.AllocHGlobal(bufferSize);
+
+            try
+            {
+                var returnLength = 0;
+                var result = NativeMethods.NtQuerySystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, buffer, (uint)bufferSize, out returnLength);
+
+                if (result == Constants.Win.SystemErrorCode.ErrorSuccess)
+                {
+                    var info = (Structs.Win.SystemMemoryListInformation)Marshal.PtrToStructure(buffer, typeof(Structs.Win.SystemMemoryListInformation));
+                    modifiedNoWritePages = info.ModifiedNoWritePageCount.ToInt64();
                 }
 
-                return _operatingSystem;
+                return result;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
             }
         }
 
-        #endregion
+        protected virtual int SetSystemInformation(int informationClass, IntPtr infoPtr, int infoLength)
+        {
+            return NativeMethods.NtSetSystemInformation(informationClass, infoPtr, (uint)infoLength);
+        }
 
-        #region Events
+        protected virtual int ConvertNtStatusToDosError(int ntStatus)
+        {
+            return NativeMethods.RtlNtStatusToDosError(ntStatus);
+        }
 
-        /// <summary>
-        /// Occurs when [optimize progress is update].
-        /// </summary>
-        public event Action<byte, string> OnOptimizeProgressUpdate;
+        protected virtual bool SetSystemFileCacheSize(IntPtr minSize, IntPtr maxSize, int flags, out int lastError)
+        {
+            var ok = NativeMethods.SetSystemFileCacheSize(minSize, maxSize, flags);
+            lastError = ok ? Constants.Win.SystemErrorCode.ErrorSuccess : Marshal.GetLastWin32Error();
+            return ok;
+        }
 
-        #endregion
+        protected virtual bool EmptyProcessWorkingSet(IntPtr processHandle, out int lastError)
+        {
+            var ok = NativeMethods.EmptyWorkingSet(processHandle);
+            lastError = ok ? Constants.Win.SystemErrorCode.ErrorSuccess : Marshal.GetLastWin32Error();
+            return ok;
+        }
 
-        #region Methods (Computer)
+        protected virtual string[] GetFixedDriveNames()
+        {
+            return DriveInfo.GetDrives()
+                .Where(drive => drive != null && drive.DriveType == DriveType.Fixed && !string.IsNullOrWhiteSpace(drive.Name))
+                .Select(drive => drive.Name)
+                .ToArray();
+        }
 
-        private static SafeFileHandle OpenVolumeHandle(string driveLetter)
+        protected virtual SafeFileHandle OpenDriveHandle(string driveLetter)
+        {
+            return OpenVolumeHandle(driveLetter);
+        }
+
+        protected virtual bool SendDriveControl(SafeFileHandle handle, int ioControlCode, IntPtr inBuffer, int inBufferSize, out int bytesReturned, out int lastError)
+        {
+            var ok = NativeMethods.DeviceIoControl(handle, ioControlCode, inBuffer, inBufferSize, IntPtr.Zero, 0, out bytesReturned, IntPtr.Zero);
+            lastError = ok ? Constants.Win.SystemErrorCode.ErrorSuccess : Marshal.GetLastWin32Error();
+            return ok;
+        }
+
+        protected virtual bool FlushDriveBuffers(SafeFileHandle handle, out int lastError)
+        {
+            var ok = NativeMethods.FlushFileBuffers(handle);
+            lastError = ok ? Constants.Win.SystemErrorCode.ErrorSuccess : Marshal.GetLastWin32Error();
+            return ok;
+        }
+
+        protected virtual void ReleaseAppMemory()
+        {
+            App.ReleaseMemory();
+        }
+
+        internal bool HasCompressedMemory()
+        {
+            try
+            {
+                long pages;
+                var result = QuerySystemMemoryListInformation(out pages);
+
+                if (result == Constants.Win.SystemErrorCode.ErrorSuccess)
+                {
+                    // > 100 MB (Performance check)
+                    return pages * Environment.SystemPageSize > 104857600;
+                }
+
+                return true;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        internal static SafeFileHandle OpenVolumeHandle(string driveLetter)
         {
             if (string.IsNullOrWhiteSpace(driveLetter))
+            {
                 return null;
+            }
 
             return NativeMethods.CreateFile
             (
@@ -100,54 +184,54 @@ namespace WinMemoryCleaner
                 FileShare.Read | FileShare.Write,
                 IntPtr.Zero,
                 FileMode.Open,
-                (int)FileAttributes.Normal | Constants.Windows.File.FlagsNoBuffering,
+                (int)FileAttributes.Normal | Constants.Win.File.FlagsNoBuffering,
                 IntPtr.Zero
             );
         }
 
-        /// <summary>
-        /// Increase the Privilege using a privilege name
-        /// </summary>
-        /// <param name="privilegeName">The name of the privilege that needs to be increased</param>
-        /// <returns></returns>
-        private bool SetIncreasePrivilege(string privilegeName)
+        internal static bool EvaluatePrivilegeResult(bool adjustSucceeded, int lastError)
+        {
+            return adjustSucceeded && lastError == Constants.Win.SystemErrorCode.ErrorSuccess;
+        }
+
+        protected virtual bool SetIncreasePrivilege(string privilegeName)
         {
             var result = false;
+            var lastError = Constants.Win.SystemErrorCode.ErrorSuccess;
 
             using (var current = WindowsIdentity.GetCurrent(TokenAccessLevels.Query | TokenAccessLevels.AdjustPrivileges))
             {
-                Structs.Windows.TokenPrivileges newState;
+                Structs.Win.TokenPrivileges newState;
                 newState.Count = 1;
                 newState.Luid = 0L;
-                newState.Attr = Constants.Windows.PrivilegeAttribute.Enabled;
+                newState.Attr = Constants.Win.PrivilegeAttribute.Enabled;
 
-                // Retrieves the uid used on a specified system to locally represent the specified privilege name
                 if (NativeMethods.LookupPrivilegeValue(null, privilegeName, ref newState.Luid))
                 {
-                    // Enables or disables privileges in a specified access token
-                    result = NativeMethods.AdjustTokenPrivileges(current.Token, false, ref newState, 0, IntPtr.Zero, IntPtr.Zero);
+                    var adjusted = NativeMethods.AdjustTokenPrivileges(current.Token, false, ref newState, 0, IntPtr.Zero, IntPtr.Zero);
+                    lastError = Marshal.GetLastWin32Error();
+                    result = EvaluatePrivilegeResult(adjusted, lastError);
+                }
+                else
+                {
+                    lastError = Marshal.GetLastWin32Error();
                 }
 
                 if (!result)
-                    Logger.Error(new Win32Exception(Marshal.GetLastWin32Error()));
+                {
+                    Logger.Error(new Win32Exception(lastError));
+                }
             }
 
             return result;
         }
 
-        #endregion
-
-        #region Methods (Memory)
-
-        /// <summary>
-        /// Optimize the computer
-        /// </summary>
-        /// <param name="reason">Optimization reason</param>
-        /// <param name="areas">Memory areas</param>
         public void Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
         {
             if (areas == Enums.Memory.Areas.None)
+            {
                 return;
+            }
 
             var errorRuntime = new TimeSpan();
             var infoRuntime = new TimeSpan();
@@ -158,7 +242,6 @@ namespace WinMemoryCleaner
             var error = new LogOptimizationData { Reason = optimizationReason };
             var info = new LogOptimizationData { Reason = optimizationReason };
 
-            // Optimize Working Set
             if ((areas & Enums.Memory.Areas.WorkingSet) != 0)
             {
                 try
@@ -194,7 +277,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            // Optimize System File Cache
             if ((areas & Enums.Memory.Areas.SystemFileCache) != 0)
             {
                 try
@@ -230,7 +312,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            // Optimize Modified Page List
             if ((areas & Enums.Memory.Areas.ModifiedPageList) != 0)
             {
                 try
@@ -266,7 +347,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            // Optimize Standby List
             if ((areas & (Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.StandbyListLowPriority)) != 0)
             {
                 var lowPriority = (areas & Enums.Memory.Areas.StandbyListLowPriority) != 0;
@@ -305,7 +385,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            // Optimize Combined Page List
             if ((areas & Enums.Memory.Areas.CombinedPageList) != 0)
             {
                 try
@@ -341,7 +420,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            // Optimize Registry Cache
             if ((areas & Enums.Memory.Areas.RegistryCache) != 0)
             {
                 try
@@ -377,7 +455,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            // Optimize Modified File Cache
             if ((areas & Enums.Memory.Areas.ModifiedFileCache) != 0)
             {
                 try
@@ -413,7 +490,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            // Garbage Collector
             try
             {
                 if (OnOptimizeProgressUpdate != null)
@@ -422,24 +498,21 @@ namespace WinMemoryCleaner
                     OnOptimizeProgressUpdate(value, Localizer.String.GarbageCollector);
                 }
 
-                App.ReleaseMemory();
+                ReleaseAppMemory();
             }
             catch
             {
-                // ignored
             }
 
-            // Log
             try
             {
-                // Info
                 if (info.MemoryAreas.Any())
                 {
                     info.Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", infoRuntime.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture));
 
                     Logger.Log(new Log(Enums.Log.Levels.Information, Localizer.String.MemoryOptimized, info));
                 }
-                // Error
+
                 if (error.MemoryAreas.Any())
                 {
                     error.Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", errorRuntime.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture));
@@ -449,70 +522,81 @@ namespace WinMemoryCleaner
             }
             catch
             {
-                // ignored
             }
         }
 
-        /// <summary>
-        /// Optimize the combined page list.
-        /// </summary>
         private void OptimizeCombinedPageList()
         {
-            // Windows minimum version
-            if (!OperatingSystem.HasCombinedPageList)
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.CombinedPageList));
+            if (!_operatingSystemService.OperatingSystem.HasCombinedPageList)
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.CombinedPageList));
+            }
 
-            // Check privilege
-            if (!SetIncreasePrivilege(Constants.Windows.Privilege.SeProfSingleProcessName))
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Windows.Privilege.SeProfSingleProcessName));
+            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
+            }
 
-            var handle = GCHandle.Alloc(0);
+            if (!HasCompressedMemory())
+            {
+                return;
+            }
+
+            var handle = default(GCHandle);
 
             try
             {
-                var memoryCombineInformationEx = new Structs.Windows.MemoryCombineInformationEx();
+                var memoryCombineInformationEx = new Structs.Win.MemoryCombineInformationEx();
 
                 handle = GCHandle.Alloc(memoryCombineInformationEx, GCHandleType.Pinned);
 
-                if (NativeMethods.NtSetSystemInformation(Constants.Windows.SystemInformationClass.SystemCombinePhysicalMemoryInformation, handle.AddrOfPinnedObject(), (uint)Marshal.SizeOf(memoryCombineInformationEx)) != Constants.Windows.SystemErrorCode.ErrorSuccess)
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemCombinePhysicalMemoryInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(memoryCombineInformationEx));
+
+                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
+                {
+                    throw new Win32Exception(ConvertNtStatusToDosError(result));
+                }
             }
             finally
             {
                 try
                 {
                     if (handle.IsAllocated)
+                    {
                         handle.Free();
+                    }
                 }
                 catch (InvalidOperationException)
                 {
-                    // ignored
                 }
             }
         }
 
-        /// <summary>
-        /// Optimize the modified file cache.
-        /// </summary>
         private void OptimizeModifiedFileCache()
         {
-            // Windows minimum version
-            if (!OperatingSystem.HasModifiedFileCache)
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.ModifiedFileCache));
-
-            foreach (var drive in DriveInfo.GetDrives())
+            if (!_operatingSystemService.OperatingSystem.HasModifiedFileCache)
             {
-                if (drive == null || drive.DriveType != DriveType.Fixed || string.IsNullOrWhiteSpace(drive.Name))
-                    continue;
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.ModifiedFileCache));
+            }
 
-                using (var handle = OpenVolumeHandle(drive.Name))
+            foreach (var driveName in GetFixedDriveNames())
+            {
+                if (string.IsNullOrWhiteSpace(driveName))
+                {
+                    continue;
+                }
+
+                using (var handle = OpenDriveHandle(driveName))
                 {
                     if (handle == null || handle.IsInvalid)
+                    {
                         continue;
+                    }
 
                     int bytesReturned;
+                    int lastError;
 
-                    if (OperatingSystem.IsWindows7OrGreater)
+                    if (_operatingSystemService.OperatingSystem.IsWindows7OrGreater)
                     {
                         try
                         {
@@ -520,17 +604,9 @@ namespace WinMemoryCleaner
 
                             try
                             {
-                                if (!NativeMethods.DeviceIoControl(
-                                    handle,
-                                    Constants.Windows.Drive.IoControlResetWriteOrder,
-                                    buffer,
-                                    1,
-                                    IntPtr.Zero,
-                                    0,
-                                    out bytesReturned,
-                                    IntPtr.Zero))
+                                if (!SendDriveControl(handle, Constants.Win.Drive.IoControlResetWriteOrder, buffer, 1, out bytesReturned, out lastError))
                                 {
-                                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                                    throw new Win32Exception(lastError);
                                 }
                             }
                             finally
@@ -540,186 +616,192 @@ namespace WinMemoryCleaner
                         }
                         catch
                         {
-                            // ignored
                         }
 
-                        if (OperatingSystem.IsWindows8OrGreater)
+                        if (_operatingSystemService.OperatingSystem.IsWindows8OrGreater)
                         {
                             try
                             {
-                                if (!NativeMethods.DeviceIoControl(
-                                    handle,
-                                    Constants.Windows.Drive.FsctlDiscardVolumeCache,
-                                    IntPtr.Zero,
-                                    0,
-                                    IntPtr.Zero,
-                                    0,
-                                    out bytesReturned,
-                                    IntPtr.Zero))
+                                if (!SendDriveControl(handle, Constants.Win.Drive.FsctlDiscardVolumeCache, IntPtr.Zero, 0, out bytesReturned, out lastError))
                                 {
-                                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                                    throw new Win32Exception(lastError);
                                 }
                             }
                             catch
                             {
-                                // ignored
                             }
                         }
                     }
 
-                    if (!NativeMethods.FlushFileBuffers(handle))
-                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (!FlushDriveBuffers(handle, out lastError))
+                    {
+                        throw new Win32Exception(lastError);
+                    }
                 }
             }
         }
 
-        /// <summary>
-        /// Optimize the modified page list.
-        /// </summary>
         private void OptimizeModifiedPageList()
         {
-            // Windows minimum version
-            if (!OperatingSystem.HasModifiedPageList)
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.ModifiedPageList));
+            if (!_operatingSystemService.OperatingSystem.HasModifiedPageList)
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.ModifiedPageList));
+            }
 
-            // Check privilege
-            if (!SetIncreasePrivilege(Constants.Windows.Privilege.SeProfSingleProcessName))
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Windows.Privilege.SeProfSingleProcessName));
+            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
+            }
 
-            var handle = GCHandle.Alloc(Constants.Windows.SystemMemoryListCommand.MemoryFlushModifiedList, GCHandleType.Pinned);
+            var handle = GCHandle.Alloc(Constants.Win.SystemMemoryListCommand.MemoryFlushModifiedList, GCHandleType.Pinned);
 
             try
             {
-                if (NativeMethods.NtSetSystemInformation(Constants.Windows.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), (uint)Marshal.SizeOf(Constants.Windows.SystemMemoryListCommand.MemoryFlushModifiedList)) != Constants.Windows.SystemErrorCode.ErrorSuccess)
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(Constants.Win.SystemMemoryListCommand.MemoryFlushModifiedList));
+
+                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
+                {
+                    throw new Win32Exception(ConvertNtStatusToDosError(result));
+                }
             }
             finally
             {
                 try
                 {
                     if (handle.IsAllocated)
+                    {
                         handle.Free();
+                    }
                 }
                 catch (InvalidOperationException)
                 {
-                    // ignored
                 }
             }
         }
 
-        /// <summary>
-        /// Optimize the registry cache.
-        /// </summary>
         private void OptimizeRegistryCache()
         {
-            // Windows minimum version
-            if (!OperatingSystem.HasRegistryHive)
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.RegistryCache));
+            if (!_operatingSystemService.OperatingSystem.HasRegistryHive)
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.RegistryCache));
+            }
 
-            if (NativeMethods.NtSetSystemInformation(Constants.Windows.SystemInformationClass.SystemRegistryReconciliationInformation, IntPtr.Zero, 0) != Constants.Windows.SystemErrorCode.ErrorSuccess)
-                throw new Win32Exception(Marshal.GetLastWin32Error());
+            var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemRegistryReconciliationInformation, IntPtr.Zero, 0);
+
+            if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
+            {
+                throw new Win32Exception(ConvertNtStatusToDosError(result));
+            }
         }
 
-        /// <summary>
-        /// Optimize the standby list.
-        /// </summary>
-        /// <param name="lowPriority">if set to <c>true</c> [low priority].</param>
         private void OptimizeStandbyList(bool lowPriority = false)
         {
-            // Windows minimum version
-            if (!OperatingSystem.HasStandbyList)
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.StandbyList));
+            if (!_operatingSystemService.OperatingSystem.HasStandbyList)
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.StandbyList));
+            }
 
-            // Check privilege
-            if (!SetIncreasePrivilege(Constants.Windows.Privilege.SeProfSingleProcessName))
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Windows.Privilege.SeProfSingleProcessName));
+            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
+            }
 
-            object memoryPurgeStandbyList = lowPriority ? Constants.Windows.SystemMemoryListCommand.MemoryPurgeLowPriorityStandbyList : Constants.Windows.SystemMemoryListCommand.MemoryPurgeStandbyList;
+            object memoryPurgeStandbyList = lowPriority ? Constants.Win.SystemMemoryListCommand.MemoryPurgeLowPriorityStandbyList : Constants.Win.SystemMemoryListCommand.MemoryPurgeStandbyList;
             var handle = GCHandle.Alloc(memoryPurgeStandbyList, GCHandleType.Pinned);
 
             try
             {
-                if (NativeMethods.NtSetSystemInformation(Constants.Windows.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), (uint)Marshal.SizeOf(memoryPurgeStandbyList)) != Constants.Windows.SystemErrorCode.ErrorSuccess)
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(memoryPurgeStandbyList));
+
+                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
+                {
+                    throw new Win32Exception(ConvertNtStatusToDosError(result));
+                }
             }
             finally
             {
                 try
                 {
                     if (handle.IsAllocated)
+                    {
                         handle.Free();
+                    }
                 }
                 catch (InvalidOperationException)
                 {
-                    // ignored
                 }
             }
         }
 
-        /// <summary>
-        /// Optimize the system file cache.
-        /// </summary>
         private void OptimizeSystemFileCache()
         {
-            // Windows minimum version
-            if (!OperatingSystem.HasSystemFileCache)
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.SystemFileCache));
+            if (!_operatingSystemService.OperatingSystem.HasSystemFileCache)
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.SystemFileCache));
+            }
 
-            // Check privilege
-            if (!SetIncreasePrivilege(Constants.Windows.Privilege.SeIncreaseQuotaName))
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Windows.Privilege.SeIncreaseQuotaName));
+            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeIncreaseQuotaName))
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeIncreaseQuotaName));
+            }
 
-            var handle = GCHandle.Alloc(0);
+            var handle = default(GCHandle);
 
             try
             {
-                object systemFileCacheInformation;
-
-                if (OperatingSystem.Is64Bit)
-                    systemFileCacheInformation = new Structs.Windows.SystemFileCacheInformation64 { MinimumWorkingSet = -1L, MaximumWorkingSet = -1L };
-                else
-                    systemFileCacheInformation = new Structs.Windows.SystemFileCacheInformation32 { MinimumWorkingSet = int.MaxValue, MaximumWorkingSet = int.MaxValue };
+                var systemFileCacheInformation = new Structs.Win.SystemFileCacheInformation
+                {
+                    MinimumWorkingSet = (IntPtr)(-1),
+                    MaximumWorkingSet = (IntPtr)(-1)
+                };
 
                 handle = GCHandle.Alloc(systemFileCacheInformation, GCHandleType.Pinned);
 
-                if (NativeMethods.NtSetSystemInformation(Constants.Windows.SystemInformationClass.SystemFileCacheInformation, handle.AddrOfPinnedObject(), (uint)Marshal.SizeOf(systemFileCacheInformation)) != Constants.Windows.SystemErrorCode.ErrorSuccess)
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemFileCacheInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(systemFileCacheInformation));
+
+                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
+                {
+                    throw new Win32Exception(ConvertNtStatusToDosError(result));
+                }
             }
             finally
             {
                 try
                 {
                     if (handle.IsAllocated)
+                    {
                         handle.Free();
+                    }
                 }
                 catch (InvalidOperationException)
                 {
-                    // ignored
                 }
             }
 
-            var fileCacheSize = IntPtr.Subtract(IntPtr.Zero, 1); // Flush
+            var fileCacheSize = (IntPtr)(-1);
+            int lastError;
 
-            if (!NativeMethods.SetSystemFileCacheSize(fileCacheSize, fileCacheSize, 0))
-                throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (!SetSystemFileCacheSize(fileCacheSize, fileCacheSize, 0, out lastError))
+            {
+                throw new Win32Exception(lastError);
+            }
         }
 
-        /// <summary>
-        /// Optimize the working set.
-        /// </summary>
         private void OptimizeWorkingSet()
         {
-            // Windows minimum version
-            if (!OperatingSystem.HasWorkingSet)
-                throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.WorkingSet));
+            if (!_operatingSystemService.OperatingSystem.HasWorkingSet)
+            {
+                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.WorkingSet));
+            }
 
             var errors = new StringBuilder();
 
             if (Settings.ProcessExclusionList.Any())
             {
-                // Check privilege
-                if (!SetIncreasePrivilege(Constants.Windows.Privilege.SeDebugName))
-                    throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Windows.Privilege.SeDebugName));
+                if (!SetIncreasePrivilege(Constants.Win.Privilege.SeDebugName))
+                {
+                    throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeDebugName));
+                }
 
                 var processes = Process.GetProcesses().Where(process => process != null && !Settings.ProcessExclusionList.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase));
 
@@ -729,42 +811,54 @@ namespace WinMemoryCleaner
                     {
                         try
                         {
-                            if (!NativeMethods.EmptyWorkingSet(process.Handle))
-                                throw new Win32Exception(Marshal.GetLastWin32Error());
+                            int lastError;
+
+                            if (!EmptyProcessWorkingSet(process.Handle, out lastError))
+                            {
+                                throw new Win32Exception(lastError);
+                            }
                         }
                         catch (InvalidOperationException)
                         {
-                            // ignored
                         }
                         catch (Win32Exception e)
                         {
-                            if (e.NativeErrorCode != Constants.Windows.SystemErrorCode.ErrorAccessDenied)
+                            if (e.NativeErrorCode != Constants.Win.SystemErrorCode.ErrorAccessDenied)
+                            {
                                 errors.Append(string.Format(Localizer.Culture, "{0}: {1} | ", process.ProcessName, e.GetMessage()));
+                            }
                         }
                     }
                 }
 
                 if (errors.Length > 3)
+                {
                     errors.Remove(errors.Length - 3, 3);
+                }
             }
             else
             {
-                // Check privilege
-                if (!SetIncreasePrivilege(Constants.Windows.Privilege.SeProfSingleProcessName))
-                    throw new Exception(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Windows.Privilege.SeDebugName));
+                if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
+                {
+                    throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
+                }
 
-                var handle = GCHandle.Alloc(Constants.Windows.SystemMemoryListCommand.MemoryEmptyWorkingSets, GCHandleType.Pinned);
+                var handle = GCHandle.Alloc(Constants.Win.SystemMemoryListCommand.MemoryEmptyWorkingSets, GCHandleType.Pinned);
 
                 try
                 {
-                    if (NativeMethods.NtSetSystemInformation(Constants.Windows.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), (uint)Marshal.SizeOf(Constants.Windows.SystemMemoryListCommand.MemoryEmptyWorkingSets)) != Constants.Windows.SystemErrorCode.ErrorSuccess)
+                    var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(Constants.Win.SystemMemoryListCommand.MemoryEmptyWorkingSets));
+
+                    if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
                     {
-                        var e = new Win32Exception(Marshal.GetLastWin32Error());
+                        var e = new Win32Exception(ConvertNtStatusToDosError(result));
 
                         if (e != null)
                         {
                             if (errors.Length > 0)
+                            {
                                 errors.Append(" | ");
+                            }
 
                             errors.Append(e.GetMessage());
                         }
@@ -775,19 +869,20 @@ namespace WinMemoryCleaner
                     try
                     {
                         if (handle.IsAllocated)
+                        {
                             handle.Free();
+                        }
                     }
                     catch (InvalidOperationException)
                     {
-                        // ignored
                     }
                 }
             }
 
             if (errors.Length > 0)
-                throw new Exception(errors.ToString());
+            {
+                throw new InvalidOperationException(errors.ToString());
+            }
         }
-
-        #endregion
     }
 }

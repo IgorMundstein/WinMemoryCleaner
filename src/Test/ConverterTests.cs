@@ -1,22 +1,18 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
 using NUnit.Framework;
 using System;
 using System.Globalization;
+using System.Windows;
 using System.Windows.Media;
-
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
 
 namespace WinMemoryCleaner.Test
 {
-    /// <summary>
-    /// Unit tests for Converter classes
-    /// </summary>
-    
     [TestFixture]
     public sealed class ConverterTests
     {
-        #region BrushToHexConverter Tests
-
-        
         [TestFixture]
         public class BrushToHexConverterTests
         {
@@ -40,7 +36,7 @@ namespace WinMemoryCleaner.Test
             {
                 var converter = new BrushToHexConverter();
                 var result = converter.Convert(null, typeof(string), null, CultureInfo.InvariantCulture);
-                
+
                 Assert.IsNull(result);
             }
 
@@ -49,8 +45,18 @@ namespace WinMemoryCleaner.Test
             {
                 var converter = new BrushToHexConverter();
                 var result = converter.Convert("not a brush", typeof(string), null, CultureInfo.InvariantCulture);
-                
+
                 Assert.IsNull(result);
+            }
+
+            [Test]
+            public void Convert_WithIncludeAlphaParameter_ReturnsArgbHexString()
+            {
+                var converter = new BrushToHexConverter();
+                var brush = new SolidColorBrush(Colors.White);
+                var result = converter.Convert(brush, typeof(string), "true", CultureInfo.InvariantCulture);
+
+                Assert.AreEqual("#FFFFFFFF", result);
             }
 
             [Test]
@@ -64,11 +70,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region EnumToBooleanConverter Tests
-
-        
         [TestFixture]
         public class EnumToBooleanConverterTests
         {
@@ -107,7 +108,7 @@ namespace WinMemoryCleaner.Test
             {
                 var converter = new EnumToBooleanConverter();
                 var result = converter.Convert(null, typeof(bool), Enums.Priority.Normal, CultureInfo.InvariantCulture);
-                
+
                 Assert.IsFalse((bool)result);
             }
 
@@ -126,21 +127,51 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Convert_WithFlagsEnum_ReturnsHasFlagResult()
+            {
+                var converter = new EnumToBooleanConverter();
+                var combined = Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.WorkingSet;
+
+                Assert.IsTrue((bool)converter.Convert(combined, typeof(bool), Enums.Memory.Areas.WorkingSet, CultureInfo.InvariantCulture));
+                Assert.IsFalse((bool)converter.Convert(combined, typeof(bool), Enums.Memory.Areas.CombinedPageList, CultureInfo.InvariantCulture));
+            }
+
+            [Test]
+            public void Convert_WithNullParameter_ReturnsFalse()
+            {
+                var converter = new EnumToBooleanConverter();
+
+                Assert.IsFalse((bool)converter.Convert(Enums.Priority.Normal, typeof(bool), null, CultureInfo.InvariantCulture));
+            }
+
+            [Test]
+            public void ConvertBack_WithNullTargetType_ReturnsFalse()
+            {
+                var converter = new EnumToBooleanConverter();
+
+                Assert.IsFalse((bool)converter.ConvertBack(true, null, Enums.Priority.Normal, CultureInfo.InvariantCulture));
+            }
+
+            [Test]
+            public void ConvertBack_WithNullParameter_ReturnsDefaultEnumValue()
+            {
+                var converter = new EnumToBooleanConverter();
+                var result = converter.ConvertBack(true, typeof(Enums.Priority), null, CultureInfo.InvariantCulture);
+
+                Assert.AreEqual(default(Enums.Priority), result);
+            }
+
+            [Test]
             public void ConvertBack_WithFalse_ReturnsParameter()
             {
                 var converter = new EnumToBooleanConverter();
                 var result = converter.ConvertBack(false, typeof(Enums.Priority), Enums.Priority.High, CultureInfo.InvariantCulture);
-                
+
                 // EnumToBooleanConverter.ConvertBack always returns the parameter value
                 Assert.AreEqual(Enums.Priority.High, result);
             }
         }
 
-        #endregion
-
-        #region InverseBooleanConverter Tests
-
-        
         [TestFixture]
         public class InverseBooleanConverterTests
         {
@@ -184,6 +215,15 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Convert_WithNonBoolean_ReturnsTrue()
+            {
+                var converter = new InverseBooleanConverter();
+
+                Assert.IsTrue((bool)converter.Convert("invalid", typeof(bool), null, CultureInfo.InvariantCulture));
+                Assert.IsTrue((bool)converter.ConvertBack("invalid", typeof(bool), null, CultureInfo.InvariantCulture));
+            }
+
+            [Test]
             public void ConvertBack_WithTrue_ReturnsFalse()
             {
                 // Arrange
@@ -197,11 +237,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region InverseBooleanToVisibilityConverter Tests
-
-        
         [TestFixture]
         public class InverseBooleanToVisibilityConverterTests
         {
@@ -230,16 +265,26 @@ namespace WinMemoryCleaner.Test
                 // Assert
                 Assert.AreEqual(System.Windows.Visibility.Collapsed, result);
             }
+            [Test]
+            public void ConvertBack_WithVisibility_ReturnsInverseBoolean()
+            {
+                var converter = new InverseBooleanToVisibilityConverter();
+
+                Assert.IsFalse((bool)converter.ConvertBack(Visibility.Visible, typeof(bool), null, CultureInfo.InvariantCulture));
+                Assert.IsTrue((bool)converter.ConvertBack(Visibility.Collapsed, typeof(bool), null, CultureInfo.InvariantCulture));
+            }
         }
 
-        #endregion
-
-        #region NullToVisibilityConverter Tests
-
-        
         [TestFixture]
         public class NullToVisibilityConverterTests
         {
+            [Test]
+            public void ConvertBack_ThrowsNotImplementedException()
+            {
+                var converter = new NullToVisibilityConverter();
+
+                Assert.Throws<NotImplementedException>(() => converter.ConvertBack(Visibility.Visible, typeof(object), null, CultureInfo.InvariantCulture));
+            }
             [Test]
             public void Convert_WithNonNull_ReturnsVisible()
             {
@@ -267,11 +312,6 @@ namespace WinMemoryCleaner.Test
             }
         }
 
-        #endregion
-
-        #region PercentageToWidthConverter Tests
-
-        
         [TestFixture]
         public class PercentageToWidthConverterTests
         {
@@ -287,13 +327,31 @@ namespace WinMemoryCleaner.Test
                 // Assert
                 Assert.AreEqual(100.0, (double)result);
             }
+
+            [Test]
+            public void Convert_WithEdgeCasesAndInvalidInputs_HandlesGracefully()
+            {
+                var converter = new PercentageToWidthConverter();
+
+                Assert.AreEqual(0.0, (double)converter.Convert(null, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(0.0, (double)converter.Convert(new object[] { 100.0 }, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(0.0, (double)converter.Convert(new object[] { DependencyProperty.UnsetValue, 50.0 }, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(0.0, (double)converter.Convert(new object[] { 100.0, DependencyProperty.UnsetValue }, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(0.0, (double)converter.Convert(new object[] { 0.0, 50.0 }, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(0.0, (double)converter.Convert(new object[] { 100.0, -5.0 }, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(200.0, (double)converter.Convert(new object[] { 200.0, 150.0 }, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(0.0, (double)converter.Convert(new object[] { "bad", "data" }, typeof(double), null, CultureInfo.InvariantCulture));
+            }
+
+            [Test]
+            public void ConvertBack_ThrowsNotSupportedException()
+            {
+                var converter = new PercentageToWidthConverter();
+
+                Assert.Throws<NotSupportedException>(() => converter.ConvertBack(50.0, new[] { typeof(double), typeof(double) }, null, CultureInfo.InvariantCulture));
+            }
         }
 
-        #endregion
-
-        #region StringFormatConverter Tests
-
-        
         [TestFixture]
         public class StringFormatConverterTests
         {
@@ -310,13 +368,16 @@ namespace WinMemoryCleaner.Test
                 Assert.IsInstanceOf<string>(result);
                 Assert.AreEqual("00123", result);
             }
+
+            [Test]
+            public void ConvertBack_ThrowsNotImplementedException()
+            {
+                var converter = new StringFormatConverter();
+
+                Assert.Throws<NotImplementedException>(() => converter.ConvertBack("00123", typeof(int), null, CultureInfo.InvariantCulture));
+            }
         }
 
-        #endregion
-
-        #region SumNumericConverter Tests
-
-        
         [TestFixture]
         public class SumNumericConverterTests
         {
@@ -334,10 +395,27 @@ namespace WinMemoryCleaner.Test
                 Assert.IsInstanceOf<double>(result);
                 Assert.AreEqual(60.0, (double)result);
             }
-        }
 
-        #endregion
+            [Test]
+            public void Convert_WithNullUnsetStringsAndPropertyParameter_ComputesExpectedSum()
+            {
+                var converter = new SumNumericConverter();
+
+                Assert.AreEqual(0.0, (double)converter.Convert(null, typeof(double), null, CultureInfo.InvariantCulture));
+                Assert.AreEqual(15.5, (double)converter.Convert(new object[] { null, DependencyProperty.UnsetValue, "10.5", "not-a-number", 5 }, typeof(double), null, CultureInfo.InvariantCulture));
+
+                var items = new object[] { new { Amount = 12.5 }, new { Amount = "7.5" }, new { Other = 99 } };
+                Assert.AreEqual(20.0, (double)converter.Convert(items, typeof(double), "Amount", CultureInfo.InvariantCulture));
+            }
+
+            [Test]
+            public void ConvertBack_ThrowsNotSupportedException()
+            {
+                var converter = new SumNumericConverter();
+
+                Assert.Throws<NotSupportedException>(() => converter.ConvertBack(10.0, new[] { typeof(double) }, null, CultureInfo.InvariantCulture));
+            }
+        }
     }
 }
 
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

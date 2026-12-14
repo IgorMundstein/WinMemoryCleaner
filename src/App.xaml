@@ -3,10 +3,9 @@
     <Application.Resources>
         <ResourceDictionary>
             <!-- Animations -->
-            <!-- Shared fade animation storyboard - fades button border from Accent to gray over 1 second -->
+            <!-- Shared fade animation storyboard - fades button focus border overlay from Accent to base border over 1 second -->
             <Storyboard x:Key="ButtonBorderFadeOutStoryboard">
-                <!-- Accent & SecondaryBorder colors -->
-                <ColorAnimation Duration="0:0:1" From="#00AEF7" Storyboard.TargetName="ButtonBorder" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="#707070" />
+                <DoubleAnimation Duration="0:0:1" From="1" Storyboard.TargetName="FocusFadeBorder" Storyboard.TargetProperty="Opacity" To="0" />
             </Storyboard>
             <!-- Converters -->
             <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
@@ -25,7 +24,6 @@
             <SolidColorBrush x:Key="MemoryBarTrackBackground" Color="#00AA41" />
             <SolidColorBrush x:Key="PrimaryBackground" Color="#202020" />
             <SolidColorBrush x:Key="PrimaryBorder" Color="#303030" />
-            <SolidColorBrush x:Key="SecondaryBackground" Color="#2C2C2C" />
             <SolidColorBrush x:Key="SecondaryBorder" Color="#707070" />
             <SolidColorBrush x:Key="SecondaryDisabled" Color="#999999" />
             <SolidColorBrush x:Key="SecondaryForeground" Color="#FFFFFF" />
@@ -36,11 +34,14 @@
             <!-- Templates -->
             <!-- Shared button template with border fade animation on focus (when mouse is not over) -->
             <ControlTemplate x:Key="ButtonWithFocusFadeTemplate" TargetType="{x:Type Button}">
-                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Margin="0, 0, 1, 0" Name="ButtonBorder" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
-                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Margin="{TemplateBinding Padding}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                </Border>
+                <Grid SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Margin="0, 0, 1, 0" Name="ButtonBorder" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" Margin="{TemplateBinding Padding}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                    <Border Background="Transparent" BorderBrush="{DynamicResource Accent}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" IsHitTestVisible="False" Margin="0, 0, 1, 0" Name="FocusFadeBorder" Opacity="0" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                </Grid>
                 <ControlTemplate.Triggers>
-                    <!-- Keep border blue while mouse is over - NO animation -->
+                    <!-- Keep border accent-colored while mouse is over - NO animation -->
                     <Trigger Property="IsMouseOver" Value="True">
                         <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource Accent}" />
                     </Trigger>
@@ -69,7 +70,7 @@
                 </Style.Triggers>
             </Style>
             <Style x:Key="ControlBase" TargetType="{x:Type Control}" BasedOn="{StaticResource FrameworkElementBase}">
-                <Setter Property="Background" Value="{DynamicResource SecondaryBackground}" />
+                <Setter Property="Background" Value="{DynamicResource PrimaryBackground}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="FontFamily" Value="{DynamicResource FontFamily}" />
@@ -97,6 +98,7 @@
             </Style>
             <!-- Styles -->
             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource ControlBase}">
+                <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="FontWeight" Value="Normal" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -125,6 +127,7 @@
             <!-- Reusable Button Style with Border Fade Animation
             Usage: Apply this style to any button that needs the focus fade effect. To customize timing, create a derived style and override the animation -->
             <Style x:Key="ButtonWithFocusFadeStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="Template" Value="{StaticResource ButtonWithFocusFadeTemplate}" />
             </Style>
             <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource ControlBase}">
@@ -162,7 +165,7 @@
                         <ColumnDefinition />
                         <ColumnDefinition Width="20" />
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="Border" Background="{DynamicResource SecondaryBackground}" BorderBrush="{DynamicResource SecondaryBorder}" BorderThickness="1" CornerRadius="3" Grid.ColumnSpan="2" Margin="0, 0, 1, 1" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                    <Border x:Name="Border" Background="{DynamicResource PrimaryBackground}" BorderBrush="{DynamicResource SecondaryBorder}" BorderThickness="1" CornerRadius="3" Grid.ColumnSpan="2" Margin="0, 0, 1, 1" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                     <Path x:Name="Arrow" Data="M0,0 L0,2 L4,6 L8,2 L8,0 L4,4 z" Fill="{TemplateBinding Foreground}" Grid.Column="1" HorizontalAlignment="Center" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="Center" />
                 </Grid>
                 <ControlTemplate.Triggers>
@@ -188,10 +191,10 @@
                             <Grid SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
                                 <ToggleButton ClickMode="Press" Focusable="False" IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource SecondaryForeground}" Name="ToggleButton" Template="{StaticResource ComboBoxToggleButton}" />
                                 <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" HorizontalAlignment="Left" IsHitTestVisible="False" Margin="5, 3, 19, 3" Name="ContentSite" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="Center" />
-                                <TextBox x:Name="PART_EditableTextBox" Background="{DynamicResource SecondaryBackground}" Focusable="True" Foreground="{DynamicResource SecondaryForeground}" HorizontalAlignment="Left" IsReadOnly="{TemplateBinding IsReadOnly}" Margin="3, 3, 19, 3" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" Style="{x:Null}" Template="{StaticResource ComboBoxTextBox}" VerticalAlignment="Center" Visibility="Hidden" />
+                                <TextBox x:Name="PART_EditableTextBox" Background="{DynamicResource PrimaryBackground}" Focusable="True" Foreground="{DynamicResource SecondaryForeground}" HorizontalAlignment="Left" IsReadOnly="{TemplateBinding IsReadOnly}" Margin="3, 3, 19, 3" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" Style="{x:Null}" Template="{StaticResource ComboBoxTextBox}" VerticalAlignment="Center" Visibility="Hidden" />
                                 <Popup AllowsTransparency="True" Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" PopupAnimation="Fade" Name="Popup">
                                     <Grid MaxHeight="{TemplateBinding MaxDropDownHeight}" MinWidth="{TemplateBinding ActualWidth}" Name="DropDown" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
-                                        <Border x:Name="DropDownBorder" Background="{DynamicResource SecondaryBackground}" BorderThickness="1" BorderBrush="{DynamicResource SecondaryBorder}" CornerRadius="3" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                                        <Border x:Name="DropDownBorder" Background="{DynamicResource PrimaryBackground}" BorderThickness="1" BorderBrush="{DynamicResource SecondaryBorder}" CornerRadius="3" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                                         <ScrollViewer Margin="1, 3, 2, 2" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
                                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                                         </ScrollViewer>
@@ -229,7 +232,7 @@
                 </Setter>
             </Style>
             <Style TargetType="{x:Type ComboBoxItem}" BasedOn="{StaticResource FrameworkElementBase}">
-                <Setter Property="Background" Value="{DynamicResource SecondaryBackground}" />
+                <Setter Property="Background" Value="{DynamicResource PrimaryBackground}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="Foreground" Value="{DynamicResource SecondaryForeground}" />
@@ -260,13 +263,17 @@
                 </Setter>
             </Style>
             <!-- ComboBox (END) -->
-            <Style TargetType="{x:Type GroupBox}" BasedOn="{StaticResource FrameworkElementBase}">
-                <Setter Property="Background" Value="{DynamicResource SecondaryBackground}" />
-                <Setter Property="BorderThickness" Value="0" />
+            <Style TargetType="{x:Type GroupBox}" BasedOn="{StaticResource ControlBase}">
+                <Setter Property="Background" Value="{DynamicResource PrimaryBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="HeaderTemplate">
                     <Setter.Value>
                         <DataTemplate>
-                            <TextBlock Foreground="{DynamicResource SecondaryForeground}" FontWeight="Normal" Name="GroupBoxHeader" Text="{Binding}" Typography.Capitals="AllSmallCaps" />
+                            <TextBlock Foreground="{DynamicResource SecondaryForeground}"
+                                       Name="GroupBoxHeader"
+                                       Text="{Binding}"
+                                       Typography.Capitals="AllSmallCaps" />
                             <DataTemplate.Triggers>
                                 <Trigger SourceName="GroupBoxHeader" Property="IsEnabled" Value="False">
                                     <Setter TargetName="GroupBoxHeader" Property="Foreground" Value="{DynamicResource SecondaryDisabled}" />
@@ -276,6 +283,58 @@
                     </Setter.Value>
                 </Setter>
                 <Setter Property="Padding" Value="3, 9, 3, 3" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type GroupBox}">
+                            <Grid SnapsToDevicePixels="true">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="6" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="6" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="6" />
+                                </Grid.RowDefinitions>
+                                <Border BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        Background="Transparent"
+                                        CornerRadius="2"
+                                        Grid.Row="1"
+                                        Grid.RowSpan="3"
+                                        Grid.Column="0"
+                                        Grid.ColumnSpan="4" />
+                                <Border Background="{TemplateBinding Background}"
+                                        Grid.Row="0"
+                                        Grid.RowSpan="2"
+                                        Grid.Column="1"
+                                        Margin="0, 0, 0, -1"
+                                        Padding="3, 0, 3, 0"
+                                        Panel.ZIndex="1">
+                                    <ContentPresenter ContentSource="Header"
+                                                      RecognizesAccessKey="True"
+                                                      SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                                </Border>
+                                <ContentPresenter Grid.Row="2"
+                                                  Grid.Column="1"
+                                                  Grid.ColumnSpan="2"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource SecondaryDisabled}" />
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource SecondaryForeground}" />
+                    </Trigger>
+                </Style.Triggers>
             </Style>
             <Style TargetType="{x:Type Hyperlink}">
                 <Setter Property="Foreground" Value="{DynamicResource SecondaryForeground}" />
@@ -334,15 +393,15 @@
                                     <Setter TargetName="CheckMark" Property="Visibility" Value="Collapsed" />
                                 </Trigger>
                                 <Trigger Property="IsMouseOver" Value="true">
-                                    <Setter TargetName="Border" Property="Fill" Value="{DynamicResource SecondaryBackground}" />
+                                    <Setter TargetName="Border" Property="Fill" Value="{DynamicResource PrimaryBackground}" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="true">
-                                    <Setter TargetName="Border" Property="Fill" Value="{DynamicResource SecondaryBackground}" />
+                                    <Setter TargetName="Border" Property="Fill" Value="{DynamicResource PrimaryBackground}" />
                                     <Setter TargetName="Border" Property="Stroke" Value="{DynamicResource SecondaryBorder}" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="false">
                                     <Setter Property="Foreground" Value="{DynamicResource SecondaryDisabled}" />
-                                    <Setter TargetName="Border" Property="Fill" Value="{DynamicResource SecondaryBackground}" />
+                                    <Setter TargetName="Border" Property="Fill" Value="{DynamicResource PrimaryBackground}" />
                                     <Setter TargetName="Border" Property="Stroke" Value="{DynamicResource SecondaryBorder}" />
                                     <Setter TargetName="CheckMark" Property="Fill" Value="{DynamicResource SecondaryDisabled}" />
                                 </Trigger>
@@ -353,7 +412,7 @@
             </Style>
             <!-- ContextMenu -->
             <Style TargetType="{x:Type ContextMenu}">
-                <Setter Property="Background" Value="{DynamicResource SecondaryBackground}" />
+                <Setter Property="Background" Value="{DynamicResource PrimaryBackground}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Margin" Value="0" />
@@ -373,7 +432,7 @@
             </Style>
             <!-- MenuItem -->
             <Style TargetType="{x:Type MenuItem}">
-                <Setter Property="Background" Value="{DynamicResource SecondaryBackground}" />
+                <Setter Property="Background" Value="{DynamicResource PrimaryBackground}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Foreground" Value="{DynamicResource SecondaryForeground}" />
@@ -392,7 +451,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Border x:Name="IconBorder" Background="{DynamicResource SecondaryBackground}" Grid.Column="0" HorizontalAlignment="Left" Margin="0" Padding="0" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="Center">
+                                    <Border x:Name="IconBorder" Background="{DynamicResource PrimaryBackground}" Grid.Column="0" HorizontalAlignment="Left" Margin="0" Padding="0" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="Center">
                                         <ContentPresenter x:Name="Icon" ContentSource="Icon" HorizontalAlignment="Center" Margin="0" VerticalAlignment="Center" />
                                     </Border>
                                     <ContentPresenter Grid.Column="1" ContentSource="Header" HorizontalAlignment="Left" Margin="10, 0, 0, 0" RecognizesAccessKey="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="Center" />
@@ -504,7 +563,7 @@
             <!-- ScrollBar (END) -->
             <Style TargetType="{x:Type ScrollViewer}" BasedOn="{StaticResource FrameworkElementBase}" />
             <Style TargetType="{x:Type Slider}" BasedOn="{StaticResource FrameworkElementBase}">
-                <Setter Property="Background" Value="{DynamicResource SecondaryBackground}" />
+                <Setter Property="Background" Value="{DynamicResource PrimaryBackground}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="Foreground" Value="{DynamicResource SecondaryBorder}" />
                 <Setter Property="IsMoveToPointEnabled" Value="True" />
@@ -530,7 +589,7 @@
                 </Setter>
                 <Style.Triggers>
                     <Trigger Property="IsEnabled" Value="False">
-                        <Setter Property="Background" Value="{DynamicResource SecondaryDisabled}" />
+                        <Setter Property="Background" Value="{DynamicResource PrimaryBackground}" />
                     </Trigger>
                     <Trigger Property="IsFocused" Value="True">
                         <Setter Property="Background" Value="{DynamicResource Accent}" />

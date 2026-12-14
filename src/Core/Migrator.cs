@@ -1,20 +1,19 @@
-﻿using Microsoft.Win32;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using Microsoft.Win32;
 using System;
 using System.IO;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>  
-    /// Migrator  
-    /// </summary>  
     public static class Migrator
     {
-        /// <summary>  
-        /// Check and run migration if needed  
-        /// </summary>  
+        /// <summary>Check and run migration if needed</summary>
         public static void Run()
         {
-            // 2.9+  
+            // 2.9+
             if (App.Version >= new Version(2, 9))
             {
                 MigrateSettingsFromCurrentUserToLocalMachine();
@@ -31,8 +30,6 @@ namespace WinMemoryCleaner
                 CleanupOrphanedOldUpdateFiles();
             }
         }
-
-        #region Classes  
 
         private static class V28
         {
@@ -67,44 +64,41 @@ namespace WinMemoryCleaner
             }
         }
 
-        #endregion
-
-        #region Methods
-
-        /// <summary>
-        /// Cleans up orphaned old update files from the temp directory. 
-        /// These files were created by the old update mechanism and are no longer needed.
-        /// </summary>
+        /// <summary>Cleans up orphaned old update files from the temp directory. These files were created by the old update mechanism and are no longer needed.</summary>
         private static void CleanupOrphanedOldUpdateFiles()
         {
             try
             {
                 var tempPath = Path.GetTempPath();
                 var exeName = Path.GetFileName(App.Path);
-                
+
                 if (string.IsNullOrWhiteSpace(tempPath) || string.IsNullOrWhiteSpace(exeName))
+                {
                     return;
+                }
 
                 var patterns = new[]
                 {
                     exeName + ".*.new",
                     exeName + ".*.download"
                 };
-                
+
                 var filesDeleted = 0;
-                
+
                 foreach (var pattern in patterns)
                 {
                     try
                     {
                         var orphanedFiles = Directory.GetFiles(tempPath, pattern, SearchOption.TopDirectoryOnly);
-                        
+
                         foreach (var file in orphanedFiles)
                         {
                             try
                             {
                                 if (Helper.DeleteFile(file))
+                                {
                                     filesDeleted++;
+                                }
                             }
                             catch (Exception ex)
                             {
@@ -117,9 +111,11 @@ namespace WinMemoryCleaner
                         Logger.Debug(string.Format(Localizer.Culture, "Failed to search for orphaned update files with pattern '{0}': {1}", pattern, ex.GetMessage()));
                     }
                 }
-                
+
                 if (filesDeleted > 0)
+                {
                     Logger.Information(string.Format(Localizer.Culture, "Migration cleanup: Removed {0} orphaned old update file(s) from the temp directory", filesDeleted));
+                }
             }
             catch (Exception e)
             {
@@ -127,18 +123,18 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// From version 2.9, settings were moved from the current user key to the local machine to support a new feature that enables the app to run in service mode.
-        /// </summary>
+        /// <summary>From version 2.9, settings were moved from the current user key to the local machine to support a new feature that enables the app to run in service mode.</summary>
         private static void MigrateSettingsFromCurrentUserToLocalMachine()
         {
             try
             {
-                // Settings  
+                // Settings
                 using (var userKey = Registry.CurrentUser.OpenSubKey(Constants.App.Registry.Key.Settings))
                 {
                     if (userKey == null)
+                    {
                         return;
+                    }
 
                     using (var machineKey = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.Settings))
                     {
@@ -155,26 +151,40 @@ namespace WinMemoryCleaner
                                     if (Enum.TryParse(value.ToString(), out oldMemoryAreas) && oldMemoryAreas.IsValid())
                                     {
                                         if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyList) != 0 && (oldMemoryAreas & V28.Enums.MemoryAreas.StandbyListLowPriority) != 0)
+                                        {
                                             oldMemoryAreas &= ~V28.Enums.MemoryAreas.StandbyListLowPriority;
+                                        }
                                     }
 
                                     if ((oldMemoryAreas & V28.Enums.MemoryAreas.CombinedPageList) != 0)
+                                    {
                                         newMemoryAreas |= Enums.Memory.Areas.CombinedPageList;
+                                    }
 
                                     if ((oldMemoryAreas & V28.Enums.MemoryAreas.ModifiedPageList) != 0)
+                                    {
                                         newMemoryAreas |= Enums.Memory.Areas.ModifiedPageList;
+                                    }
 
                                     if ((oldMemoryAreas & V28.Enums.MemoryAreas.ProcessesWorkingSet) != 0)
+                                    {
                                         newMemoryAreas |= Enums.Memory.Areas.WorkingSet;
+                                    }
 
                                     if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyList) != 0)
+                                    {
                                         newMemoryAreas |= Enums.Memory.Areas.StandbyList;
+                                    }
 
                                     if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyListLowPriority) != 0)
+                                    {
                                         newMemoryAreas |= Enums.Memory.Areas.StandbyListLowPriority;
+                                    }
 
                                     if ((oldMemoryAreas & V28.Enums.MemoryAreas.SystemWorkingSet) != 0)
+                                    {
                                         newMemoryAreas |= Enums.Memory.Areas.SystemFileCache;
+                                    }
 
                                     newMemoryAreas |= Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.ModifiedFileCache;
 
@@ -203,7 +213,9 @@ namespace WinMemoryCleaner
                         using (var machineKey = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.ProcessExclusionList))
                         {
                             foreach (var name in userKey.GetValueNames())
+                            {
                                 machineKey.SetValue(name, userKey.GetValue(name, string.Empty));
+                            }
                         }
                     }
                 }
@@ -219,9 +231,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Removes the registry path.
-        /// </summary>
         private static void RemoveRegistryPath()
         {
             try
@@ -242,9 +251,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Removes the startup registry to avoid UAC warnings. Use a scheduled task instead to run at startup.
-        /// </summary>
+        /// <summary>Removes the startup registry to avoid UAC warnings. Use a scheduled task instead to run at startup.</summary>
         private static void RemoveStartupRegistry()
         {
             try
@@ -264,7 +271,5 @@ namespace WinMemoryCleaner
                 Logger.Error(e);
             }
         }
-
-        #endregion
     }
 }

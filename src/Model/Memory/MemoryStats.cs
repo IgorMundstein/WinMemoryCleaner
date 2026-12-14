@@ -1,16 +1,11 @@
-﻿namespace WinMemoryCleaner
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Memory Stats
-    /// </summary>
     public class MemoryStats
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MemoryStats" /> class.
-        /// </summary>
-        /// <param name="free">The amount of memory currently available</param>
-        /// <param name="total">The amount of actual memory</param>
-        /// <param name="used">A number between 0 and 100 that specifies the approximate amount of memory that is in use</param>
         public MemoryStats(long free, long total, int? used = null)
         {
             Free = new MemorySize(free);
@@ -18,42 +13,22 @@
             Used = new MemorySize(total >= free ? total - free : free - total);
 
             if (used == null)
-                used = Used.Value > 0 && Total.Value > 0 ? (int)(Used.Value * 100 / Total.Value) : 0;
+            {
+                used = Used.Bytes > 0 && Total.Bytes > 0 ? (int)((double)Used.Bytes * 100 / Total.Bytes) : 0;
+            }
 
-            Free.Percentage = (int)(100 - used);
-            Used.Percentage = (int)used;
+            var clampedUsed = used.Value < 0 ? 0 : (used.Value > 100 ? 100 : used.Value);
+
+            Free.Percentage = 100 - clampedUsed;
+            Used.Percentage = clampedUsed;
         }
 
-        /// <summary>
-        /// Gets or sets the free memory.
-        /// </summary>
-        /// <value>
-        /// The free memory.
-        /// </value>
         public MemorySize Free { get; private set; }
 
-        /// <summary>
-        /// Gets or sets the total memory.
-        /// </summary>
-        /// <value>
-        /// The total memory.
-        /// </value>
         public MemorySize Total { get; private set; }
 
-        /// <summary>
-        /// Gets or sets the used memory.
-        /// </summary>
-        /// <value>
-        /// The used memory.
-        /// </value>
         public MemorySize Used { get; private set; }
 
-        /// <summary>
-        /// Converts to string.
-        /// </summary>
-        /// <returns>
-        /// A <see cref="string" /> that represents this instance.
-        /// </returns>
         public override string ToString()
         {
             return string.Format(Localizer.Culture, "({0:0.#} {1}) {2} | {3} - {4} | {5}", Total.Value, Total.Unit, Localizer.String.Used, Used, Localizer.String.Free, Free);
