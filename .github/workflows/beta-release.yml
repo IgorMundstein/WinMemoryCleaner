@@ -170,6 +170,13 @@ jobs:
             Write-Host "Tag '$tag' already exists. Reusing..."
           }
 
+      - name: Generate standardized release notes
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/build-release-notes.ps1 -IsBeta -OutputPath release-notes.md
+          Write-Host "Release notes preview:"
+          Get-Content release-notes.md
+
       - name: Publish GitHub Pre-release
         uses: softprops/action-gh-release@v2
         with:
@@ -178,11 +185,8 @@ jobs:
           prerelease: true
           draft: false
           make_latest: false
-          generate_release_notes: true
-          body: |
-            > **Beta Pre-Release** — Signed via SignPath (`ci-signing`) for community testing. Stable users will not be auto-updated to this build.
-            >
-            > Before testing, exit any running instance of Windows Memory Cleaner from the system tray (or Task Manager) before launching this executable.
+          generate_release_notes: false
+          body_path: release-notes.md
           files: |
             beta_release/WinMemoryCleaner.exe
             beta_release/checksums.txt

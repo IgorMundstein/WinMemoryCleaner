@@ -194,6 +194,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
@@ -240,33 +242,21 @@ jobs:
               Write-Error "Unexpected error: $($_.Exception.Message)"; exit 1
             }
           }
-      - name: Get commit date
-        id: commit_date
+      - name: Generate standardized release notes
+        if: steps.check_release.outputs.skip == 'false'
         shell: pwsh
         run: |
-          $date = (git show -s --format=%cd --date=short ${{ github.event.head_commit.id }}).Trim()
-          "date=$date" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-      - name: Format commit message for release notes
-        id: formatted_message
-        shell: pwsh
-        env:
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          $msg = @()
-          foreach ($line in $env:COMMIT_MESSAGE -split "`n") { $msg += "- $line" }
-          $body = $msg -join "`n"
-          "body<<EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          "$body" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          "EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/build-release-notes.ps1 -OutputPath release-notes.md
+          Write-Host "Release notes preview:"
+          Get-Content release-notes.md
+
       - name: Upload GitHub release assets
         if: steps.check_release.outputs.skip == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.new_tag }}
           name: ${{ needs.build.outputs.new_tag }}
-          body: |
-            **${{ steps.commit_date.outputs.date }}**
-            ${{ steps.formatted_message.outputs.body }}
+          body_path: release-notes.md
           files: |
             release_artifacts/WinMemoryCleaner.exe
             release_artifacts/WinMemoryCleaner.zip

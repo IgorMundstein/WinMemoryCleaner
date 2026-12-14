@@ -1,0 +1,16 @@
+- Added BETA indicator to the window title for pre-release builds
+- Added external Dark and Light JSON theme resources with safe fallback loading
+- Added support for Tamil language ([#216](https://github.com/IgorMundstein/WinMemoryCleaner/issues/216))
+- Fixed auto-update check error on Windows 10 LTSC 2019 and when auto-update is disabled ([#174](https://github.com/IgorMundstein/WinMemoryCleaner/issues/174))
+- Fixed command-line memory optimization argument parsing and isolated silent runs from auto-update ([#185](https://github.com/IgorMundstein/WinMemoryCleaner/issues/185))
+- Fixed crash when reopening the window from the system tray in Parallels Coherence mode ([#175](https://github.com/IgorMundstein/WinMemoryCleaner/issues/175))
+- Fixed single-instance activation when the app is hidden in the system tray or running in expanded mode ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213)) ([#214](https://github.com/IgorMundstein/WinMemoryCleaner/issues/214))
+- Fixed system tray icon disappearing or failing to appear after Windows logon ([#193](https://github.com/IgorMundstein/WinMemoryCleaner/issues/193)) ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213))
+- Fixed tray notification deadlock, background monitor CPU spin, and UI freeze after optimization ([#183](https://github.com/IgorMundstein/WinMemoryCleaner/issues/183)) ([#190](https://github.com/IgorMundstein/WinMemoryCleaner/issues/190)) ([#192](https://github.com/IgorMundstein/WinMemoryCleaner/issues/192)) ([#211](https://github.com/IgorMundstein/WinMemoryCleaner/issues/211))
+- Fixed virtual memory percentage calculation when used and total memory use different units ([#200](https://github.com/IgorMundstein/WinMemoryCleaner/issues/200))
+- Fixed Windows Task Scheduler XML encoding mismatch for non-ASCII paths ([#179](https://github.com/IgorMundstein/WinMemoryCleaner/issues/179))
+- Improved auto-update thread safety, version validation, and failure cleanup
+- Improved native NTSTATUS/privilege error reporting, Windows Service re-entrancy safety, and process handle disposal
+- Replaced Donation dialog with Support window across all localizations
+- UI & Code enhancements
+- Updated documentation, CI/CD workflows, and Korean, Serbian, and Slovenian translations ([#182](https://github.com/IgorMundstein/WinMemoryCleaner/issues/182))
