@@ -45,8 +45,8 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Font&nbsp;Size&nbsp;Adjustment** | Customize the font size for different screen sizes and resolutions. |
 | **Global&nbsp;Hotkey** | Trigger an optimization instantly from anywhere with a customizable hotkey (default `CTRL+SHIFT+M`). |
 | **Hotkey&nbsp;Toggle** | Enable or disable the global optimization hotkey independently. |
-| **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian, Slovenian, Spanish, Thai, Turkish, and Ukrainian. |
-| **Process&nbsp;Exclusion&nbsp;List** | Build a list of processes to ignore during memory optimization, protecting critical applications. |
+| **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian, Slovenian, Spanish, Tamil, Thai, Turkish, and Ukrainian. |
+| **Process&nbsp;Exclusion&nbsp;List** | Build a list of processes to exclude from **Working Set** optimization, protecting critical applications (other global memory areas such as Standby List or System File Cache are unaffected). |
 | **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Limits the app's resource usage by reducing its process priority. This may increase optimization time but can prevent system freezes. |
 | **Run&nbsp;on&nbsp;Startup** | Automatically starts the application when Windows boots by creating a task in the Windows Task Scheduler. |
 | **Show&nbsp;Optimization&nbsp;Notifications** | Display system tray notifications after each optimization, showing the reason and amount of memory freed. |
@@ -69,7 +69,7 @@ The application provides quick access and information directly from the system t
 
   - Optimize
   - Exit
- 
+
 - **Notification**: After an optimization, a notification appears showing the reason and the approximate amount of memory that was freed.
 
   [![](./docs/assets/images/notification.png)](#-system-tray-notification-area)
@@ -201,7 +201,7 @@ This is a common issue that persists with every new app version. I constantly su
 **Solutions:**
 
 - **Recommended: Use a Package Manager** — If you frequently encounter false positive detections, auto-update issues, or SmartScreen warnings, we **strongly recommend** installing via [Chocolatey](#-chocolatey), [Scoop](#-scoop), or [WinGet](#-winget). These package managers provide:
-  
+
   - Automated update mechanisms that bypass Windows security warnings
   - Community-verified distribution channels
   - No manual download/verification steps required
@@ -212,8 +212,8 @@ This is a common issue that persists with every new app version. I constantly su
 
   ```cmd
   choco upgrade winmemorycleaner
-  ````
-  
+  ```
+
   ```cmd
   scoop update winmemorycleaner
   ```
@@ -249,7 +249,7 @@ If you suspect the binary is corrupted, tampered, or the auto-update fails, foll
      ```
 
 -   4. Verify the Authenticode signature:
-  
+
      ```powershell
      Get-AuthenticodeSignature .\WinMemoryCleaner.exe
      ```
@@ -400,20 +400,32 @@ When new versions require translation updates, we may use AI tools to provide a 
 
 | Language | Contributor(s) | Language | Contributor(s) |
 |:---|:---|:---|:---|
-| 🇦🇱&nbsp;Albanian | [Omer Rustemi](https://github.com/omerrustemicode) | 🇯🇵&nbsp;Japanese | [dai](https://github.com/dai) |
-| 🇸🇦&nbsp;Arabic | [Abderraouf FELLAHI](https://github.com/flh-raouf), [Abdulmajeed Al-Rajhi](https://github.com/Abdulmajeed-Alrajhi) | 🇰🇷&nbsp;Korean | [VenusGirl](https://github.com/VenusGirl) |
-| 🇧🇬&nbsp;Bulgarian | [Konstantin](https://github.com/constantinejc) | 🇲🇰&nbsp;Macedonian | [Dimitrij Gjorgji](https://github.com/Cathadox) |
-| 🇨🇳&nbsp;Chinese&nbsp;(Simplified) | [KaiHuaDou](https://github.com/KaiHuaDou), [Kun Zhao](https://github.com/kzhdev), [Rayden](https://github.com/raydenake22) | 🇳🇴&nbsp;Norwegian | [Dan](https://github.com/danorse) |
-| 🇨🇳&nbsp;Chinese&nbsp;(Traditional) | [Rayden](https://github.com/raydenake22), [rtyrtyrtyqw](https://github.com/rtyrtyrtyqw) | 🇮🇷&nbsp;Persian | [Kavian](https://github.com/KavianK) |
-| 🇳🇱&nbsp;Dutch | [Jesse](https://github.com/dragonhuntermc), [hax4dazy](https://github.com/hax4dazy) | 🇵🇱&nbsp;Polish | [Patryk](https://github.com/Fresta56) |
-| 🇫🇷&nbsp;French | [William VINCENT](https://github.com/wixaw) | 🇵🇹&nbsp;Portuguese&nbsp;(Portugal) | AI |
-| 🇩🇪&nbsp;German | [Calvin](https://github.com/Slluxx), [Niklas Englmeier](https://github.com/iamniklas), [Steve](https://github.com/uDEV2019) | 🇷🇺&nbsp;Russian | [Ruslan](https://github.com/ruslooob) |
-| 🇬🇷&nbsp;Greek | [Theodoros Katsageorgis](https://github.com/tkatsageorgis) | 🇷🇸&nbsp;Serbian | [Dragoš Milošević](https://github.com/DragorMilos) |
-| 🇮🇱&nbsp;Hebrew | [Eliezer Bloy](https://github.com/eliezerbloy) | 🇸🇮&nbsp;Slovenian | [Jadran Rudec](https://github.com/JadranR) |
-| 🇭🇺&nbsp;Hungarian | [gycsisz](https://github.com/gycsisz) | 🇪🇸&nbsp;Spanish | [Ajneb Al Revés](https://github.com/AjnebAlReves), [Fran](https://github.com/FrannDzs) |
+| 🇦🇱&nbsp;Albanian | [Omer Rustemi](https://github.com/omerrustemicode) | 🇰🇷&nbsp;Korean | [VenusGirl](https://github.com/VenusGirl) |
+| 🇸🇦&nbsp;Arabic | [Abderraouf FELLAHI](https://github.com/flh-raouf), [Abdulmajeed Al-Rajhi](https://github.com/Abdulmajeed-Alrajhi) | 🇲🇰&nbsp;Macedonian | [Dimitrij Gjorgji](https://github.com/Cathadox) |
+| 🇧🇬&nbsp;Bulgarian | [Konstantin](https://github.com/constantinejc) | 🇳🇴&nbsp;Norwegian | [Dan](https://github.com/danorse) |
+| 🇨🇳&nbsp;Chinese&nbsp;(Simplified) | [KaiHuaDou](https://github.com/KaiHuaDou), [Kun Zhao](https://github.com/kzhdev), [Rayden](https://github.com/raydenake22) | 🇮🇷&nbsp;Persian | [Kavian](https://github.com/KavianK) |
+| 🇨🇳&nbsp;Chinese&nbsp;(Traditional) | [Rayden](https://github.com/raydenake22), [rtyrtyrtyqw](https://github.com/rtyrtyrtyqw) | 🇵🇱&nbsp;Polish | [Patryk](https://github.com/Fresta56) |
+| 🇳🇱&nbsp;Dutch | [Jesse](https://github.com/dragonhuntermc), [hax4dazy](https://github.com/hax4dazy) | 🇵🇹&nbsp;Portuguese&nbsp;(Portugal) | AI |
+| 🇫🇷&nbsp;French | [William VINCENT](https://github.com/wixaw) | 🇷🇺&nbsp;Russian | [Ruslan](https://github.com/ruslooob) |
+| 🇩🇪&nbsp;German | [Calvin](https://github.com/Slluxx), [Niklas Englmeier](https://github.com/iamniklas), [Steve](https://github.com/uDEV2019) | 🇷🇸&nbsp;Serbian | [Dragoš Milošević](https://github.com/DragorMilos), [Radoš Milićev](https://github.com/rammba) |
+| 🇬🇷&nbsp;Greek | [Theodoros Katsageorgis](https://github.com/tkatsageorgis) | 🇸🇮&nbsp;Slovenian | [Jadran Rudec](https://github.com/JadranR), [Andrew Poženel](https://github.com/anderlli0053) |
+| 🇮🇱&nbsp;Hebrew | [Eliezer Bloy](https://github.com/eliezerbloy) | 🇪🇸&nbsp;Spanish | [Ajneb Al Revés](https://github.com/AjnebAlReves), [Fran](https://github.com/FrannDzs) |
+| 🇭🇺&nbsp;Hungarian | [gycsisz](https://github.com/gycsisz) | 🇮🇳&nbsp;Tamil | [Deepak Kumar Vasudevan](https://github.com/lavanyadeepak) |
 | 🇮🇩&nbsp;Indonesian | [Mochammad Misbahus Surur](https://github.com/Eskeyz), [Minids](https://github.com/tdnphantom) | 🇹🇭&nbsp;Thai | [nongice](https://github.com/21icepril) |
 | 🇮🇪&nbsp;Irish | [Happygolucky254](https://github.com/Happygolucky254) | 🇹🇷&nbsp;Turkish | [Rıza Emet](https://github.com/rizaemet), [Viollje](https://github.com/Viollje) |
 | 🇮🇹&nbsp;Italian | [Michele](https://github.com/wintrymichi) | 🇺🇦&nbsp;Ukrainian | [Riebi](https://github.com/RieBi), [Oleksandr](https://github.com/Mariachi1231) |
+| 🇯🇵&nbsp;Japanese | [dai](https://github.com/dai) | | |
+
+## 🤖 AI-Assisted Development
+
+Since version 3.0.9, WinMemoryCleaner has adopted versioned AI governance ([AGENTS.md](/AGENTS.md) and [.agents/skills/](/.agents/skills/)) to standardize maintenance, issue triage, and community contributions.
+
+AI coding tools are now part of modern software engineering, and it is rarely practical to tell whether a contribution was written manually or with AI assistance. Rather than ignoring this reality, WMC defines explicit, tool-agnostic guardrails directly in the repository so both humans and AI agents follow the same engineering standards.
+
+- **Contributor Agent Support:** Contributors are welcome to use AI coding assistants (GitHub Copilot, Claude Code, Codex, Cursor, Gemini CLI, or local models) as long as changes comply with repository rules, zero-dependency constraints, and automated NUnit test coverage.
+- **Human Ownership:** All architectural decisions, Win32/NTAPI changes, security reviews, and merges remain strictly human-verified by the maintainer.
+- **Standardized Guardrails:** Repository instructions enforce official Microsoft documentation standards, compiler analyzer rules (`.editorconfig`), GPL-3.0-only licensing, and strict Git boundaries.
+- **Verifiable Releases:** Official executables are never built manually from local AI sessions—every release is compiled from public source code, tested, scanned, and digitally signed via SignPath as detailed in [Trust & Integrity](#-trust--integrity).
 
 ## ❤️ Contribute to the Project
 
@@ -423,7 +435,7 @@ Although I may not rely on this tool as much as I once did, I continue to mainta
 
 If you find this app helpful, please consider tipping. Your contribution helps keep the project alive, optimized, and free for everyone.
 
-| 💰 Cash | 🪙 Crypto |
-| :--- | :--- |
-| [Sponsor on GitHub](https://github.com/sponsors/IgorMundstein) | [Bitcoin (BTC)](https://www.blockchain.com/btc/address/bc1qu884q5r2uqugvdhyk8l6waakumeve7jykqp7ap) |
-| [Buy me a coffee on Ko-fi](https://ko-fi.com/igormundstein) | [Ethereum (ETH)](https://www.blockchain.com/explorer/addresses/eth/0xb71A94733B0578D155D9A765E0d2C4dA0f44156d) |
+| 💰 Support |
+| :--- |
+| [Sponsor on GitHub](https://github.com/sponsors/IgorMundstein) |
+| [Buy me a coffee](https://ko-fi.com/igormundstein) |
