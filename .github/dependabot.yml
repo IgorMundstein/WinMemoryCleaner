@@ -8,3 +8,10 @@ updates:
     labels:
       - "dependencies"
       - "nuget"
+    ignore:
+      - dependency-name: "NUnit"
+        versions: [">= 3.0.0"]
+      - dependency-name: "NUnit.Runners"
+        versions: [">= 3.0.0"]
+      - dependency-name: "NUnitTestAdapter"
+        versions: [">= 2.2.0"]
