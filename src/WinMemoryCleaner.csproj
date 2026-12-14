@@ -343,6 +343,7 @@
     <Delete Files="$(RestartFlag)" />
   </Target>
   <ItemGroup>
+    <PackageReference Include="NUnitTestAdapter" Version="2.3.0" />
     <Reference Remove="Microsoft.VisualBasic" />
   </ItemGroup>
 </Project>
