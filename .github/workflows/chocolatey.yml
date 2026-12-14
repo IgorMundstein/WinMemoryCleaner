@@ -17,7 +17,7 @@ permissions:
 jobs:
   submit-to-chocolatey:
     name: Submit to Chocolatey Community
-    if: github.event_name != 'release' || github.event.release.prerelease == false
+    if: github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-'))
     runs-on: windows-latest
     timeout-minutes: 30
 

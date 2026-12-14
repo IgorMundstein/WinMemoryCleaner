@@ -7,6 +7,7 @@ param(
     [string]$OutputPath = 'release-notes.md'
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Format-CleanBullet {

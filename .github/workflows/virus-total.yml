@@ -14,7 +14,7 @@ env:
 jobs:
   submit-virustotal:
     name: Submit latest release to VirusTotal
-    if: github.event_name != 'release' || github.event.release.prerelease == false
+    if: github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

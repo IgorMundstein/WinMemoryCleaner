@@ -65,18 +65,7 @@ jobs:
         id: get_from_asm
         if: github.event.inputs.force_version_from_file == 'true'
         shell: pwsh
-        run: |
-          $assemblyInfoPath = "src/Properties/AssemblyInfo.cs"
-          $assemblyInfo = Get-Content $assemblyInfoPath
-          $versionLine = $assemblyInfo | Select-String -Pattern 'AssemblyVersion\("([0-9\.]+)"\)'
-          if (-not $versionLine) {
-            Write-Host "::error::Could not find AssemblyVersion in $assemblyInfoPath"
-            exit 1
-          }
-          $fullVersion = $versionLine.Matches.Groups[1].Value
-          $newTag = ($fullVersion -split '\.')[0..2] -join '.'
-          Write-Host "New tag generated (from file): $newTag"
-          "new_tag=$newTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Read -GitHubOutputKey new_tag
 
       - name: Set Release Version
         id: version
@@ -89,66 +78,11 @@ jobs:
       - name: Check AssemblyVersion matches new tag
         if: github.event.inputs.force_version_from_file != 'true'
         shell: pwsh
-        run: |
-          $expectedVersion = "${{ steps.version.outputs.new_tag }}"
-          Write-Host "Checking for expected release version: $expectedVersion"
-          $assemblyInfoPath = "src/Properties/AssemblyInfo.cs"
-          $assemblyInfo = Get-Content $assemblyInfoPath
-          $versionLine = $assemblyInfo | Select-String -Pattern 'AssemblyVersion\("([0-9\.]+)"\)'
-          if (-not $versionLine) {
-               Write-Host "::error::Could not find AssemblyVersion in $assemblyInfoPath"
-               exit 1
-          }
-          $fullVersion = $versionLine.Matches.Groups[1].Value
-          $fileVersion = ($fullVersion -split '\.')[0..2] -join '.'
-          Write-Host "Found version in file: $fileVersion (full: $fullVersion)"
-          if ($fileVersion -eq $expectedVersion) {
-               Write-Host "✅ AssemblyVersion matches the new tag."
-          } else {
-               Write-Host "::error::Version mismatch! Expected '$expectedVersion' but found '$fileVersion' in AssemblyInfo.cs. Please update the file before releasing."
-               exit 1
-          }
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Assert -ExpectedVersion "${{ steps.version.outputs.new_tag }}"
 
-      - name: Restore NuGet packages
+      - name: Restore, Build, and Run Unit Tests (Release Gate)
         shell: pwsh
-        run: nuget restore src\WinMemoryCleaner.sln
-
-      - name: Build solution
-        shell: pwsh
-        run: msbuild src\WinMemoryCleaner.sln /m /p:Configuration=Release /p:Platform="Any CPU" /p:CI=true
-
-      - name: Run Unit Tests (Release Gate)
-        shell: pwsh
-        run: |
-          $testAssembly = "src\bin\Release\WinMemoryCleaner.exe"
-          $testAdapter = "src\packages\NUnitTestAdapter.2.1.1\tools"
-
-          if (-Not (Test-Path $testAdapter)) {
-            Write-Host "::error::NUnitTestAdapter not found at $testAdapter"
-            exit 1
-          }
-
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vstest = $null
-          if (Test-Path $vswhere) {
-            $vstest = & $vswhere -latest -products * -find **\TestWindow\vstest.console.exe | Select-Object -First 1
-          }
-          if (-Not $vstest) {
-            $cmd = Get-Command vstest.console.exe -ErrorAction SilentlyContinue
-            if ($cmd) { $vstest = $cmd.Source }
-          }
-          if (-Not $vstest -or -Not (Test-Path $vstest)) {
-            Write-Host "::error::vstest.console.exe not found"
-            exit 1
-          }
-
-          Write-Host "Running release gate tests with $vstest..."
-          & $vstest $testAssembly "/TestAdapterPath:$testAdapter" '/Logger:trx;LogFileName=TestResults.trx' /ResultsDirectory:TestResults
-
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::Release aborted: Tests failed."
-            exit $LASTEXITCODE
-          }
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/invoke-build-and-test.ps1 -Configuration Release
 
       - name: Upload EXE for signing
         id: upload-for-signing
@@ -201,14 +135,11 @@ jobs:
         with:
           name: winmemorycleaner-release-${{ needs.build.outputs.new_tag }}
           path: release_artifacts
-      - name: Create Checksums
+      - name: Create and verify checksums
         shell: pwsh
-        working-directory: release_artifacts
         run: |
-          Get-FileHash -Algorithm SHA256 -Path "WinMemoryCleaner.exe", "WinMemoryCleaner.zip" | ForEach-Object {
-            $_.Hash.ToLower() + "  " + (Split-Path -Leaf $_.Path)
-          } | Out-File -FilePath "checksums.txt" -Encoding utf8
-          Write-Host "Generated checksums.txt:"; cat checksums.txt
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/write-checksums.ps1 -Directory release_artifacts -Files "WinMemoryCleaner.exe,WinMemoryCleaner.zip"
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/write-checksums.ps1 -Directory release_artifacts -Verify
       - name: Create or reuse version tag
         shell: pwsh
         run: |

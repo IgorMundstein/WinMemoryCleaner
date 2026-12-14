@@ -18,7 +18,7 @@ env:
 jobs:
   submit-msrc:
     name: Submit to Microsoft Security Response Center (MSRC)
-    if: github.event_name != 'release' || github.event.release.prerelease == false
+    if: github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -93,7 +93,6 @@ jobs:
             -d "resource=https://api.msrc.microsoft.com" \
             "https://login.microsoftonline.com/$MSRC_TENANT_ID/oauth2/token") || true
 
-          echo "Raw token response (v1): $TOKEN_RESPONSE"
           TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.access_token // empty')
 
           if [ -z "$TOKEN" ]; then
@@ -101,7 +100,6 @@ jobs:
             ERR_DESC=$(echo "$TOKEN_RESPONSE" | jq -r '.error_description // empty')
             [ -n "$ERR$ERR_DESC" ] && echo "::warning::v1 token attempt failed${ERR:+: $ERR}${ERR_DESC:+ - $ERR_DESC}"
 
-            # v2: scope=.default
             TOKEN_RESPONSE=$(curl -sS -X POST \
               -H "Content-Type: application/x-www-form-urlencoded" \
               -d "client_id=$MSRC_CLIENT_ID" \
@@ -110,8 +108,12 @@ jobs:
               -d "scope=https://api.msrc.microsoft.com/.default" \
               "https://login.microsoftonline.com/$MSRC_TENANT_ID/oauth2/v2.0/token") || true
 
-            echo "Raw token response (v2): $TOKEN_RESPONSE"
             TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.access_token // empty')
+            if [ -z "$TOKEN" ]; then
+              ERR_V2=$(echo "$TOKEN_RESPONSE" | jq -r '.error // empty')
+              ERR_DESC_V2=$(echo "$TOKEN_RESPONSE" | jq -r '.error_description // empty')
+              [ -n "$ERR_V2$ERR_DESC_V2" ] && echo "::warning::v2 token attempt failed${ERR_V2:+: $ERR_V2}${ERR_DESC_V2:+ - $ERR_DESC_V2}"
+            fi
           fi
 
           if [ -n "$TOKEN" ]; then

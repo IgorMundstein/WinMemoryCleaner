@@ -11,7 +11,7 @@ permissions:
 jobs:
   print-reminder:
     name: Submit a file for malware analysis
-    if: github.event_name != 'release' || github.event.release.prerelease == false
+    if: github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-'))
     runs-on: ubuntu-latest
     steps:
       - name: Form
