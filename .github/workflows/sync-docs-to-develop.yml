@@ -1,0 +1,49 @@
+name: Sync Docs to Develop
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'CHANGELOG.md'
+      - 'README.md'
+      - 'docs/assets/images/**'
+      - 'docs/index.html'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-docs-to-develop
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync main doc and asset updates to develop
+    if: github.repository == 'IgorMundstein/WinMemoryCleaner'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+          token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Configure Git identity
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Sync post-release documentation and screenshots to develop
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/sync-docs-to-develop.ps1 `
+            -SourceRef origin/main `
+            -TargetBranch develop `
+            -BeforeSha "${{ github.event.before }}" `
+            -AfterSha "${{ github.sha }}"
