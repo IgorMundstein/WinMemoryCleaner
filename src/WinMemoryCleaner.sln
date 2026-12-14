@@ -1,13 +1,38 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.6.33829.357
+# Visual Studio Version 18
+VisualStudioVersion = 18.13.12503.80 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WinMemoryCleaner", "WinMemoryCleaner.csproj", "{D1FE3A0A-FD12-42A0-AD98-16B9D3F4E14E}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{7298ECB1-BFCC-465B-93AA-7A2705A874DA}"
 	ProjectSection(SolutionItems) = preProject
 		..\README.md = ..\README.md
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "AI", "AI", "{1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}"
+	ProjectSection(SolutionItems) = preProject
+		..\AGENTS.md = ..\AGENTS.md
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "wmc-ci-release-guard", "wmc-ci-release-guard", "{E7E0C4C1-4D7F-45D4-8717-D22FA75661EA}"
+	ProjectSection(SolutionItems) = preProject
+		..\.agents\skills\wmc-ci-release-guard\SKILL.md = ..\.agents\skills\wmc-ci-release-guard\SKILL.md
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "wmc-phased-cleanup", "wmc-phased-cleanup", "{5FA2F3E8-E68B-4D69-9A49-88C33279BF28}"
+	ProjectSection(SolutionItems) = preProject
+		..\.agents\skills\wmc-phased-cleanup\SKILL.md = ..\.agents\skills\wmc-phased-cleanup\SKILL.md
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "wmc-triage-and-review", "wmc-triage-and-review", "{057F3D63-B220-4510-99B2-B34218B54ED2}"
+	ProjectSection(SolutionItems) = preProject
+		..\.agents\skills\wmc-triage-and-review\SKILL.md = ..\.agents\skills\wmc-triage-and-review\SKILL.md
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "wmc-core-engineering", "wmc-core-engineering", "{A186E8CA-9494-4021-A018-739920B21602}"
+	ProjectSection(SolutionItems) = preProject
+		..\.agents\skills\wmc-core-engineering\SKILL.md = ..\.agents\skills\wmc-core-engineering\SKILL.md
 	EndProjectSection
 EndProject
 Global
@@ -23,6 +48,13 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B} = {7298ECB1-BFCC-465B-93AA-7A2705A874DA}
+		{E7E0C4C1-4D7F-45D4-8717-D22FA75661EA} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
+		{5FA2F3E8-E68B-4D69-9A49-88C33279BF28} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
+		{057F3D63-B220-4510-99B2-B34218B54ED2} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
+		{A186E8CA-9494-4021-A018-739920B21602} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {EEA9A17F-0E28-4745-A95D-EFA18B5969DC}

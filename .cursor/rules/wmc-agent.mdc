@@ -1,0 +1,7 @@
+---
+description: Enforces WinMemoryCleaner (WMC) repository rules and loads modular skills from .agents/skills/
+globs:
+alwaysApply: true
+---
+
+Follow all guidelines in `AGENTS.md` and read the matching skill in `.agents/skills/*/SKILL.md` before making changes.
