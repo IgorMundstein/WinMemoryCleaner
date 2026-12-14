@@ -15,7 +15,7 @@ concurrency:
 jobs:
   update:
     name: Update CHANGELOG.md
-    if: github.event_name != 'release' || github.event.release.prerelease == false
+    if: github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-'))
     runs-on: ubuntu-latest
 
     steps:
@@ -41,42 +41,73 @@ jobs:
         with:
           github-token: ${{ secrets.PAT_TOKEN }}
           script: |
+            const fs = require('fs');
+            const os = require('os');
+            const path = require('path');
+            const { execFileSync } = require('child_process');
             const { owner, repo } = context.repo;
+            const scriptPath = path.resolve('.github/scripts/build-release-notes.ps1');
+            if (!fs.existsSync(scriptPath)) {
+              throw new Error(`Release notes helper not found at ${scriptPath}`);
+            }
             const releases = await github.paginate(
               github.rest.repos.listReleases,
               { owner, repo, per_page: 100 }
             );
-            const published = releases.filter(r => !r.draft && !r.prerelease);
-            published.sort((a, b) => {
-              const da = new Date(a.published_at || a.created_at);
-              const db = new Date(b.published_at || b.created_at);
-              return db - da;
-            });
-            function stripImages(md) {
-              if (!md) return '';
-              let out = md;
-              out = out.replace(/<img\b[^>]*>/gi, '');
-              out = out.replace(/!\[[^\]]*?\]\([^\)\s]+(?:\s+"[^"]*")?\)/g, '');
-              out = out.replace(/!\[[^\]]*?\]\[[^\]]*?\]/g, '');
-              out = out.replace(/[ \t]+$/gm, '');
-              out = out.replace(/\n{3,}/g, '\n\n');
-              return out.trim();
-            }
             function versionFromRelease(r) {
               let v = (r.tag_name || '').trim();
               if (!v) v = (r.name || '').trim();
               v = v.replace(/^[vV]/, '');
               return v || '';
             }
+            const published = releases.filter(r => {
+              if (r.draft || r.prerelease) return false;
+              const ver = versionFromRelease(r);
+              return /^\d+\.\d+(?:\.\d+)?$/.test(ver);
+            });
+            published.sort((a, b) => {
+              const da = new Date(a.published_at || a.created_at);
+              const db = new Date(b.published_at || b.created_at);
+              return db - da;
+            });
+            function cleanReleaseBody(r) {
+              const fallbackDate = (r.published_at || r.created_at || new Date().toISOString()).slice(0, 10);
+              const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wmc-changelog-'));
+              const tmpIn = path.join(tmpDir, 'input.md');
+              const tmpOut = path.join(tmpDir, 'output.md');
+              try {
+                fs.writeFileSync(tmpIn, r.body || '', 'utf8');
+                execFileSync(
+                  'pwsh',
+                  [
+                    '-NoProfile',
+                    '-ExecutionPolicy',
+                    'Bypass',
+                    '-File',
+                    scriptPath,
+                    '-ChangelogMode',
+                    '-ReleaseDate',
+                    fallbackDate,
+                    '-InputPath',
+                    tmpIn,
+                    '-OutputPath',
+                    tmpOut
+                  ],
+                  { stdio: 'inherit' }
+                );
+                return fs.readFileSync(tmpOut, 'utf8').trim();
+              } finally {
+                fs.rmSync(tmpDir, { recursive: true, force: true });
+              }
+            }
             const sections = published.map(r => {
               const ver = versionFromRelease(r);
-              const body = stripImages(r.body || '');
+              const body = cleanReleaseBody(r);
               let section = `### ${ver}`;
               if (body) section += `\n\n${body}`;
               return section;
             });
             const content = sections.join('\n\n') + '\n';
-            const fs = require('fs');
             fs.writeFileSync('CHANGELOG.md', content, 'utf8');
 
       - name: Normalize line endings to LF

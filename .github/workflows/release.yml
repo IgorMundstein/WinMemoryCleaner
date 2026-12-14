@@ -246,7 +246,7 @@ jobs:
         if: steps.check_release.outputs.skip == 'false'
         shell: pwsh
         run: |
-          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/build-release-notes.ps1 -OutputPath release-notes.md
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/build-release-notes.ps1 -ChangelogMode -OutputPath release-notes.md
           Write-Host "Release notes preview:"
           Get-Content release-notes.md
 
