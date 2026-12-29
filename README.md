@@ -425,7 +425,7 @@ If you are a software developer, you can integrate the new file directly into th
 
 1. Add the new file to the `Resources\Localization` folder.
 2. Change the file's **Build Action** property to `Embedded Resource`.
-3. Rebuild and run the `WinMemoryCleaner` project.
+3. Rebuild and run the `WinMemoryCleaner` project (`.github\scripts\invoke-build-and-test.ps1` on Windows with MSBuild and `vstest.console.exe`; pass `-SkipRestore` only if `src\packages` is already populated).
 
 When new versions require translation updates, we may use AI tools to provide a baseline. We always value and encourage contributions from native speakers to refine and perfect these translations.
 
@@ -453,7 +453,7 @@ Since version 3.0.9, WinMemoryCleaner has adopted versioned AI governance ([AGEN
 
 AI coding tools are now part of modern software engineering, and it is rarely practical to tell whether a contribution was written manually or with AI assistance. Rather than ignoring this reality, WMC defines explicit, tool-agnostic guardrails directly in the repository so both humans and AI agents follow the same engineering standards.
 
-- **Contributor Agent Support:** Contributors are welcome to use AI coding assistants (GitHub Copilot, Claude Code, Codex, Cursor, Gemini CLI, or local models) as long as changes comply with repository rules, zero-dependency constraints, and automated NUnit test coverage.
+- **Contributor Agent Support:** Contributors are welcome to use AI coding assistants (GitHub Copilot, Claude Code, Codex, Cursor, Gemini CLI, or local models) as long as changes comply with repository rules, zero-dependency constraints, and automated NUnit test coverage (`.github\scripts\invoke-build-and-test.ps1`).
 - **Human Ownership:** All architectural decisions, Win32/NTAPI changes, security reviews, and merges remain strictly human-verified by the maintainer.
 - **Standardized Guardrails:** Repository instructions enforce official Microsoft documentation standards, compiler analyzer rules (`.editorconfig`), GPL-3.0-only licensing, and strict Git boundaries.
 - **Verifiable Releases:** Official executables are never built manually from local AI sessions—every release is compiled from public source code, tested, scanned, and digitally signed via SignPath as detailed in [Trust & Integrity](#-trust--integrity).
