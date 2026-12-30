@@ -11,6 +11,8 @@ metadata:
 
 Deliver minimal, deterministic C#/.NET changes aligned with official Microsoft standards, zero runtime dependencies, and strict test coverage.
 
+`Protected Surfaces` in `AGENTS.md` overrides this skill. Pass it, and the origin of the request, to any skill or agent you call.
+
 ## Mandatory Procedure
 1. Read `src/WinMemoryCleaner.csproj` and `.editorconfig` first to confirm `<TargetFrameworkVersion>`, `<LangVersion>`, `<TreatWarningsAsErrors>`, `file_header_template`, active `CAxxxx`/`IDE00xx` warnings, and item includes.
 2. Verify all C# language features, BCL APIs, WPF behaviors, and OS support rules against official Microsoft documentation for the active target framework (never introduce syntax unsupported by `<LangVersion>`—including expression-bodied properties/accessors/indexers while `LangVersion` is `4`).
@@ -20,7 +22,7 @@ Deliver minimal, deterministic C#/.NET changes aligned with official Microsoft s
    - Keep `src/Core/`, `src/Interop/`, `src/Model/`, and `src/Service/` (`HotkeyService.cs`, `MemoryService.cs`, `NotificationService.cs`, `OperatingSystemService.cs`) decoupled from WPF `View` types so `src/WindowsService/WinService.cs` and tests run headlessly.
    - Prefer early returns, single responsibility, explicit accessibility modifiers (except `interface` members under `LangVersion` < 8), and DI registration via `src/Core/DependencyInjection.cs` and `src/Interfaces/`.
 4. Protect critical subsystems:
-   - Localization and UI (`src/View/`, `src/ViewModel/`, `src/Core/Themer.cs`, `src/Resources/Localization/`, `src/Model/Localization.cs`): Keep all 30 localization JSON files strict UTF-8 without BOM or mojibake markers, alphabetically ordered keys, verified RTL languages (`Arabic.json`, `Hebrew.json`, `Persian.json`), clean `NotifyIcon` disposal so hiding the tray icon never orphans a running window, paired Views/ViewModels (`MainWindow`, `MessageDialog`, `SupportWindow`), and alphabetical `<Compile>`/`<Page>`/`<EmbeddedResource>` entries in `src/WinMemoryCleaner.csproj`.
+   - Localization and UI (`src/View/`, `src/ViewModel/`, `src/Core/Themer.cs`, `src/Resources/Localization/`, `src/Model/Localization.cs`): Keep all 32 localization JSON files strict UTF-8 without BOM or mojibake markers, alphabetically ordered keys, verified RTL languages (`Arabic.json`, `Hebrew.json`, `Persian.json`), clean `NotifyIcon` disposal so hiding the tray icon never orphans a running window, paired Views/ViewModels (`MainWindow`, `MessageDialog`, `SupportWindow`), and alphabetical `<Compile>`/`<Page>`/`<EmbeddedResource>` entries in `src/WinMemoryCleaner.csproj`.
    - Self-Updater and Startup (`src/Core/Updater.cs`, `src/Core/Migrator.cs`, `src/Core/Settings.cs`): Download only from official GitHub Releases HTTPS URLs, never register a Scheduled Task pointing to `%TEMP%` or a `.new` temporary binary, and avoid multi-hop temp-file swap chains that break under `Program Files` locks.
 5. Check whether the change affects `README.md`, `CHANGELOG.md`, `docs/`, or `.github/` templates/workflows, and flag or update synchronized layers if requested.
 6. Execute the Quality and Testing Gate before finishing.

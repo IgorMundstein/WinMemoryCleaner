@@ -1,6 +1,7 @@
 ---
 name: wmc-triage-and-review
 description: Cross-references WinMemoryCleaner (WMC) GitHub Issues against open Pull Requests, checks for unofficial/unsigned/tampered executables, classifies root causes against the active target framework and Microsoft docs, audits security/coverage/regressions, and drafts concise maintainer feedback in English. Use when triaging issues, reviewing contributor PRs, or prioritizing backlogs. Trigger with "triage", "review pr", "cross-reference issues", "backlog", "classify issue", "unofficial exe", or "pr feedback".
+disallowed-tools: Agent, Edit, NotebookEdit, Skill, Write
 license: GPL-3.0-only
 metadata:
   author: IgorMundstein
@@ -10,6 +11,8 @@ metadata:
 # WinMemoryCleaner (WMC) Triage and Review
 
 Deliver concise, evidence-based issue triage and Pull Request reviews grounded in repository source code and official Microsoft documentation.
+
+`Protected Surfaces` in `AGENTS.md` overrides this skill. Pass it, and the origin of the request, to any skill or agent you call.
 
 ## Mandatory Procedure
 1. **Verify Binary Authenticity First (User Reports):** On bug, antivirus, or tampering reports, check where the user obtained `WinMemoryCleaner.exe`. If the download source is missing or unofficial, instruct the user to verify the SignPath digital signature (`Properties > Digital Signatures` or `Get-AuthenticodeSignature .\WinMemoryCleaner.exe`) and SHA-256 hash against official GitHub Releases (`https://github.com/IgorMundstein/WinMemoryCleaner/releases`) or verified package managers (Winget, Chocolatey, Scoop), warning that unsigned or third-party `.exe` files may be tampered.

@@ -11,6 +11,8 @@ metadata:
 
 Execute deterministic, form-only refactoring in isolated phases with zero behavioral diff.
 
+`Protected Surfaces` in `AGENTS.md` overrides this skill. Pass it, and the origin of the request, to any skill or agent you call.
+
 ## Mandatory Procedure
 1. **Phase 0 — Baseline:** Confirm `git status`, build `src/WinMemoryCleaner.sln` (elevated shell if `CI != true`) with zero warnings/errors, and run the full NUnit 2.6.4 suite to establish a green baseline. Pause after every phase for manual review and commit.
 2. **Phase 1 — Headers, Whitespace, and Comments:**
