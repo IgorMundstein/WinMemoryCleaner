@@ -88,3 +88,6 @@ dotnet_style_prefer_conditional_expression_over_assignment = false:suggestion
 dotnet_style_prefer_conditional_expression_over_return = false:suggestion
 dotnet_style_require_accessibility_modifiers = always:warning
 file_header_template = Copyright (c) Igor Mundstein.\nSPDX-License-Identifier: GPL-3.0-only\nSource: https://github.com/IgorMundstein/WinMemoryCleaner
+
+[*.json]
+indent_size = 2

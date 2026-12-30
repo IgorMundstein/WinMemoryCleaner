@@ -66,7 +66,7 @@
   "StandbyListLowPriorityDescription": "Hanya menghapus halaman cache berprioritas terendah dari Standby List sambil mempertahankan cache aktif berprioritas lebih tinggi.\n\nDampak rendah. Lebih ringan daripada menghapus seluruh Standby List. Data yang dihapus dimuat ulang dari disk jika diperlukan lagi.",
   "StartMinimized": "jalankan secara minimized",
   "Support": "donasi",
-  "SupportMessage": "jika Anda merasa aplikasi ini bermanfaat, pertimbangkan untuk berdonasi. donasi Anda membantu menjaga proyek ini tetap hidup, dioptimalkan, dan gratis untuk semua orang.",
+  "SupportMessage": "jika anda merasa aplikasi ini bermanfaat, pertimbangkan untuk berdonasi. donasi anda membantu menjaga proyek ini tetap hidup, dioptimalkan, dan gratis untuk semua orang.",
   "SupportTitle": "dukung proyek ini",
   "SystemFileCache": "cache file sistem",
   "SystemFileCacheDescription": "Memangkas working set cache file sistem Windows untuk mengambil kembali RAM yang tersimpan di cache.\n\nDampak sedang. File sistem yang baru diakses mungkin perlu dibaca ulang dari disk, menimbulkan beban I/O sementara.",

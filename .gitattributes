@@ -6,12 +6,17 @@
 *.csproj   text eol=crlf
 *.sln      text eol=crlf
 
+# Documentation, scripts, and workflows
+*.md       text eol=crlf
+*.ps1      text eol=crlf
+*.yml      text eol=crlf
+
 # Graphics
 *.ico      binary
 *.png      binary
 
 # Serialisation
-*.json     text
+*.json     text eol=crlf
 
 # Exclude files from exporting
 .gitattributes export-ignore

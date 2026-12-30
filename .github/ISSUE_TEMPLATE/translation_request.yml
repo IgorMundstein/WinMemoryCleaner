@@ -30,8 +30,8 @@ body:
         - "🇳🇴 Norwegian"
         - "🇮🇷 Persian"
         - "🇵🇱 Polish"
-        - "🇧🇷 Portuguese (BR)"
-        - "🇵🇹 Portuguese (PT)"
+        - "🇧🇷 Portuguese (Brazil)"
+        - "🇵🇹 Portuguese (Portugal)"
         - "🇷🇺 Russian"
         - "🇷🇸 Serbian (Cyrillic)"
         - "🇷🇸 Serbian (Latin)"
@@ -43,28 +43,45 @@ body:
         - "🇺🇦 Ukrainian"
     validations:
       required: true
-  - type: textarea
+  - type: markdown
+    attributes:
+      value: |
+        Start from the current **[English.json](https://github.com/IgorMundstein/WinMemoryCleaner/blob/develop/src/Resources/Localization/English.json)** and follow the **[translation guide](https://github.com/IgorMundstein/WinMemoryCleaner?tab=readme-ov-file#-translation)**.
+
+        1.  **Keys:** Keep every key from `English.json` and translate only the values.
+        2.  **Labels:** Write them in **lowercase**. The app capitalizes them.
+        3.  **Memory area tooltips (keys ending in `Description`):** Use normal sentence case and keep exactly two paragraphs separated by `\n\n`.
+        4.  **Placeholders:** Keep `{0}` and `{1}` exactly as they are.
+        5.  **Credits:** Do not put names, handles, or links in the translated text. Use the credit field below and we will add you to `README.md`.
+        6.  **Testing:** Use the [latest pre-release](https://github.com/IgorMundstein/WinMemoryCleaner/releases) when there is one. Older versions reject files made for newer keys.
+  - type: upload
     id: json-file
     attributes:
       label: Translation JSON File
-      description: |
-        1.  **Use the source file as a reference:** **[English.json](https://github.com/IgorMundstein/WinMemoryCleaner/blob/main/src/Resources/Localization/English.json)**
-        2.  **Follow the guidelines:** For detailed instructions, please see the **[Translation section in the README](https://github.com/IgorMundstein/WinMemoryCleaner?tab=readme-ov-file#-translation)**.
-        3.  **No credits or links in UI strings:** Do **not** inject translator names, handles, credits, links, or self-promotion into JSON string values—translator credits belong in `README.md`.
-        4.  **Strict parity & clean text:** Keep flat key-value parity with `English.json` in alphabetical order, preserve all format tokens (`{0}`, `{1}`), use neutral wording, and avoid profanity, spam, or off-topic text.
-        5.  **Attach your file:** Paste the content of your `.json` file below or attach it here. If adding a new language, also specify its name.
+      description: "Name it {locale-description}.json, for example French.json."
     validations:
       required: true
+      accept: ".json"
+  - type: input
+    id: credit
+    attributes:
+      label: Credit
+      description: "Optional. Your display name and GitHub username for the contributors table in README.md."
+      placeholder: "Jane Doe, janedoe"
+    validations:
+      required: false
   - type: checkboxes
     id: checklist
     attributes:
       label: Checklist
       options:
-        - label: I have followed the translation guidelines in the README.md.
+        - label: I followed the translation guide in README.md.
           required: true
-        - label: I have tested my translation locally by creating a `{locale-description}.json` file.
+        - label: I tested the file next to the app as `{locale-description}.json`.
           required: true
-        - label: My file keeps flat key-value parity with English.json (alphabetical keys, preserved `{0}`/`{1}` tokens, UTF-8 without BOM, CRLF).
+        - label: I am a native or fluent speaker, or one has reviewed this file.
           required: true
-        - label: My string values contain no translator names, handles, credits, URLs, HTML tags, profanity, or self-promotion.
+        - label: Labels are lowercase, tooltips keep their two paragraphs, and all keys and `{0}`/`{1}` placeholders are unchanged.
+          required: true
+        - label: The text contains no names, handles, credits, links, HTML, profanity, or promotion.
           required: true
