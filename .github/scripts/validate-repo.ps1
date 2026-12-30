@@ -5,7 +5,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$root = (Resolve-Path -LiteralPath $RepositoryRoot).Path
+$root = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\')
 $issues = New-Object 'System.Collections.Generic.List[string]'
 
 $allowlistKinds = @('class', 'control-code', 'native', 'privilege', 'process', 'registry', 'start-site', 'url')
@@ -391,6 +391,18 @@ function Test-CSharpSource {
     }
 }
 
+# Covers the pattern forms in CODEOWNERS: a slash at the start ties a path to the root folder, and one at the end marks a folder
+function ConvertTo-PathRegex {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Pattern
+    )
+
+    $start = if ($Pattern.TrimEnd('/').Contains('/')) { '^' } else { '(?:^|/)' }
+    $end = if ($Pattern.EndsWith('/')) { '/' } else { '(?:/|$)' }
+    return $start + [regex]::Escape($Pattern.Trim('/')).Replace('\*', '[^/]*') + $end
+}
+
 $workflowDir = Join-Path $root '.github\workflows'
 $scriptDir = Join-Path $root '.github\scripts'
 $releaseNotesFile = Join-Path $root '.github\RELEASE_NOTES.md'
@@ -414,17 +426,77 @@ if (Test-Path -LiteralPath $releaseNotesFile) {
     Test-EditorConfigFile -FullPath $releaseNotesFile -RelativePath '.github/RELEASE_NOTES.md'
 }
 
-# MSBuild and NuGet load files with these names even if nothing refers to them, so adding one could run code in the build
-$allowedPaths = '^\.git/|^src/nuget\.config$'
-if ($env:CI -ne 'true') {
-    # Local files of Visual Studio, the build, and the package restore. A clean CI checkout has none, so there they are committed files
-    $allowedPaths += '|^src/WinMemoryCleaner\.csproj\.user$|^src/packages/|(?:^|/)(?:bin|obj)/'
+# Tools load these files even if nothing refers to them. Adding one could run code in the build, hide warnings, or give instructions to an agent
+$loadedFiles = [ordered]@{
+    'MSBuild or NuGet' = '\.(?:props|rsp|targets|user)$|(?:^|/)nuget\.config$'
+    'the compiler' = '\.ruleset$|(?:^|/)\.globalconfig$|/\.editorconfig$'
+    'an AI agent' = '(?:^|/)CLAUDE\.local\.md$|/(?:AGENTS|CLAUDE)\.md$|/\.(?:agents|claude|cursor)(?:/|$)'
 }
 
-foreach ($file in (Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object { $_.Name -match '\.(?:props|rsp|targets|user)$|^nuget\.config$' })) {
-    $rel = $file.FullName.Substring($root.TrimEnd('\').Length + 1).Replace('\', '/')
-    if ($rel -notmatch $allowedPaths) {
-        $issues.Add("${rel}: not allowed, because MSBuild or NuGet loads a file with this name automatically")
+$allowedPaths = '^\.git/|^src/nuget\.config$'
+if ($env:CI -ne 'true') {
+    # Local files of Visual Studio, Claude Code, the build, and package restores. A clean CI checkout has none, so there they are committed files
+    $allowedPaths += '|^src/WinMemoryCleaner\.csproj\.user$|^src/packages/|^\.claude/|(?:^|/)(?:bin|node_modules|obj)/'
+}
+
+foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
+    $rel = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+    if ($rel -match $allowedPaths) {
+        continue
+    }
+
+    foreach ($tool in $loadedFiles.Keys) {
+        if ($rel -match $loadedFiles[$tool]) {
+            $issues.Add("${rel}: not allowed here, because $tool loads it automatically")
+        }
+    }
+}
+
+# Read these paths from the Git index, because a checkout on Windows turns paths that differ only in case into one file
+$trackedPaths = @()
+$consoleEncoding = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    $trackedPaths = @((& git -C $root ls-files -z) -split "`0" | Where-Object { $_ })
+} finally {
+    [Console]::OutputEncoding = $consoleEncoding
+}
+
+if ($LASTEXITCODE -ne 0 -or $trackedPaths.Count -eq 0) {
+    $issues.Add('git ls-files failed, so upper and lower case in paths was not checked')
+}
+
+$ownersFile = Join-Path $root '.github\CODEOWNERS'
+$owners = @()
+if (Test-Path -LiteralPath $ownersFile -PathType Leaf) {
+    $owners = @([System.IO.File]::ReadAllLines($ownersFile) | Where-Object { $_ -match '^[^\s#]' } | ForEach-Object { ConvertTo-PathRegex -Pattern ($_ -split '\s+')[0] })
+}
+
+if ($owners.Count -eq 0) {
+    $issues.Add('.github/CODEOWNERS: file is missing or has no entries, so protected paths were not checked')
+}
+
+$protectedPaths = $owners -join '|'
+$spellings = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($path in $trackedPaths) {
+    if ($path -match $protectedPaths -and $path -cnotmatch $protectedPaths) {
+        $issues.Add("${path}: a protected path with different upper or lower case, so .github/CODEOWNERS does not cover it")
+    }
+
+    # Windows also merges folders, so compare every folder of the path
+    $names = $path.Split('/')
+    for ($i = 0; $i -lt $names.Length; $i++) {
+        $part = $names[0..$i] -join '/'
+        if (-not $spellings.ContainsKey($part)) {
+            $spellings[$part] = New-Object 'System.Collections.Generic.HashSet[string]'
+        }
+        [void]$spellings[$part].Add($part)
+    }
+}
+
+foreach ($spelling in $spellings.Values) {
+    if ($spelling.Count -gt 1) {
+        $issues.Add("$(@($spelling) -join ' and '): differ only in upper and lower case, so Windows treats them as one path")
     }
 }
 

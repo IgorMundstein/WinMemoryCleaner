@@ -9,14 +9,20 @@ on:
       # Here '*.props' would match only in the root folder, and '**.props' matches everywhere
       - '**.props'
       - '**.rsp'
+      - '**.ruleset'
       - '**.targets'
       - '**.user'
+      - '**/.agents/**'
+      - '**/.claude/**'
+      - '**/.cursor/**'
+      - '**/.editorconfig'
+      - '**/.globalconfig'
+      - '**/AGENTS.md'
+      - '**/CLAUDE.local.md'
+      - '**/CLAUDE.md'
       - '**/[Nn]u[Gg]et.[Cc]onfig'
-      - '.agents/**'
-      - '.editorconfig'
       - '.gitattributes'
       - '.github/**'
-      - 'AGENTS.md'
       - 'README.md'
   workflow_dispatch:
 

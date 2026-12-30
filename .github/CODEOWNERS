@@ -4,16 +4,19 @@
 
 *.props                                @IgorMundstein
 *.rsp                                  @IgorMundstein
+*.ruleset                              @IgorMundstein
 *.targets                              @IgorMundstein
 *.user                                 @IgorMundstein
+.agents/                               @IgorMundstein
+.claude/                               @IgorMundstein
+.cursor/                               @IgorMundstein
+.editorconfig                          @IgorMundstein
+.globalconfig                          @IgorMundstein
+AGENTS.md                              @IgorMundstein
+CLAUDE.local.md                        @IgorMundstein
+CLAUDE.md                              @IgorMundstein
 NuGet.Config                           @IgorMundstein
-/.agents/                              @IgorMundstein
-/.claude/                              @IgorMundstein
-/.cursor/                              @IgorMundstein
-/.editorconfig                         @IgorMundstein
 /.github/                              @IgorMundstein
-/AGENTS.md                             @IgorMundstein
-/CLAUDE.md                             @IgorMundstein
 /docs/scripts/                         @IgorMundstein
 /LICENSE                               @IgorMundstein
 /src/App.xaml.cs                       @IgorMundstein
