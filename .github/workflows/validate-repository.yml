@@ -6,6 +6,12 @@ on:
       - develop
       - main
     paths:
+      # Here '*.props' would match only in the root folder, and '**.props' matches everywhere
+      - '**.props'
+      - '**.rsp'
+      - '**.targets'
+      - '**.user'
+      - '**/[Nn]u[Gg]et.[Cc]onfig'
       - '.agents/**'
       - '.editorconfig'
       - '.gitattributes'

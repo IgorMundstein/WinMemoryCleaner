@@ -37,8 +37,8 @@ Enforce pipeline safety, SignPath authenticity guarantees, security hygiene, and
 - Preserve deterministic, reproducible, SignPath-signed release pipelines so `virus-total.yml`, `hybrid-analysis.yml`, `microsoft-security-intelligence.yml`, and `microsoft-security-response-center.yml` remain verifiable and clean of tampering or false positives.
 
 ## Workflow Inventory
-- Build and Security Analysis: `analyze-dependencies.yml`, `ci.yml`, `codeql.yml`, `dependency-submission.yml`
-- Documentation and Automation: `auto-approve.yml`, `github-pages.yml`
+- Build and Security Analysis: `analyze-dependencies.yml`, `ci.yml`, `codeql.yml`, `dependency-submission.yml`, `validate-repository.yml`
+- Documentation and Automation: `auto-approve.yml`, `github-pages.yml`, `sync-docs-to-develop.yml`
 - Malware Scanner Submissions: `hybrid-analysis.yml`, `microsoft-security-intelligence.yml`, `microsoft-security-response-center.yml`, `virus-total.yml`
 - Packaging and Verification: `chocolatey.yml`, `verify-and-test-packages.yml`, `winget.yml`
-- Release and Signing: `release.yml`, `release-changelog.yml`, `release-images.yml`
+- Release and Signing: `beta-release.yml`, `release.yml`, `release-changelog.yml`, `release-images.yml`

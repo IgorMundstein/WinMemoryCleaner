@@ -414,6 +414,20 @@ if (Test-Path -LiteralPath $releaseNotesFile) {
     Test-EditorConfigFile -FullPath $releaseNotesFile -RelativePath '.github/RELEASE_NOTES.md'
 }
 
+# MSBuild and NuGet load files with these names even if nothing refers to them, so adding one could run code in the build
+$allowedPaths = '^\.git/|^src/nuget\.config$'
+if ($env:CI -ne 'true') {
+    # Local files of Visual Studio, the build, and the package restore. A clean CI checkout has none, so there they are committed files
+    $allowedPaths += '|^src/WinMemoryCleaner\.csproj\.user$|^src/packages/|(?:^|/)(?:bin|obj)/'
+}
+
+foreach ($file in (Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object { $_.Name -match '\.(?:props|rsp|targets|user)$|^nuget\.config$' })) {
+    $rel = $file.FullName.Substring($root.TrimEnd('\').Length + 1).Replace('\', '/')
+    if ($rel -notmatch $allowedPaths) {
+        $issues.Add("${rel}: not allowed, because MSBuild or NuGet loads a file with this name automatically")
+    }
+}
+
 $allowlistFile = Join-Path $root '.agents\security-allowlist.md'
 $allowlistCount = 0
 $sourceFiles = @()

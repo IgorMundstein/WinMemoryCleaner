@@ -2,6 +2,11 @@
 # Changes to them need a review by the code owner, once the GitHub ruleset requires it.
 # The sole maintainer may bypass that review in the ruleset, because GitHub does not let authors approve their own pull requests and there is no second code owner.
 
+*.props                                @IgorMundstein
+*.rsp                                  @IgorMundstein
+*.targets                              @IgorMundstein
+*.user                                 @IgorMundstein
+NuGet.Config                           @IgorMundstein
 /.agents/                              @IgorMundstein
 /.claude/                              @IgorMundstein
 /.cursor/                              @IgorMundstein
@@ -26,4 +31,5 @@
 /src/Service/OperatingSystemService.cs @IgorMundstein
 /src/WindowsService/                   @IgorMundstein
 /src/WinMemoryCleaner.csproj           @IgorMundstein
+/src/WinMemoryCleaner.sln              @IgorMundstein
 /src/WinMemoryCleaner.snk              @IgorMundstein
