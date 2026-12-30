@@ -8,6 +8,30 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $RepositoryRoot).Path
 $issues = New-Object 'System.Collections.Generic.List[string]'
 
+$allowlistKinds = @('class', 'control-code', 'native', 'privilege', 'process', 'registry', 'start-site', 'url')
+$allowlistName = '.agents/security-allowlist.md'
+$allowlistStates = @('Allowed', 'Approved', 'Remove in 6D', 'Remove in Track 1', 'Staged for Track 1')
+$csharpTokens = [regex]'(?<comment>//[^\r\n]*|/\*[\s\S]*?\*/)|(?<verbatim>(?:\$@|@\$?)"(?:[^"]|"")*")|(?<string>\$?"(?:\\.|[^"\\\r\n])*")|(?<char>''(?:\\.|[^''\\\r\n])+'')'
+
+# Programs to look for inside command lines. The program that a call names directly is checked even if it is missing here
+$knownPrograms = @(
+    'bcdedit', 'bitsadmin', 'certutil', 'cmd', 'cscript', 'curl', 'forfiles', 'icacls', 'installutil', 'mmc', 'mshta', 'msiexec', 'net1', 'netsh',
+    'powershell', 'powershell_ise', 'procexp', 'procexp64', 'pskill', 'pwsh', 'reg', 'regedit', 'regsvr32', 'robocopy', 'rundll32', 'sc', 'schtasks',
+    'takeown', 'taskkill', 'tasklist', 'taskmgr', 'vssadmin', 'wevtutil', 'wmic', 'wscript', 'xcopy'
+) -join '|'
+
+# Log texts use these words too, so they count only alone, after /c, /k, & or |, or before an option
+$wordPrograms = 'net|ping|shutdown|timeout'
+
+# A name after a slash is an option, such as /SC of schtasks
+$programPattern = [regex](@(
+    "(?i)(?<![\w/.-])(?<name>$knownPrograms)(?![\w-])",
+    '(?<name>[\w.-]+)\.exe\b',
+    "^\s*(?<name>$wordPrograms)\s*$",
+    "(?<=(?:/[ck]\s|[&|])[\s(`"]*)(?<name>$wordPrograms)(?![\w-])",
+    "(?<![\w/.-])(?<name>$wordPrograms)(?=\s+[/-]\w)"
+) -join '|')
+
 function Test-EditorConfigFile {
     param(
         [Parameter(Mandatory = $true)]
@@ -125,6 +149,248 @@ function Test-PowerShellSyntax {
     }
 }
 
+function ConvertTo-AllowlistKey {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Kind,
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Value
+    )
+
+    switch ($Kind) {
+        'native' { $Value = ($Value -replace '\.dll!', '!').ToLowerInvariant() }
+        'process' { $Value = ($Value -replace '\.exe$', '').ToLowerInvariant() }
+        'registry' { $Value = ($Value -replace '^(?:HKEY_[A-Z_]+|HK[A-Z]{1,2})\\', '').TrimEnd('\').ToLowerInvariant() }
+        'start-site' { $Value = $Value.ToLowerInvariant() }
+    }
+
+    return "$Kind|$Value"
+}
+
+function Get-Allowlist {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FullPath
+    )
+
+    $entries = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::Ordinal)
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $inTable = $false
+    $lineNo = 0
+
+    foreach ($line in [System.IO.File]::ReadAllLines($FullPath, [System.Text.Encoding]::UTF8)) {
+        $lineNo++
+
+        if (-not $inTable) {
+            $inTable = $line -match '^\|\s*Kind\s*\|\s*Value\s*\|\s*State\s*\|\s*Allowed only for\s*\|\s*$'
+            continue
+        }
+
+        if (-not $line.StartsWith('|')) {
+            break
+        }
+
+        if ($line -match '^[|:\s-]+$') {
+            continue
+        }
+
+        $cells = @($line.Trim().Trim('|').Split('|') | ForEach-Object { $_.Trim() })
+        if ($cells.Count -ne 4 -or $allowlistKinds -cnotcontains $cells[0] -or $cells[1] -notmatch '^`[^`]+`$' -or $allowlistStates -cnotcontains $cells[2] -or -not $cells[3]) {
+            $issues.Add("${allowlistName}:${lineNo}: invalid row, expected a known kind, a value in backticks, a known state, and a purpose")
+            continue
+        }
+
+        $value = $cells[1].Trim('`')
+        if (-not $seen.Add("$($cells[0])|$value")) {
+            $issues.Add("${allowlistName}:${lineNo}: duplicate entry '$value'")
+            continue
+        }
+
+        $key = ConvertTo-AllowlistKey -Kind $cells[0] -Value $value
+        if (-not $entries.ContainsKey($key)) {
+            $entries[$key] = New-Object 'System.Collections.Generic.List[object]'
+        }
+
+        $entries[$key].Add([PSCustomObject]@{
+            Files = @([regex]::Matches($cells[3], '`(src/[^`]+)`') | ForEach-Object { $_.Groups[1].Value })
+            State = $cells[2]
+        })
+    }
+
+    return $entries
+}
+
+function Get-LineNumber {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Text,
+        [Parameter(Mandatory = $true)]
+        [int]$Index
+    )
+
+    return $Text.Substring(0, $Index).Split("`n").Length
+}
+
+function Test-AllowlistEntry {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Kind,
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Value,
+        [Parameter(Mandatory = $true)]
+        [string]$RelativePath,
+        [Parameter(Mandatory = $true)]
+        [string]$Text,
+        [Parameter(Mandatory = $true)]
+        [int]$Index
+    )
+
+    $key = ConvertTo-AllowlistKey -Kind $Kind -Value $Value
+    $problem = "is not in $allowlistName"
+
+    if ($allowlist.ContainsKey($key)) {
+        foreach ($entry in $allowlist[$key]) {
+            if ($entry.State -like 'Staged*') {
+                $problem = "is '$($entry.State)' in $allowlistName"
+            } elseif ($entry.Files.Count -gt 0 -and $entry.Files -notcontains $RelativePath) {
+                $problem = "is limited to $($entry.Files -join ', ') in $allowlistName"
+            } else {
+                return
+            }
+        }
+    }
+
+    # The value can come from a pull request, so a line break in it must not start a workflow command
+    $printable = $Value -replace '[^\x20-\x7E]', '?'
+    $issues.Add("${RelativePath}:$(Get-LineNumber -Text $Text -Index $Index): $Kind '$printable' $problem")
+}
+
+function Test-SourceUrl {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RelativePath,
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Text,
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Fragment,
+        [Parameter(Mandatory = $true)]
+        [int]$Offset
+    )
+
+    foreach ($match in [regex]::Matches($Fragment, '(?i)\b(?:https?|ftps?|wss?)://[^\s"''<>]+')) {
+        Test-AllowlistEntry -Kind 'url' -Value $match.Value.TrimEnd('.', ',', ';', ':', ')') -RelativePath $RelativePath -Text $Text -Index ($Offset + $match.Index)
+    }
+}
+
+# Reads the source as text. It finds what honest code adds, not what someone hides on purpose, so it does not replace a review
+function Test-CSharpSource {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FullPath,
+        [Parameter(Mandatory = $true)]
+        [string]$RelativePath
+    )
+
+    $text = [System.IO.File]::ReadAllText($FullPath, [System.Text.Encoding]::UTF8)
+    $code = New-Object System.Text.StringBuilder $text
+    $bare = New-Object System.Text.StringBuilder $text
+    $literals = New-Object 'System.Collections.Generic.List[object]'
+
+    # $code keeps strings but no comments, and $bare keeps neither. Both keep the length, so an index fits all three texts
+    foreach ($token in $csharpTokens.Matches($text)) {
+        $blank = $token.Value -replace '[^\r\n]', ' '
+        [void]$bare.Remove($token.Index, $token.Length).Insert($token.Index, $blank)
+
+        if ($token.Groups['comment'].Success) {
+            [void]$code.Remove($token.Index, $token.Length).Insert($token.Index, $blank)
+        } elseif (-not $token.Groups['char'].Success) {
+            $value = $token.Value.Substring($token.Value.IndexOf('"') + 1)
+            $value = $value.Substring(0, $value.Length - 1)
+            if ($token.Groups['verbatim'].Success) {
+                $value = $value.Replace('""', '"')
+            } else {
+                try {
+                    $value = [regex]::Unescape($value)
+                } catch {
+                    Write-Verbose "Kept the escapes of a string in $RelativePath"
+                }
+            }
+            $literals.Add([PSCustomObject]@{ Index = $token.Index; Value = $value })
+        }
+    }
+
+    $code = $code.ToString()
+    $bare = $bare.ToString()
+
+    foreach ($match in [regex]::Matches($code, '\bDllImport(?:Attribute)?\s*\((?<arguments>[^)]*)\)[\s\S]*?\bextern\s+[^;(]*?(?<name>\w+)\s*\(')) {
+        $library = [regex]::Match($match.Groups['arguments'].Value, '^\s*@?"(?<value>[^"]+)"')
+        $entryPoint = [regex]::Match($match.Groups['arguments'].Value, '\bEntryPoint\s*=\s*(?:@?"(?<value>[^"]+)")?')
+
+        if (-not $library.Success -or ($entryPoint.Success -and -not $entryPoint.Groups['value'].Success)) {
+            $issues.Add("${RelativePath}:$(Get-LineNumber -Text $text -Index $match.Index): native import must name its library and entry point as text")
+            continue
+        }
+
+        $name = if ($entryPoint.Success) { $entryPoint.Groups['value'].Value } else { $match.Groups['name'].Value }
+        Test-AllowlistEntry -Kind 'native' -Value "$($library.Groups['value'].Value -replace '\.dll$', '')!$name" -RelativePath $RelativePath -Text $text -Index $match.Groups['name'].Index
+    }
+
+    $number = '(?<value>0[xX][0-9A-Fa-f]+|\d+)'
+    foreach ($rule in @(
+        @{ Kind = 'class'; Block = 'SystemInformationClass'; Call = '(?:Nt|Zw)?(?:Query|Set)SystemInformation\s*\(\s*' },
+        @{ Kind = 'control-code'; Block = 'Drive'; Call = 'DeviceIoControl\s*\([^,()]*,\s*' }
+    )) {
+        $pattern = "\b$($rule.Call)$number|\b(?:class|enum)\s+$($rule.Block)\b[^{;]*\{(?:[^{}=]*=\s*(?:(?:\([\w\s]+\)\s*)?$number)?)*"
+        foreach ($capture in @([regex]::Matches($bare, $pattern) | ForEach-Object { $_.Groups['value'].Captures })) {
+            $value = if ($capture.Value -match '^0x') { [Convert]::ToInt64($capture.Value, 16) } else { [long]$capture.Value }
+            Test-AllowlistEntry -Kind $rule.Kind -Value "$value" -RelativePath $RelativePath -Text $text -Index $capture.Index
+        }
+    }
+
+    foreach ($match in [regex]::Matches($bare, '\bProcess\s*\.\s*Start\b|\bnew\s+(?:System\s*\.\s*Diagnostics\s*\.\s*)?Process\b')) {
+        Test-AllowlistEntry -Kind 'start-site' -Value $RelativePath -RelativePath $RelativePath -Text $text -Index $match.Index
+    }
+
+    # Elsewhere, words such as "timeout" are normal text
+    $usesPrograms = $bare -match '\b(?:ProcessStartInfo|GetProcessesByName)\b|\bProcess\s*\.\s*Start\b'
+
+    foreach ($literal in $literals) {
+        $before = $bare.Substring([Math]::Max(0, $literal.Index - 80), [Math]::Min(80, $literal.Index))
+
+        Test-SourceUrl -RelativePath $RelativePath -Text $text -Fragment $literal.Value -Offset $literal.Index
+
+        if ($literal.Value -cmatch '^Se[A-Z]\w*Privilege$') {
+            Test-AllowlistEntry -Kind 'privilege' -Value $literal.Value -RelativePath $RelativePath -Text $text -Index $literal.Index
+        }
+
+        if ($literal.Value -match '^(?:(?:HKEY_[A-Z_]+|HK[A-Z]{1,2})\\)?(?:Control Panel|HARDWARE|Keyboard Layout|SAM|SECURITY|SOFTWARE|SYSTEM)\\' -or
+            $before -match '\b(?:CreateSubKey|DeleteSubKey|DeleteSubKeyTree|OpenSubKey|Registry\s*\.\s*(?:GetValue|SetValue))\s*\(\s*$') {
+            Test-AllowlistEntry -Kind 'registry' -Value $literal.Value -RelativePath $RelativePath -Text $text -Index $literal.Index
+        }
+
+        if (-not $usesPrograms) {
+            continue
+        }
+
+        $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        if ($before -match '(?:\bnew\s+ProcessStartInfo|\bProcess\s*\.\s*Start|\bGetProcessesByName)\s*\(\s*$|\bFileName\s*=\s*$' -and $literal.Value -notmatch '://' -and $literal.Value.Trim()) {
+            [void]$names.Add((($literal.Value.Trim() -split '[\\/]')[-1] -replace '\.exe$', ''))
+        }
+
+        foreach ($match in $programPattern.Matches($literal.Value)) {
+            [void]$names.Add($match.Groups['name'].Value)
+        }
+
+        foreach ($name in $names) {
+            Test-AllowlistEntry -Kind 'process' -Value $name -RelativePath $RelativePath -Text $text -Index $literal.Index
+        }
+    }
+}
+
 $workflowDir = Join-Path $root '.github\workflows'
 $scriptDir = Join-Path $root '.github\scripts'
 $releaseNotesFile = Join-Path $root '.github\RELEASE_NOTES.md'
@@ -148,6 +414,41 @@ if (Test-Path -LiteralPath $releaseNotesFile) {
     Test-EditorConfigFile -FullPath $releaseNotesFile -RelativePath '.github/RELEASE_NOTES.md'
 }
 
+$allowlistFile = Join-Path $root '.agents\security-allowlist.md'
+$allowlistCount = 0
+$sourceFiles = @()
+
+if (Test-Path -LiteralPath $allowlistFile -PathType Leaf) {
+    $allowlist = Get-Allowlist -FullPath $allowlistFile
+    foreach ($entries in $allowlist.Values) {
+        $allowlistCount += $entries.Count
+    }
+}
+
+if ($allowlistCount -eq 0) {
+    $issues.Add("${allowlistName}: file is missing or has no entries, so src/ was not checked")
+} else {
+    # A clean CI checkout has no build output, so there a folder with such a name holds committed files
+    $skippedFolders = if ($env:CI -eq 'true') { 'Test' } else { '\.vs|bin|obj|packages|Test' }
+    $sourceRoot = Join-Path $root 'src'
+    $sourceFiles = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object {
+        $_.Extension -in '.config', '.cs', '.csproj', '.json', '.manifest', '.xaml' -and
+        $_.FullName.Substring($sourceRoot.Length) -notmatch "^\\(?:$skippedFolders)\\"
+    } | Sort-Object FullName)
+
+    foreach ($file in $sourceFiles) {
+        $rel = 'src' + $file.FullName.Substring($sourceRoot.Length).Replace('\', '/')
+
+        if ($file.Extension -eq '.cs') {
+            Test-CSharpSource -FullPath $file.FullName -RelativePath $rel
+        } else {
+            $text = [System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)
+            $visible = [regex]::Replace($text, '<!--[\s\S]*?-->', { param($comment) $comment.Value -replace '[^\r\n]', ' ' })
+            Test-SourceUrl -RelativePath $rel -Text $text -Fragment $visible -Offset 0
+        }
+    }
+}
+
 if ($issues.Count -gt 0) {
     $sortedIssues = @($issues | Sort-Object { $_.ToLowerInvariant() })
     foreach ($issue in $sortedIssues) {
@@ -156,4 +457,4 @@ if ($issues.Count -gt 0) {
     throw "Repository validation failed with $($sortedIssues.Count) issue(s)."
 }
 
-Write-Host "Validation passed: $($workflowFiles.Count) workflow(s), $($scriptFiles.Count) script(s), 0 issues."
+Write-Host "Validation passed: $($workflowFiles.Count) workflow(s), $($scriptFiles.Count) script(s), $($sourceFiles.Count) source file(s), $allowlistCount allowlist entries, 0 issues."

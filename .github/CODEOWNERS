@@ -1,0 +1,29 @@
+# These are the "Protected files" of AGENTS.md. Change both lists together.
+# Changes to them need a review by the code owner, once the GitHub ruleset requires it.
+# The sole maintainer may bypass that review in the ruleset, because GitHub does not let authors approve their own pull requests and there is no second code owner.
+
+/.agents/                              @IgorMundstein
+/.claude/                              @IgorMundstein
+/.cursor/                              @IgorMundstein
+/.editorconfig                         @IgorMundstein
+/.github/                              @IgorMundstein
+/AGENTS.md                             @IgorMundstein
+/CLAUDE.md                             @IgorMundstein
+/docs/scripts/                         @IgorMundstein
+/LICENSE                               @IgorMundstein
+/src/App.xaml.cs                       @IgorMundstein
+/src/app.manifest                      @IgorMundstein
+/src/Core/Constants.cs                 @IgorMundstein
+/src/Core/Migrator.cs                  @IgorMundstein
+/src/Core/Settings.cs                  @IgorMundstein
+/src/Core/Structs.cs                   @IgorMundstein
+/src/Core/Updater.cs                   @IgorMundstein
+/src/Interop/                          @IgorMundstein
+/src/nuget.config                      @IgorMundstein
+/src/packages.config                   @IgorMundstein
+/src/Properties/AssemblyInfo.cs        @IgorMundstein
+/src/Service/MemoryService.cs          @IgorMundstein
+/src/Service/OperatingSystemService.cs @IgorMundstein
+/src/WindowsService/                   @IgorMundstein
+/src/WinMemoryCleaner.csproj           @IgorMundstein
+/src/WinMemoryCleaner.snk              @IgorMundstein

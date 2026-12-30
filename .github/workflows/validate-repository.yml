@@ -1,0 +1,37 @@
+name: Validate Repository
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+    paths:
+      - '.agents/**'
+      - '.editorconfig'
+      - '.gitattributes'
+      - '.github/**'
+      - 'AGENTS.md'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Repository
+    runs-on: windows-latest
+    steps:
+      # Dependabot does not watch actions in this repository, so update this commit by hand
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Validate workflows and scripts
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/validate-repo.ps1
+
+      - name: Validate localization files
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/validate-localization.ps1
