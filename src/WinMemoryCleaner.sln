@@ -12,6 +12,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "AI", "AI", "{1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}"
 	ProjectSection(SolutionItems) = preProject
+		..\.agents\security-allowlist.md = ..\.agents\security-allowlist.md
 		..\AGENTS.md = ..\AGENTS.md
 	EndProjectSection
 EndProject
@@ -35,16 +36,24 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "wmc-core-engineering", "wmc
 		..\.agents\skills\wmc-core-engineering\SKILL.md = ..\.agents\skills\wmc-core-engineering\SKILL.md
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "wmc-localization-sync", "wmc-localization-sync", "{028D6242-26D1-4C01-89C3-CCE0A72DE4DB}"
+	ProjectSection(SolutionItems) = preProject
+		..\.agents\skills\wmc-localization-sync\SKILL.md = ..\.agents\skills\wmc-localization-sync\SKILL.md
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
+		Test|Any CPU = Test|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{D1FE3A0A-FD12-42A0-AD98-16B9D3F4E14E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{D1FE3A0A-FD12-42A0-AD98-16B9D3F4E14E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D1FE3A0A-FD12-42A0-AD98-16B9D3F4E14E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D1FE3A0A-FD12-42A0-AD98-16B9D3F4E14E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D1FE3A0A-FD12-42A0-AD98-16B9D3F4E14E}.Test|Any CPU.ActiveCfg = Test|Any CPU
+		{D1FE3A0A-FD12-42A0-AD98-16B9D3F4E14E}.Test|Any CPU.Build.0 = Test|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -55,6 +64,7 @@ Global
 		{5FA2F3E8-E68B-4D69-9A49-88C33279BF28} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
 		{057F3D63-B220-4510-99B2-B34218B54ED2} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
 		{A186E8CA-9494-4021-A018-739920B21602} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
+		{028D6242-26D1-4C01-89C3-CCE0A72DE4DB} = {1CACA6C5-E6F8-4DE1-9B99-5964B4A6436B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {EEA9A17F-0E28-4745-A95D-EFA18B5969DC}

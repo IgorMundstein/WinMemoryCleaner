@@ -29,10 +29,11 @@ Deliver minimal, deterministic C#/.NET changes aligned with official Microsoft s
 
 ## Quality and Testing Gate
 - Add or update deterministic NUnit 2.6.4 unit tests in `src/Test/` (reusing `Mocker.cs`) covering happy paths, boundary conditions, failure paths, and regressions, always restoring Registry/global settings in `try`/`finally` blocks.
-- Build `src/WinMemoryCleaner.sln` in both `Debug` and `Release` (mind `CS3001`/`CS3003` differences and Administrator shell requirement for `CheckAdministrator`) with zero warnings and zero errors.
+- Build `src/WinMemoryCleaner.sln` in `Debug`, `Release`, and `Test` (mind `CS3001`/`CS3003` differences and Administrator shell requirement for `CheckAdministrator`) with zero warnings and zero errors.
 - Enforce at least 80% line and branch code coverage on all new or modified testable code (`Command`, `Converters`, `Core`, `Model`, `Service`, `ViewModel`), and never lower existing coverage.
+- Give every new native call, process start, and .NET member that reaches the PC its fake in `src/Test/Fakes/` in the same commit. A fake only calls `HostFakes.Record` and returns a fixed result, and tests read the calls with `HostFakes.GetCalls`. Add a new .NET type to the list in `src/Test/HostIsolationTests.cs` too.
 - Keep `LocalizationTests.cs` and `ReflectionCoverageTests.cs` passing whenever localization keys, models (`ProcessResult.cs`, `Theme.cs`), services, or ViewModels change.
-- Run the entire NUnit suite in `src/Test/` and report exact pass/fail counts and coverage gaps if any code path cannot be unit-tested (e.g., direct kernel P/Invoke).
+- Run the entire NUnit suite with `.github/scripts/invoke-build-and-test.ps1` (only the `Test` configuration contains it) and report exact pass/fail counts and coverage gaps if any code path cannot be unit-tested (e.g., direct kernel P/Invoke).
 
 ## Security and P/Invoke Safety
 - Avoid patterns that trigger antivirus heuristics (dynamic assembly emission, obfuscation, executing dropped binaries from `%TEMP%`, or hidden PowerShell/cmd invocations).

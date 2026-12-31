@@ -1,10 +1,11 @@
 # WinMemoryCleaner (WMC) Agent Guidelines
 
 ## Build and Verification
-- Build `src/WinMemoryCleaner.sln` with zero warnings and zero errors (`TreatWarningsAsErrors` is enabled for `Debug` and `Release`, with `AllRules.ruleset` and `FxCopAnalyzers` 3.3.2).
+- Build `src/WinMemoryCleaner.sln` with zero warnings and zero errors (`TreatWarningsAsErrors` is enabled for `Debug`, `Release`, and `Test`, with `AllRules.ruleset` and `FxCopAnalyzers` 3.3.2).
 - Local MSBuild runs require an elevated Administrator shell because `CheckAdministrator` in `src/WinMemoryCleaner.csproj` blocks non-elevated builds when `CI` is not `true`.
 - Maintain at least 80% line and branch code coverage on all new or modified testable logic (`Command`, `Converters`, `Core`, `Model`, `Service`, `ViewModel`) and never decrease overall suite coverage.
-- Run the full NUnit 2.6.4 test suite compiled inside `src/WinMemoryCleaner.csproj` (`src/Test/`: `CommandTests`, `ConverterTests`, `CoreTests`, `IntegrationTests`, `LocalizationTests`, `ModelTests`, `ReflectionCoverageTests`, `ServiceTests`, `ViewModelTests`) and reuse `src/Test/Mocker.cs` helpers.
+- Never let a test change the PC. In the `Test` configuration, the fakes in `src/Test/Fakes/` replace `src/Interop/` and the .NET types listed in `src/Test/HostIsolationTests.cs`. New production code that reaches the PC needs its fake in the same commit, and a new .NET type also needs its name in that list.
+- Run the full NUnit 2.6.4 test suite with `.github/scripts/invoke-build-and-test.ps1`. It runs the `Test` configuration, the only one that compiles `src/Test/` (`CommandTests`, `ConverterTests`, `CoreTests`, `HostIsolationTests`, `IntegrationTests`, `LocalizationTests`, `ModelTests`, `ReflectionCoverageTests`, `ServiceTests`, `ViewModelTests`), and then checks that the `Release` executable has no test code and no unlisted native call. Reuse `src/Test/Mocker.cs` helpers.
 
 ## Communication and Scope
 - Be maximally concise; report concrete facts, diffs, and verification results without filler.

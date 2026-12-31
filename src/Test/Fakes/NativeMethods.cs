@@ -1,0 +1,180 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using Microsoft.Win32.SafeHandles;
+using System;
+using System.IO;
+using WinMemoryCleaner.Test;
+
+namespace WinMemoryCleaner
+{
+    /// <summary>Replaces Interop/NativeMethods.cs in the Test build. It has only the functions that WMC calls, and those that need administrator rights fail.</summary>
+    internal static class NativeMethods
+    {
+        internal static bool AdjustTokenPrivileges(IntPtr tokenHandle, bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, IntPtr previousState, IntPtr returnLength)
+        {
+            HostFakes.Record("NativeMethods.AdjustTokenPrivileges", tokenHandle, disableAllPrivileges, newState, bufferLength, previousState, returnLength);
+
+            return false;
+        }
+
+        internal static bool AllowSetForegroundWindow(int dwProcessId)
+        {
+            HostFakes.Record("NativeMethods.AllowSetForegroundWindow", dwProcessId);
+
+            return true;
+        }
+
+        internal static bool AttachConsole(int dwProcessId)
+        {
+            HostFakes.Record("NativeMethods.AttachConsole", dwProcessId);
+
+            return false;
+        }
+
+        internal static SafeFileHandle CreateFile(string lpFileName, FileAccess dwDesiredAccess, FileShare dwShareMode, IntPtr lpSecurityAttributes, FileMode dwCreationDisposition, int dwFlagsAndAttributes, IntPtr hTemplateFile)
+        {
+            HostFakes.Record("NativeMethods.CreateFile", lpFileName, dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
+
+            return new SafeFileHandle(new IntPtr(-1), false);
+        }
+
+        internal static bool DestroyIcon(IntPtr hIcon)
+        {
+            HostFakes.Record("NativeMethods.DestroyIcon", hIcon);
+
+            return true;
+        }
+
+        internal static bool DeviceIoControl(SafeFileHandle hDevice, int dwIoControlCode, IntPtr lpInBuffer, int nInBufferSize, IntPtr lpOutBuffer, int nOutBufferSize, out int lpBytesReturned, IntPtr lpOverlapped)
+        {
+            HostFakes.Record("NativeMethods.DeviceIoControl", hDevice, dwIoControlCode, lpInBuffer, nInBufferSize, lpOutBuffer, nOutBufferSize, lpOverlapped);
+            lpBytesReturned = 0;
+
+            return false;
+        }
+
+        internal static int DwmSetWindowAttribute(IntPtr hWnd, int attribute, ref int value, int size)
+        {
+            HostFakes.Record("NativeMethods.DwmSetWindowAttribute", hWnd, attribute, value, size);
+
+            return 0;
+        }
+
+        internal static bool EmptyWorkingSet(IntPtr hProcess)
+        {
+            HostFakes.Record("NativeMethods.EmptyWorkingSet", hProcess);
+
+            return true;
+        }
+
+        internal static IntPtr FindWindow(string lpClassName, string lpWindowName)
+        {
+            HostFakes.Record("NativeMethods.FindWindow", lpClassName, lpWindowName);
+
+            return IntPtr.Zero;
+        }
+
+        internal static bool FlushFileBuffers(SafeFileHandle hFile)
+        {
+            HostFakes.Record("NativeMethods.FlushFileBuffers", hFile);
+
+            return false;
+        }
+
+        internal static IntPtr GetStdHandle(int nStdHandle)
+        {
+            HostFakes.Record("NativeMethods.GetStdHandle", nStdHandle);
+
+            return IntPtr.Zero;
+        }
+
+        internal static uint GetWindowThreadProcessId(IntPtr hWnd, out int lpdwProcessId)
+        {
+            HostFakes.Record("NativeMethods.GetWindowThreadProcessId", hWnd);
+            lpdwProcessId = 0;
+
+            return 0;
+        }
+
+        internal static bool GlobalMemoryStatusEx(Structs.Win.MemoryStatusEx lpBuffer)
+        {
+            HostFakes.Record("NativeMethods.GlobalMemoryStatusEx", lpBuffer);
+
+            var status = Mocker.CreateMemoryStatusEx();
+
+            lpBuffer.AvailPageFile = status.AvailPageFile;
+            lpBuffer.AvailPhys = status.AvailPhys;
+            lpBuffer.MemoryLoad = status.MemoryLoad;
+            lpBuffer.TotalPageFile = status.TotalPageFile;
+            lpBuffer.TotalPhys = status.TotalPhys;
+
+            return true;
+        }
+
+        internal static bool LookupPrivilegeValue(string lpSystemName, string lpName, ref long lpLuid)
+        {
+            HostFakes.Record("NativeMethods.LookupPrivilegeValue", lpSystemName, lpName, lpLuid);
+
+            return true;
+        }
+
+        internal static int NtQuerySystemInformation(int systemInformationClass, IntPtr systemInformation, uint systemInformationLength, out int returnLength)
+        {
+            HostFakes.Record("NativeMethods.NtQuerySystemInformation", systemInformationClass, systemInformation, systemInformationLength);
+            returnLength = 0;
+
+            return -1;
+        }
+
+        internal static int NtSetSystemInformation(int systemInformationClass, IntPtr systemInformation, uint systemInformationLength)
+        {
+            HostFakes.Record("NativeMethods.NtSetSystemInformation", systemInformationClass, systemInformation, systemInformationLength);
+
+            return -1;
+        }
+
+        internal static bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk)
+        {
+            HostFakes.Record("NativeMethods.RegisterHotKey", hWnd, id, fsModifiers, vk);
+
+            return true;
+        }
+
+        internal static int RtlNtStatusToDosError(int ntStatus)
+        {
+            HostFakes.Record("NativeMethods.RtlNtStatusToDosError", ntStatus);
+
+            return Constants.Win.SystemErrorCode.ErrorAccessDenied;
+        }
+
+        internal static bool SetForegroundWindow(IntPtr hWnd)
+        {
+            HostFakes.Record("NativeMethods.SetForegroundWindow", hWnd);
+
+            return true;
+        }
+
+        internal static bool SetSystemFileCacheSize(IntPtr minimumFileCacheSize, IntPtr maximumFileCacheSize, int flags)
+        {
+            HostFakes.Record("NativeMethods.SetSystemFileCacheSize", minimumFileCacheSize, maximumFileCacheSize, flags);
+
+            return false;
+        }
+
+        internal static bool ShowWindowAsync(IntPtr hWnd, int nCmdShow)
+        {
+            HostFakes.Record("NativeMethods.ShowWindowAsync", hWnd, nCmdShow);
+
+            return true;
+        }
+
+        internal static bool UnregisterHotKey(IntPtr hWnd, int id)
+        {
+            HostFakes.Record("NativeMethods.UnregisterHotKey", hWnd, id);
+
+            return true;
+        }
+    }
+}

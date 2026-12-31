@@ -501,42 +501,33 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void Run_WithValidCommand_ReturnsExitCodeZero()
+            public void Run_WithValidCommand_PassesItToProcessRunner()
             {
-                var result = _operatingSystemService.Run(new ProcessStartInfo("cmd.exe", "/c exit 0")
-                {
-                    CreateNoWindow = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false
-                });
+                var startInfo = new ProcessStartInfo("cmd.exe", "/c exit 0");
 
-                Assert.IsNotNull(result);
-                Assert.AreEqual(0, result.ExitCode);
-                Assert.AreEqual(string.Empty, result.Error);
+                _operatingSystemService.Run(startInfo);
+
+                CollectionAssert.Contains(HostFakes.GetCalls("ProcessRunner.Run"), new object[] { startInfo });
             }
 
             [Test]
-            public void Run_WithErrorOutputAndWithoutRedirect_ReturnsExpectedExitCode()
+            public void Run_WithFailedCommand_ReturnsResultOfProcessRunner()
             {
-                var withErr = _operatingSystemService.Run(new ProcessStartInfo("cmd.exe", "/c echo boom 1>&2 & exit 2")
+                var original = ProcessRunner.Result;
+
+                try
                 {
-                    CreateNoWindow = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false
-                });
+                    ProcessRunner.Result = new ProcessResult { Error = "boom", ExitCode = 2 };
 
-                Assert.AreEqual(2, withErr.ExitCode);
-                Assert.IsTrue(withErr.Error.Contains("boom"));
+                    var result = _operatingSystemService.Run(new ProcessStartInfo("cmd.exe", "/c echo boom 1>&2 & exit 2"));
 
-                var noRedirect = _operatingSystemService.Run(new ProcessStartInfo("cmd.exe", "/c exit 0")
+                    Assert.AreEqual(2, result.ExitCode);
+                    Assert.AreEqual("boom", result.Error);
+                }
+                finally
                 {
-                    CreateNoWindow = true,
-                    RedirectStandardError = false,
-                    UseShellExecute = false
-                });
-
-                Assert.AreEqual(0, noRedirect.ExitCode);
-                Assert.IsNull(noRedirect.Error);
+                    ProcessRunner.Result = original;
+                }
             }
         }
 

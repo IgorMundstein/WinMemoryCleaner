@@ -1,0 +1,376 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using Microsoft.Win32;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Net;
+using System.ServiceProcess;
+using System.Windows.Forms;
+using WinMemoryCleaner.Test;
+
+namespace WinMemoryCleaner.Test
+{
+    /// <summary>Records the calls that would have reached the PC. All fakes need this class, and its namespace is one that the check of the Release exe rejects.</summary>
+    internal static class HostFakes
+    {
+        private static readonly List<KeyValuePair<string, object[]>> _calls = new List<KeyValuePair<string, object[]>>();
+
+        /// <summary>Returns the arguments of every call with this name, oldest first.</summary>
+        internal static IList<object[]> GetCalls(string name)
+        {
+            lock (_calls)
+            {
+                return _calls.Where(call => call.Key == name).Select(call => call.Value).ToList();
+            }
+        }
+
+        internal static void Record(string name, params object[] arguments)
+        {
+            lock (_calls)
+            {
+                _calls.Add(new KeyValuePair<string, object[]>(name, arguments));
+            }
+        }
+
+        internal static void Reset()
+        {
+            lock (_calls)
+            {
+                _calls.Clear();
+            }
+
+            ProcessRunner.Result = new ProcessResult();
+            RegistryKey.DeleteAll();
+        }
+    }
+}
+
+// Inside this namespace, these types win over the .NET types of the same name, so production code uses them without a change
+namespace WinMemoryCleaner
+{
+    internal static class EventLog
+    {
+        internal static void WriteEntry(string source, string message, EventLogEntryType type)
+        {
+            HostFakes.Record("EventLog.WriteEntry", source, message, type);
+        }
+    }
+
+    internal sealed class EventLogTraceListener : TraceListener
+    {
+        private readonly string _source;
+
+        internal EventLogTraceListener(string source)
+        {
+            _source = source;
+        }
+
+        public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string message)
+        {
+            switch (eventType)
+            {
+                case TraceEventType.Critical:
+                case TraceEventType.Error:
+                    EventLog.WriteEntry(_source, message, EventLogEntryType.Error);
+                    break;
+
+                case TraceEventType.Warning:
+                    EventLog.WriteEntry(_source, message, EventLogEntryType.Warning);
+                    break;
+
+                default:
+                    EventLog.WriteEntry(_source, message, EventLogEntryType.Information);
+                    break;
+            }
+        }
+
+        public override void Write(string message)
+        {
+            EventLog.WriteEntry(_source, message, EventLogEntryType.Information);
+        }
+
+        public override void WriteLine(string message)
+        {
+            Write(message);
+        }
+    }
+
+    internal static class ManagedInstallerClass
+    {
+        internal static void InstallHelper(string[] args)
+        {
+            HostFakes.Record("ManagedInstallerClass.InstallHelper", (object)args);
+        }
+    }
+
+    public sealed class NotifyIcon : IDisposable
+    {
+        private string _text = string.Empty;
+
+        public event MouseEventHandler MouseUp;
+
+        public ContextMenuStrip ContextMenuStrip { get; set; }
+
+        public Icon Icon { get; set; }
+
+        public string Text
+        {
+            get
+            {
+                return _text;
+            }
+            set
+            {
+                // Same limit as the real icon
+                if (value != null && value.Length > 63)
+                {
+                    throw new ArgumentOutOfRangeException("value");
+                }
+
+                _text = value ?? string.Empty;
+            }
+        }
+
+        public bool Visible { get; set; }
+
+        public void Dispose()
+        {
+        }
+
+        internal void RaiseMouseUp(MouseButtons button)
+        {
+            if (MouseUp != null)
+            {
+                MouseUp(this, new MouseEventArgs(button, 1, 0, 0, 0));
+            }
+        }
+
+        public void ShowBalloonTip(int timeout, string tipTitle, string tipText, ToolTipIcon tipIcon)
+        {
+            HostFakes.Record("NotifyIcon.ShowBalloonTip", timeout, tipTitle, tipText, tipIcon);
+        }
+    }
+
+    internal static class Registry
+    {
+        internal static readonly RegistryKey CurrentUser = new RegistryKey("HKEY_CURRENT_USER", true);
+        internal static readonly RegistryKey LocalMachine = new RegistryKey("HKEY_LOCAL_MACHINE", true);
+    }
+
+    /// <summary>Keeps keys and values in memory, with the rules of the real registry that WMC depends on.</summary>
+    internal sealed class RegistryKey : IDisposable
+    {
+        private static readonly Dictionary<string, Dictionary<string, object>> _keys = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+
+        private readonly string _path;
+        private readonly bool _writable;
+
+        internal RegistryKey(string path, bool writable)
+        {
+            _path = path;
+            _writable = writable;
+        }
+
+        internal RegistryKey CreateSubKey(string subkey)
+        {
+            HostFakes.Record("RegistryKey.CreateSubKey", _path, subkey);
+            EnsureWritable();
+
+            var path = _path + "\\" + subkey;
+
+            lock (_keys)
+            {
+                // The real registry creates missing parent keys too
+                for (var key = path; key.Length > _path.Length; key = key.Substring(0, key.LastIndexOf('\\')))
+                {
+                    if (!_keys.ContainsKey(key))
+                    {
+                        _keys.Add(key, new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase));
+                    }
+                }
+            }
+
+            return new RegistryKey(path, true);
+        }
+
+        internal static void DeleteAll()
+        {
+            lock (_keys)
+            {
+                _keys.Clear();
+            }
+        }
+
+        internal void DeleteSubKey(string subkey, bool throwOnMissingSubKey)
+        {
+            HostFakes.Record("RegistryKey.DeleteSubKey", _path, subkey, throwOnMissingSubKey);
+            EnsureWritable();
+
+            var path = _path + "\\" + subkey;
+
+            lock (_keys)
+            {
+                if (_keys.Keys.Any(key => key.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException("The key has subkeys.");
+                }
+
+                if (!_keys.Remove(path) && throwOnMissingSubKey)
+                {
+                    throw new ArgumentException("The key does not exist.");
+                }
+            }
+        }
+
+        internal void DeleteValue(string name, bool throwOnMissingValue = true)
+        {
+            HostFakes.Record("RegistryKey.DeleteValue", _path, name, throwOnMissingValue);
+            EnsureWritable();
+
+            lock (_keys)
+            {
+                if (!_keys[_path].Remove(name) && throwOnMissingValue)
+                {
+                    throw new ArgumentException("The value does not exist.");
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private void EnsureWritable()
+        {
+            if (!_writable)
+            {
+                throw new UnauthorizedAccessException("The key is open for reading only.");
+            }
+        }
+
+        internal object GetValue(string name, object defaultValue = null)
+        {
+            lock (_keys)
+            {
+                object value;
+
+                return _keys[_path].TryGetValue(name, out value) ? value : defaultValue;
+            }
+        }
+
+        internal string[] GetValueNames()
+        {
+            lock (_keys)
+            {
+                return _keys[_path].Keys.ToArray();
+            }
+        }
+
+        internal RegistryKey OpenSubKey(string name, bool writable = false)
+        {
+            HostFakes.Record("RegistryKey.OpenSubKey", _path, name, writable);
+
+            var path = _path + "\\" + name;
+
+            lock (_keys)
+            {
+                return _keys.ContainsKey(path) ? new RegistryKey(path, writable) : null;
+            }
+        }
+
+        internal void SetValue(string name, object value, RegistryValueKind valueKind = RegistryValueKind.Unknown)
+        {
+            HostFakes.Record("RegistryKey.SetValue", _path, name, value, valueKind);
+            EnsureWritable();
+
+            lock (_keys)
+            {
+                // The real key stores every number except int as text, in the format of the current culture
+                _keys[_path][name] = value is int ? value : value.ToString();
+            }
+        }
+    }
+
+    internal sealed class ServiceController : IDisposable
+    {
+        internal ServiceController(string name)
+        {
+            ServiceName = name;
+        }
+
+        internal string ServiceName { get; private set; }
+
+        internal ServiceControllerStatus Status
+        {
+            get { return ServiceControllerStatus.Stopped; }
+        }
+
+        public void Dispose()
+        {
+        }
+
+        internal static ServiceController[] GetServices()
+        {
+            // If WMC were in this list, WinServiceInstaller.Uninstall would end real programs
+            return new ServiceController[0];
+        }
+
+        internal void Refresh()
+        {
+            HostFakes.Record("ServiceController.Refresh", ServiceName);
+        }
+
+        internal void Start()
+        {
+            HostFakes.Record("ServiceController.Start", ServiceName);
+        }
+    }
+
+    internal static class SystemEvents
+    {
+        internal static event PowerModeChangedEventHandler PowerModeChanged;
+
+        internal static void RaisePowerModeChanged(PowerModes mode)
+        {
+            if (PowerModeChanged != null)
+            {
+                PowerModeChanged(null, new PowerModeChangedEventArgs(mode));
+            }
+        }
+    }
+
+    internal sealed class WebClient : IDisposable
+    {
+        internal event AsyncCompletedEventHandler DownloadFileCompleted
+        {
+            add { HostFakes.Record("WebClient.add_DownloadFileCompleted", value); }
+            remove { HostFakes.Record("WebClient.remove_DownloadFileCompleted", value); }
+        }
+
+        internal event DownloadStringCompletedEventHandler DownloadStringCompleted
+        {
+            add { HostFakes.Record("WebClient.add_DownloadStringCompleted", value); }
+            remove { HostFakes.Record("WebClient.remove_DownloadStringCompleted", value); }
+        }
+
+        public void Dispose()
+        {
+        }
+
+        internal void DownloadFileAsync(Uri address, string fileName, object userToken)
+        {
+            HostFakes.Record("WebClient.DownloadFileAsync", address, fileName, userToken);
+        }
+
+        internal void DownloadStringAsync(Uri address, object userToken)
+        {
+            HostFakes.Record("WebClient.DownloadStringAsync", address, userToken);
+        }
+    }
+}

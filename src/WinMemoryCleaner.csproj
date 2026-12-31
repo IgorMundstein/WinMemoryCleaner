@@ -67,6 +67,20 @@
     <CodeAnalysisRuleSet>AllRules.ruleset</CodeAnalysisRuleSet>
     <NoWarn>CS3001, CS3003</NoWarn>
   </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Test|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Test\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <LangVersion>4</LangVersion>
+    <Prefer32Bit>false</Prefer32Bit>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <CodeAnalysisRuleSet>AllRules.ruleset</CodeAnalysisRuleSet>
+    <NoWarn>CS3001, CS3003</NoWarn>
+  </PropertyGroup>
   <PropertyGroup>
     <ApplicationIcon>Resources\Images\win-memory-cleaner.ico</ApplicationIcon>
   </PropertyGroup>
@@ -136,9 +150,9 @@
     <Compile Include="Interfaces\INotificationService.cs" />
     <Compile Include="Interfaces\IOperatingSystem.cs" />
     <Compile Include="Interfaces\ITheme.cs" />
-    <Compile Include="Interop\NativeMethods.cs" />
-    <Compile Include="Interop\ProcessRunner.cs" />
-    <Compile Include="Interop\ShellInterop.cs" />
+    <Compile Include="Interop\NativeMethods.cs" Condition=" '$(Configuration)' != 'Test' " />
+    <Compile Include="Interop\ProcessRunner.cs" Condition=" '$(Configuration)' != 'Test' " />
+    <Compile Include="Interop\ShellInterop.cs" Condition=" '$(Configuration)' != 'Test' " />
     <Compile Include="Model\Computer.cs" />
     <Compile Include="Model\Hotkey.cs" />
     <Compile Include="Model\Language.cs" />
@@ -157,17 +171,6 @@
     <Compile Include="Service\MemoryService.cs" />
     <Compile Include="Service\NotificationService.cs" />
     <Compile Include="Service\OperatingSystemService.cs" />
-    <Compile Include="Test\CommandTests.cs" />
-    <Compile Include="Test\ConverterTests.cs" />
-    <Compile Include="Test\CoreTests.cs" />
-    <Compile Include="Test\IntegrationTests.cs" />
-    <Compile Include="Test\LocalizationTests.cs" />
-    <Compile Include="Test\Mocker.cs" />
-    <Compile Include="Test\ModelTests.cs" />
-    <Compile Include="Test\ReflectionCoverageTests.cs" />
-    <Compile Include="Test\ServiceTests.cs" />
-    <Compile Include="Test\TestCleanup.cs" />
-    <Compile Include="Test\ViewModelTests.cs" />
     <Compile Include="View\Base\View.cs" />
     <Compile Include="View\Control\TrayIconContextMenuControl.cs">
       <SubType>Component</SubType>
@@ -252,6 +255,24 @@
     <Reference Include="System.Xaml" />
     <Reference Include="System.Xml" />
     <Reference Include="WindowsBase" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)' == 'Test' ">
+    <Compile Include="Test\CommandTests.cs" />
+    <Compile Include="Test\ConverterTests.cs" />
+    <Compile Include="Test\CoreTests.cs" />
+    <Compile Include="Test\Fakes\HostFakes.cs" />
+    <Compile Include="Test\Fakes\NativeMethods.cs" />
+    <Compile Include="Test\Fakes\ProcessRunner.cs" />
+    <Compile Include="Test\Fakes\ShellInterop.cs" />
+    <Compile Include="Test\HostIsolationTests.cs" />
+    <Compile Include="Test\IntegrationTests.cs" />
+    <Compile Include="Test\LocalizationTests.cs" />
+    <Compile Include="Test\Mocker.cs" />
+    <Compile Include="Test\ModelTests.cs" />
+    <Compile Include="Test\ReflectionCoverageTests.cs" />
+    <Compile Include="Test\ServiceTests.cs" />
+    <Compile Include="Test\TestCleanup.cs" />
+    <Compile Include="Test\ViewModelTests.cs" />
     <Reference Include="nunit.framework, Version=2.6.4.14350, Culture=neutral, PublicKeyToken=96d09a1eb7f44a77, processorArchitecture=MSIL">
       <HintPath>packages\NUnit.2.6.4\lib\nunit.framework.dll</HintPath>
     </Reference>

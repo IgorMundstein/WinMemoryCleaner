@@ -36,9 +36,10 @@ If you have a question about the project, please use the **[Question](.github/IS
 1. **Fork** the repo and create your branch from `develop`.
 2. If you have added code that should be tested, please add tests.
 3. Build and run unit tests on Windows with MSBuild and `vstest.console.exe`:
-   - `.github\scripts\invoke-build-and-test.ps1`
-   - `.github\scripts\invoke-build-and-test.ps1 -SkipRestore -SkipTests` (pass `-SkipRestore` only when `src\packages` is already populated)
+   - `.github\scripts\invoke-build-and-test.ps1`: builds and runs the `Test` configuration, then builds `Release` and checks that it has no test code and no unlisted native call
+   - `.github\scripts\invoke-build-and-test.ps1 -SkipRestore -SkipTests`: only builds and checks `Release` (pass `-SkipRestore` only when `src\packages` is already populated)
    - Optional GNU Make wrapper (requires `make.exe` in `PATH`): `make build` / `make test`
+   - Only the `Test` configuration contains the tests. There, the fakes in `src\Test\Fakes` replace native calls, the registry, and the event log, so a test run does not change your PC. New code that reaches the PC needs its fake in the same pull request.
 4. Fill out the PR template and link any related issues.
 
 ### Coding Standards

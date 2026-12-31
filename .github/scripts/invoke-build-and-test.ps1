@@ -14,6 +14,83 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function Assert-ShippedExe {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    Write-Host "Checking $Path for test code and unlisted native calls..."
+
+    # PowerShell 7 cannot load an exe only to inspect it, so Windows PowerShell does it
+    $report = @(& powershell.exe -NoProfile -Command {
+        param([string]$FullPath)
+
+        $ErrorActionPreference = 'Stop'
+        [AppDomain]::CurrentDomain.add_ReflectionOnlyAssemblyResolve({
+            param($source, $request)
+            [Reflection.Assembly]::ReflectionOnlyLoad($request.Name)
+        })
+
+        $assembly = [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes($FullPath))
+
+        foreach ($reference in $assembly.GetReferencedAssemblies()) {
+            "reference $($reference.Name)"
+        }
+
+        foreach ($type in $assembly.GetTypes()) {
+            "type $($type.FullName)"
+
+            foreach ($method in $type.GetMethods([Reflection.BindingFlags]'DeclaredOnly, Instance, NonPublic, Public, Static')) {
+                if ($method.Attributes -band [Reflection.MethodAttributes]::PinvokeImpl) {
+                    $import = $method.GetCustomAttributesData() | Where-Object { $_.AttributeType.Name -eq 'DllImportAttribute' }
+                    $entryPoint = $import.NamedArguments | Where-Object { $_.MemberName -eq 'EntryPoint' }
+                    "native $($import.ConstructorArguments[0].Value -replace '\.dll$', '')!$($entryPoint.TypedValue.Value)"
+                }
+            }
+        }
+    } -args (Resolve-Path -LiteralPath $Path).Path)
+
+    # WMC cannot work without native calls, so a report without them means that the inspection failed
+    $nativeCalls = @($report -like 'native *')
+    if ($LASTEXITCODE -ne 0 -or $nativeCalls.Count -eq 0) {
+        throw "Could not inspect $Path."
+    }
+
+    $allowed = foreach ($line in Get-Content -LiteralPath '.agents\security-allowlist.md' -Encoding UTF8) {
+        if ($line -cmatch '^\|\s*native\s*\|\s*`([^`]+)`\s*\|\s*(?:Allowed|Approved|Remove)\b') {
+            "native $($Matches[1])"
+        }
+    }
+
+    $problems = @($report -match '^(?:reference nunit|type WinMemoryCleaner\.Test\.)') + @($nativeCalls | Where-Object { $allowed -notcontains $_ })
+    if ($problems.Count -gt 0) {
+        # The names can come from a pull request, so a line break in them must not start a workflow command
+        $problems | ForEach-Object { Write-Host "  $($_ -replace '[^\x20-\x7E]', '?')" }
+        throw "$Path must not ship: it has test code or a native call that .agents\security-allowlist.md does not allow ($($problems.Count) problem(s) above)."
+    }
+
+    Write-Host "$Path has no test code, and its $($nativeCalls.Count) native calls are listed."
+}
+
+function Invoke-Build {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$BuildConfiguration
+    )
+
+    $msbuildArgs = @($SolutionPath, '/m', "/p:Configuration=$BuildConfiguration", "/p:Platform=$Platform", '/p:CI=true')
+    if ($DisableSharedCompilation) {
+        $msbuildArgs += '/p:UseSharedCompilation=false'
+    }
+
+    Write-Host "Building $SolutionPath ($BuildConfiguration|$Platform) with $msbuildPath..."
+    & $msbuildPath @msbuildArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "MSBuild failed with exit code $LASTEXITCODE."
+    }
+}
+
 function Resolve-ToolPath {
     param(
         [Parameter(Mandatory = $true)]
@@ -60,43 +137,29 @@ if ([string]::IsNullOrWhiteSpace($msbuildPath)) {
     throw 'MSBuild.exe not found.'
 }
 
-$msbuildArgs = New-Object 'System.Collections.Generic.List[string]'
-$msbuildArgs.Add($SolutionPath)
-$msbuildArgs.Add('/m')
-$msbuildArgs.Add("/p:Configuration=$Configuration")
-$msbuildArgs.Add("/p:Platform=$Platform")
-$msbuildArgs.Add('/p:CI=true')
+if (-not $SkipTests) {
+    Invoke-Build -BuildConfiguration 'Test'
 
-if ($DisableSharedCompilation) {
-    $msbuildArgs.Add('/p:UseSharedCompilation=false')
+    $testAssembly = 'src\bin\Test\WinMemoryCleaner.exe'
+    if (-not (Test-Path -LiteralPath $testAssembly)) {
+        throw "Test assembly not found: $testAssembly"
+    }
+
+    if (-not (Test-Path -LiteralPath $TestAdapterPath)) {
+        throw "NUnitTestAdapter not found at $TestAdapterPath"
+    }
+
+    $vstestPath = Resolve-ToolPath -ExecutableName 'vstest.console.exe' -VsWherePattern '**\TestWindow\vstest.console.exe'
+    if ([string]::IsNullOrWhiteSpace($vstestPath)) {
+        throw 'vstest.console.exe not found.'
+    }
+
+    Write-Host "Running unit tests on $testAssembly with $vstestPath..."
+    & $vstestPath $testAssembly "/TestAdapterPath:$TestAdapterPath" "/Logger:trx;LogFileName=$TrxFileName" "/ResultsDirectory:$ResultsDirectory"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unit tests failed with exit code $LASTEXITCODE."
+    }
 }
 
-Write-Host "Building $SolutionPath ($Configuration|$Platform) with $msbuildPath..."
-& $msbuildPath @msbuildArgs
-if ($LASTEXITCODE -ne 0) {
-    throw "MSBuild failed with exit code $LASTEXITCODE."
-}
-
-if ($SkipTests) {
-    return
-}
-
-$testAssembly = Join-Path 'src\bin' (Join-Path $Configuration 'WinMemoryCleaner.exe')
-if (-not (Test-Path -LiteralPath $testAssembly)) {
-    throw "Test assembly not found: $testAssembly"
-}
-
-if (-not (Test-Path -LiteralPath $TestAdapterPath)) {
-    throw "NUnitTestAdapter not found at $TestAdapterPath"
-}
-
-$vstestPath = Resolve-ToolPath -ExecutableName 'vstest.console.exe' -VsWherePattern '**\TestWindow\vstest.console.exe'
-if ([string]::IsNullOrWhiteSpace($vstestPath)) {
-    throw 'vstest.console.exe not found.'
-}
-
-Write-Host "Running unit tests on $testAssembly with $vstestPath..."
-& $vstestPath $testAssembly "/TestAdapterPath:$TestAdapterPath" "/Logger:trx;LogFileName=$TrxFileName" "/ResultsDirectory:$ResultsDirectory"
-if ($LASTEXITCODE -ne 0) {
-    throw "Unit tests failed with exit code $LASTEXITCODE."
-}
+Invoke-Build -BuildConfiguration $Configuration
+Assert-ShippedExe -Path (Join-Path 'src\bin' (Join-Path $Configuration 'WinMemoryCleaner.exe'))
