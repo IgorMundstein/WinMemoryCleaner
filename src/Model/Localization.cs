@@ -13,13 +13,13 @@ namespace WinMemoryCleaner
         private string _background;
         private string _close, _closeAfterOptimization, _closeToTheNotificationArea, _collapse, _combinedPageList, _combinedPageListDescription, _createStartMenuShortcut;
         private string _dangerLevel;
-        private string _error, _errorAdminPrivilegeRequired, _errorCanNotSaveLog, _errorMemoryAreaOptimizationNotSupported, _errorResetCommand, _everyHour, _exit, _expand;
+        private string _errorAdminPrivilegeRequired, _errorCanNotSaveLog, _errorMemoryAreaOptimizationNotSupported, _errorResetCommand, _everyHour, _exit, _expand;
         private string _free;
         private string _garbageCollector;
         private string _help, _hotkeyIsInUseByOperatingSystem;
         private string _invalid;
         private string _lowMemory;
-        private string _manual, _memoryAreas, _memoryOptimized, _memoryUsage, _minimize, _modifiedFileCache, _modifiedFileCacheDescription, _modifiedPageList, _modifiedPageListDescription;
+        private string _manual, _memoryAreas, _memoryOptimized, _minimize, _modifiedFileCache, _modifiedFileCacheDescription, _modifiedPageList, _modifiedPageListDescription;
         private string _no;
         private string _ok, _optimizationHotkey, _optimize, _optimizeOnMiddleMouseClick, _optimizing;
         private string _physicalMemory, _processExclusionList;
@@ -137,13 +137,6 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
-        public string Error
-        {
-            get { return _error; }
-            private set { _error = value.Capitalize(); }
-        }
-
-        [DataMember]
         public string ErrorAdminPrivilegeRequired
         {
             get { return _errorAdminPrivilegeRequired; }
@@ -253,13 +246,6 @@ namespace WinMemoryCleaner
         {
             get { return _memoryOptimized; }
             private set { _memoryOptimized = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string MemoryUsage
-        {
-            get { return _memoryUsage; }
-            private set { _memoryUsage = value.Capitalize(); }
         }
 
         [DataMember]
