@@ -14,7 +14,7 @@ namespace WinMemoryCleaner
     {
         [DllImport("advapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool AdjustTokenPrivileges(IntPtr tokenHandle, [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, IntPtr previousState, IntPtr returnLength);
+        internal static extern bool AdjustTokenPrivileges(IntPtr tokenHandle, [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, out Structs.Win.TokenPrivileges previousState, out int returnLength);
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -64,11 +64,11 @@ namespace WinMemoryCleaner
 
         [SuppressUnmanagedCodeSecurity]
         [DllImport("ntdll.dll")]
-        internal static extern int NtQuerySystemInformation(int systemInformationClass, IntPtr systemInformation, uint systemInformationLength, out int returnLength);
-
-        [SuppressUnmanagedCodeSecurity]
-        [DllImport("ntdll.dll")]
         internal static extern int NtSetSystemInformation(int systemInformationClass, IntPtr systemInformation, uint systemInformationLength);
+
+        // SafeWaitHandle closes any kernel handle, so no import of CloseHandle is needed
+        [DllImport("kernel32.dll", SetLastError = true)]
+        internal static extern SafeWaitHandle OpenProcess(int dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

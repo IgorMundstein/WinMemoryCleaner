@@ -14,7 +14,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -1389,14 +1388,6 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void SystemMemoryListInformation_HasExpectedMarshalSize()
-            {
-                var size = Marshal.SizeOf(typeof(Structs.Win.SystemMemoryListInformation));
-
-                Assert.AreEqual(22 * IntPtr.Size, size);
-            }
-
-            [Test]
             public void NameOf_WithNullExpression_ThrowsArgumentNullException()
             {
                 Assert.Throws<ArgumentNullException>(() => Helper.NameOf<object>(null));
@@ -1890,27 +1881,6 @@ namespace WinMemoryCleaner.Test
                 Logger.Level = originalLevel;
 
                 Assert.AreEqual(originalLevel, Logger.Level);
-            }
-
-            [Test]
-            public void Log_OptimizationData_IsRedactedAndShortened()
-            {
-                const string message = "Old optimization data";
-
-                var data = Mocker.CreateLogOptimizationData();
-
-                for (var number = 0; number < 30; number++)
-                {
-                    data.MemoryAreas.Add(new LogOptimizationDataMemoryArea { Error = @"C:\Users\Jon\file.txt", Name = "Area" });
-                }
-
-                Logger.Log(new Log(Enums.Log.Levels.Information, message, data));
-
-                var written = GetEvents(message).Single();
-
-                Assert.AreEqual("Test", written.Data["reason"]);
-                Assert.AreEqual(Constants.App.Log.MaxListItems + 1, ((ICollection)written.Data["memoryAreas"]).Count);
-                Assert.IsFalse(written.Json.Contains("Jon"));
             }
 
             [Test]
@@ -3783,7 +3753,7 @@ namespace WinMemoryCleaner.Test
         }
 
         /// <summary>Returns the events whose message starts with this text, oldest first.</summary>
-        private static List<WrittenEvent> GetEvents(string message)
+        internal static List<WrittenEvent> GetEvents(string message)
         {
             return HostFakes.GetCalls("EventLog.WriteEntry")
                 .Select(arguments => new WrittenEvent(arguments))
@@ -3892,7 +3862,7 @@ namespace WinMemoryCleaner.Test
         }
 
         /// <summary>An event as the fake event log got it.</summary>
-        private sealed class WrittenEvent
+        internal sealed class WrittenEvent
         {
             public WrittenEvent(object[] arguments)
             {

@@ -11,7 +11,7 @@ namespace WinMemoryCleaner
     {
         public static class Win
         {
-            /// <summary>Contains information about the combined physical memory (Compressed Memory). Used with SystemCombinePhysicalMemoryInformation (Class 130).</summary>
+            /// <summary>Contains the result of combining identical pages in physical memory. Used with SystemCombinePhysicalMemoryInformation (Class 130).</summary>
             [StructLayout(LayoutKind.Sequential)]
             public struct MemoryCombineInformationEx
             {
@@ -53,25 +53,6 @@ namespace WinMemoryCleaner
                 public IntPtr PeakSizeIncludingTransitionInPages;       // Peak size including transition pages (SIZE_T)
                 public int TransitionRePurposeCount;                    // Number of times pages were repurposed
                 public int Flags;                                       // Flags for the file cache
-            }
-
-            /// <summary>Contains the page counts for various memory lists in the system. Used with SystemMemoryListInformation (Class 80).</summary>
-            [StructLayout(LayoutKind.Sequential)]
-            public struct SystemMemoryListInformation
-            {
-                public IntPtr ZeroPageCount;                // Pages that have been zeroed and are ready for use
-                public IntPtr FreePageCount;                // Pages that are free but contain dirty data
-                public IntPtr ModifiedPageCount;            // Pages that are dirty but not yet written to disk
-                public IntPtr ModifiedNoWritePageCount;     // Pages in the compression store (Combined Memory)
-                public IntPtr BadPageCount;                 // Pages that failed hardware checks
-
-                [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)]
-                public IntPtr[] PageCountByPriority;        // Standby list pages (Priority 0-7)
-
-                [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)]
-                public IntPtr[] RepurposedPagesByPriority;  // Repurposed page counts (Priority 0-7)
-
-                public IntPtr ModifiedPageCountPageFile;    // Pages destined for the PageFile
             }
 
             /// <summary>Contains information about a set of privileges for an access token. Used with AdjustTokenPrivileges.</summary>

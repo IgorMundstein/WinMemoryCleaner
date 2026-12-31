@@ -4,20 +4,25 @@
 
 using Microsoft.Win32.SafeHandles;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
-using System.Text;
 
 namespace WinMemoryCleaner
 {
     public class MemoryService : IMemoryService
     {
+        private const string ApplyStage = "Apply";
+        private const string PrivilegeStage = "Privilege";
+        private const string UnsupportedStage = "Unsupported";
+
         private readonly IOperatingSystem _operatingSystemService;
         private Memory _memory = new Memory(new Structs.Win.MemoryStatusEx());
+        private Enums.Memory.Areas _reportedUnsupportedAreas;
 
         public MemoryService(IOperatingSystem operatingSystemService)
         {
@@ -40,7 +45,7 @@ namespace WinMemoryCleaner
 
                     if (!GetGlobalMemoryStatus(memoryStatusEx, out lastError))
                     {
-                        Logger.Error(new Win32Exception(lastError));
+                        LogMemoryStatusFailure(new Win32Exception(lastError));
                     }
                     else
                     {
@@ -49,7 +54,7 @@ namespace WinMemoryCleaner
                 }
                 catch (Exception e)
                 {
-                    Logger.Error(e);
+                    LogMemoryStatusFailure(e);
                 }
 
                 return _memory;
@@ -68,31 +73,6 @@ namespace WinMemoryCleaner
             var ok = NativeMethods.GlobalMemoryStatusEx(memoryStatusEx);
             lastError = ok ? Constants.Win.SystemErrorCode.ErrorSuccess : Marshal.GetLastWin32Error();
             return ok;
-        }
-
-        protected virtual int QuerySystemMemoryListInformation(out long modifiedNoWritePages)
-        {
-            modifiedNoWritePages = 0;
-            var bufferSize = Marshal.SizeOf(typeof(Structs.Win.SystemMemoryListInformation));
-            var buffer = Marshal.AllocHGlobal(bufferSize);
-
-            try
-            {
-                var returnLength = 0;
-                var result = NativeMethods.NtQuerySystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, buffer, (uint)bufferSize, out returnLength);
-
-                if (result == Constants.Win.SystemErrorCode.ErrorSuccess)
-                {
-                    var info = (Structs.Win.SystemMemoryListInformation)Marshal.PtrToStructure(buffer, typeof(Structs.Win.SystemMemoryListInformation));
-                    modifiedNoWritePages = info.ModifiedNoWritePageCount.ToInt64();
-                }
-
-                return result;
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(buffer);
-            }
         }
 
         protected virtual int SetSystemInformation(int informationClass, IntPtr infoPtr, int infoLength)
@@ -127,9 +107,18 @@ namespace WinMemoryCleaner
                 .ToArray();
         }
 
-        protected virtual SafeFileHandle OpenDriveHandle(string driveLetter)
+        protected virtual SafeFileHandle OpenDriveHandle(string driveLetter, out int lastError)
         {
-            return OpenVolumeHandle(driveLetter);
+            var handle = OpenVolumeHandle(driveLetter);
+            lastError = Marshal.GetLastWin32Error();
+            return handle;
+        }
+
+        protected virtual SafeWaitHandle OpenProcessHandle(int processId, out int lastError)
+        {
+            var handle = NativeMethods.OpenProcess(Constants.Win.Process.QueryLimitedInformation | Constants.Win.Process.SetQuota, false, processId);
+            lastError = Marshal.GetLastWin32Error();
+            return handle;
         }
 
         protected virtual bool FlushDriveBuffers(SafeFileHandle handle, out int lastError)
@@ -142,27 +131,6 @@ namespace WinMemoryCleaner
         protected virtual void ReleaseAppMemory()
         {
             App.ReleaseMemory();
-        }
-
-        internal bool HasCompressedMemory()
-        {
-            try
-            {
-                long pages;
-                var result = QuerySystemMemoryListInformation(out pages);
-
-                if (result == Constants.Win.SystemErrorCode.ErrorSuccess)
-                {
-                    // > 100 MB (Performance check)
-                    return pages * Environment.SystemPageSize > 104857600;
-                }
-
-                return true;
-            }
-            catch
-            {
-                return true;
-            }
         }
 
         internal static SafeFileHandle OpenVolumeHandle(string driveLetter)
@@ -189,671 +157,342 @@ namespace WinMemoryCleaner
             return adjustSucceeded && lastError == Constants.Win.SystemErrorCode.ErrorSuccess;
         }
 
-        protected virtual bool SetIncreasePrivilege(string privilegeName)
+        protected virtual bool AdjustTokenPrivileges(Structs.Win.TokenPrivileges newState, out Structs.Win.TokenPrivileges previousState, out int lastError)
         {
-            var result = false;
-            var lastError = Constants.Win.SystemErrorCode.ErrorSuccess;
-
             using (var current = WindowsIdentity.GetCurrent(TokenAccessLevels.Query | TokenAccessLevels.AdjustPrivileges))
             {
-                Structs.Win.TokenPrivileges newState;
-                newState.Count = 1;
-                newState.Luid = 0L;
-                newState.Attr = Constants.Win.PrivilegeAttribute.Enabled;
-
-                if (NativeMethods.LookupPrivilegeValue(null, privilegeName, ref newState.Luid))
-                {
-                    var adjusted = NativeMethods.AdjustTokenPrivileges(current.Token, false, ref newState, 0, IntPtr.Zero, IntPtr.Zero);
-                    lastError = Marshal.GetLastWin32Error();
-                    result = EvaluatePrivilegeResult(adjusted, lastError);
-                }
-                else
-                {
-                    lastError = Marshal.GetLastWin32Error();
-                }
-
-                if (!result)
-                {
-                    Logger.Error(new Win32Exception(lastError));
-                }
+                int returnLength;
+                var adjusted = NativeMethods.AdjustTokenPrivileges(current.Token, false, ref newState, Marshal.SizeOf(newState), out previousState, out returnLength);
+                lastError = Marshal.GetLastWin32Error();
+                return EvaluatePrivilegeResult(adjusted, lastError);
             }
-
-            return result;
         }
 
-        public void Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
+        public bool Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
         {
             if (areas == Enums.Memory.Areas.None)
             {
-                return;
+                return true;
             }
 
-            var errorRuntime = new TimeSpan();
-            var infoRuntime = new TimeSpan();
-            var optimizationReason = reason.GetString();
-            var stopwatch = new Stopwatch();
-            var value = (byte)0;
+            var data = new LogData { Reason = reason };
+            var exception = default(Exception);
+            var isLowPriority = (areas & Enums.Memory.Areas.StandbyListLowPriority) != 0;
+            var isPartlyFinished = false;
+            var operatingSystem = _operatingSystemService.OperatingSystem;
+            var progress = (byte)0;
+            var stopwatch = Stopwatch.StartNew();
 
-            var error = new LogOptimizationData { Reason = optimizationReason };
-            var info = new LogOptimizationData { Reason = optimizationReason };
-
-            if ((areas & Enums.Memory.Areas.WorkingSet) != 0)
+            // An action returns one result for each part of its area: null if the part was finished, otherwise the failure
+            Action<Enums.Memory.Areas, string, bool, Func<IEnumerable<LogData>>> optimizeArea = (area, name, isSupported, action) =>
             {
-                try
+                if ((areas & area) == 0)
                 {
-                    if (OnOptimizeProgressUpdate != null)
-                    {
-                        value++;
-                        OnOptimizeProgressUpdate(value, Localizer.String.WorkingSet);
-                    }
-
-                    stopwatch.Restart();
-
-                    OptimizeWorkingSet();
-
-                    info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.WorkingSet,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
-                    });
-
-                    infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
+                    return;
                 }
-                catch (Exception e)
-                {
-                    error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.WorkingSet,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
-                        Error = e.GetMessage()
-                    });
 
-                    errorRuntime = errorRuntime.Add(stopwatch.Elapsed);
-                }
-            }
-
-            if ((areas & Enums.Memory.Areas.SystemFileCache) != 0)
-            {
-                try
-                {
-                    if (OnOptimizeProgressUpdate != null)
-                    {
-                        value++;
-                        OnOptimizeProgressUpdate(value, Localizer.String.SystemFileCache);
-                    }
-
-                    stopwatch.Restart();
-
-                    OptimizeSystemFileCache();
-
-                    info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.SystemFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
-                    });
-
-                    infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
-                }
-                catch (Exception e)
-                {
-                    error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.SystemFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
-                        Error = e.GetMessage()
-                    });
-
-                    errorRuntime = errorRuntime.Add(stopwatch.Elapsed);
-                }
-            }
-
-            if ((areas & Enums.Memory.Areas.ModifiedPageList) != 0)
-            {
-                try
-                {
-                    if (OnOptimizeProgressUpdate != null)
-                    {
-                        value++;
-                        OnOptimizeProgressUpdate(value, Localizer.String.ModifiedPageList);
-                    }
-
-                    stopwatch.Restart();
-
-                    OptimizeModifiedPageList();
-
-                    info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.ModifiedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
-                    });
-
-                    infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
-                }
-                catch (Exception e)
-                {
-                    error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.ModifiedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
-                        Error = e.GetMessage()
-                    });
-
-                    errorRuntime = errorRuntime.Add(stopwatch.Elapsed);
-                }
-            }
-
-            if ((areas & (Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.StandbyListLowPriority)) != 0)
-            {
-                var lowPriority = (areas & Enums.Memory.Areas.StandbyListLowPriority) != 0;
-                var standbyList = lowPriority ? Localizer.String.StandbyListLowPriority : Localizer.String.StandbyList;
+                var areaStopwatch = Stopwatch.StartNew();
+                var failures = new List<LogData>();
 
                 try
                 {
-                    if (OnOptimizeProgressUpdate != null)
+                    ReportProgress(++progress, name);
+
+                    if (isSupported)
                     {
-                        value++;
-                        OnOptimizeProgressUpdate(value, standbyList);
-                    }
-
-                    stopwatch.Restart();
-
-                    OptimizeStandbyList(lowPriority);
-
-                    info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = standbyList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
-                    });
-
-                    infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
-                }
-                catch (Exception e)
-                {
-                    error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = standbyList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
-                        Error = e.GetMessage()
-                    });
-
-                    errorRuntime = errorRuntime.Add(stopwatch.Elapsed);
-                }
-            }
-
-            if ((areas & Enums.Memory.Areas.CombinedPageList) != 0)
-            {
-                try
-                {
-                    if (OnOptimizeProgressUpdate != null)
-                    {
-                        value++;
-                        OnOptimizeProgressUpdate(value, Localizer.String.CombinedPageList);
-                    }
-
-                    stopwatch.Restart();
-
-                    OptimizeCombinedPageList();
-
-                    info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.CombinedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
-                    });
-
-                    infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
-                }
-                catch (Exception e)
-                {
-                    error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.CombinedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
-                        Error = e.GetMessage()
-                    });
-
-                    errorRuntime = errorRuntime.Add(stopwatch.Elapsed);
-                }
-            }
-
-            if ((areas & Enums.Memory.Areas.RegistryCache) != 0)
-            {
-                try
-                {
-                    if (OnOptimizeProgressUpdate != null)
-                    {
-                        value++;
-                        OnOptimizeProgressUpdate(value, Localizer.String.RegistryCache);
-                    }
-
-                    stopwatch.Restart();
-
-                    OptimizeRegistryCache();
-
-                    info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.RegistryCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
-                    });
-
-                    infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
-                }
-                catch (Exception e)
-                {
-                    error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.RegistryCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
-                        Error = e.GetMessage()
-                    });
-
-                    errorRuntime = errorRuntime.Add(stopwatch.Elapsed);
-                }
-            }
-
-            if ((areas & Enums.Memory.Areas.ModifiedFileCache) != 0)
-            {
-                try
-                {
-                    if (OnOptimizeProgressUpdate != null)
-                    {
-                        value++;
-                        OnOptimizeProgressUpdate(value, Localizer.String.ModifiedFileCache);
-                    }
-
-                    stopwatch.Restart();
-
-                    OptimizeModifiedFileCache();
-
-                    info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.ModifiedFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
-                    });
-
-                    infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
-                }
-                catch (Exception e)
-                {
-                    error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-                    {
-                        Name = Localizer.String.ModifiedFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
-                        Error = e.GetMessage()
-                    });
-
-                    errorRuntime = errorRuntime.Add(stopwatch.Elapsed);
-                }
-            }
-
-            try
-            {
-                if (OnOptimizeProgressUpdate != null)
-                {
-                    value++;
-                    OnOptimizeProgressUpdate(value, Localizer.String.GarbageCollector);
-                }
-
-                ReleaseAppMemory();
-            }
-            catch
-            {
-            }
-
-            try
-            {
-                if (info.MemoryAreas.Any())
-                {
-                    info.Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", infoRuntime.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture));
-
-                    Logger.Log(new Log(Enums.Log.Levels.Information, Localizer.String.MemoryOptimized, info));
-                }
-
-                if (error.MemoryAreas.Any())
-                {
-                    error.Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", errorRuntime.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture));
-
-                    Logger.Log(new Log(Enums.Log.Levels.Error, Localizer.String.Invalid, error));
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        private void OptimizeCombinedPageList()
-        {
-            if (!_operatingSystemService.OperatingSystem.HasCombinedPageList)
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.CombinedPageList));
-            }
-
-            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
-            }
-
-            if (!HasCompressedMemory())
-            {
-                return;
-            }
-
-            var handle = default(GCHandle);
-
-            try
-            {
-                var memoryCombineInformationEx = new Structs.Win.MemoryCombineInformationEx();
-
-                handle = GCHandle.Alloc(memoryCombineInformationEx, GCHandleType.Pinned);
-
-                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemCombinePhysicalMemoryInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(memoryCombineInformationEx));
-
-                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
-                {
-                    throw new Win32Exception(ConvertNtStatusToDosError(result));
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (handle.IsAllocated)
-                    {
-                        handle.Free();
-                    }
-                }
-                catch (InvalidOperationException)
-                {
-                }
-            }
-        }
-
-        private void OptimizeModifiedFileCache()
-        {
-            if (!_operatingSystemService.OperatingSystem.HasModifiedFileCache)
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.ModifiedFileCache));
-            }
-
-            foreach (var driveName in GetFixedDriveNames())
-            {
-                if (string.IsNullOrWhiteSpace(driveName))
-                {
-                    continue;
-                }
-
-                using (var handle = OpenDriveHandle(driveName))
-                {
-                    if (handle == null || handle.IsInvalid)
-                    {
-                        continue;
-                    }
-
-                    int lastError;
-
-                    if (!FlushDriveBuffers(handle, out lastError))
-                    {
-                        throw new Win32Exception(lastError);
-                    }
-                }
-            }
-        }
-
-        private void OptimizeModifiedPageList()
-        {
-            if (!_operatingSystemService.OperatingSystem.HasModifiedPageList)
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.ModifiedPageList));
-            }
-
-            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
-            }
-
-            var handle = GCHandle.Alloc(Constants.Win.SystemMemoryListCommand.MemoryFlushModifiedList, GCHandleType.Pinned);
-
-            try
-            {
-                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(Constants.Win.SystemMemoryListCommand.MemoryFlushModifiedList));
-
-                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
-                {
-                    throw new Win32Exception(ConvertNtStatusToDosError(result));
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (handle.IsAllocated)
-                    {
-                        handle.Free();
-                    }
-                }
-                catch (InvalidOperationException)
-                {
-                }
-            }
-        }
-
-        private void OptimizeRegistryCache()
-        {
-            if (!_operatingSystemService.OperatingSystem.HasRegistryHive)
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.RegistryCache));
-            }
-
-            var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemRegistryReconciliationInformation, IntPtr.Zero, 0);
-
-            if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
-            {
-                throw new Win32Exception(ConvertNtStatusToDosError(result));
-            }
-        }
-
-        private void OptimizeStandbyList(bool lowPriority = false)
-        {
-            if (!_operatingSystemService.OperatingSystem.HasStandbyList)
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.StandbyList));
-            }
-
-            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
-            }
-
-            object memoryPurgeStandbyList = lowPriority ? Constants.Win.SystemMemoryListCommand.MemoryPurgeLowPriorityStandbyList : Constants.Win.SystemMemoryListCommand.MemoryPurgeStandbyList;
-            var handle = GCHandle.Alloc(memoryPurgeStandbyList, GCHandleType.Pinned);
-
-            try
-            {
-                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(memoryPurgeStandbyList));
-
-                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
-                {
-                    throw new Win32Exception(ConvertNtStatusToDosError(result));
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (handle.IsAllocated)
-                    {
-                        handle.Free();
-                    }
-                }
-                catch (InvalidOperationException)
-                {
-                }
-            }
-        }
-
-        private void OptimizeSystemFileCache()
-        {
-            if (!_operatingSystemService.OperatingSystem.HasSystemFileCache)
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.SystemFileCache));
-            }
-
-            if (!SetIncreasePrivilege(Constants.Win.Privilege.SeIncreaseQuotaName))
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeIncreaseQuotaName));
-            }
-
-            var handle = default(GCHandle);
-
-            try
-            {
-                var systemFileCacheInformation = new Structs.Win.SystemFileCacheInformation
-                {
-                    MinimumWorkingSet = (IntPtr)(-1),
-                    MaximumWorkingSet = (IntPtr)(-1)
-                };
-
-                handle = GCHandle.Alloc(systemFileCacheInformation, GCHandleType.Pinned);
-
-                var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemFileCacheInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(systemFileCacheInformation));
-
-                if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
-                {
-                    throw new Win32Exception(ConvertNtStatusToDosError(result));
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (handle.IsAllocated)
-                    {
-                        handle.Free();
-                    }
-                }
-                catch (InvalidOperationException)
-                {
-                }
-            }
-
-            var fileCacheSize = (IntPtr)(-1);
-            int lastError;
-
-            if (!SetSystemFileCacheSize(fileCacheSize, fileCacheSize, 0, out lastError))
-            {
-                throw new Win32Exception(lastError);
-            }
-        }
-
-        private void OptimizeWorkingSet()
-        {
-            if (!_operatingSystemService.OperatingSystem.HasWorkingSet)
-            {
-                throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorMemoryAreaOptimizationNotSupported, Localizer.String.WorkingSet));
-            }
-
-            var errors = new StringBuilder();
-
-            if (Settings.ProcessExclusionList.Any())
-            {
-                if (!SetIncreasePrivilege(Constants.Win.Privilege.SeDebugName))
-                {
-                    throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeDebugName));
-                }
-
-                var processes = Process.GetProcesses();
-
-                foreach (var process in processes)
-                {
-                    if (process == null)
-                    {
-                        continue;
-                    }
-
-                    using (process)
-                    {
-                        var processName = string.Empty;
-
-                        try
+                        foreach (var result in action())
                         {
-                            processName = process.ProcessName;
-
-                            if (Settings.ProcessExclusionList.Contains(processName, StringComparer.OrdinalIgnoreCase))
+                            if (result != null)
                             {
-                                continue;
+                                failures.Add(result);
                             }
-
-                            int lastError;
-
-                            if (!EmptyProcessWorkingSet(process.Handle, out lastError))
+                            else
                             {
-                                throw new Win32Exception(lastError);
-                            }
-                        }
-                        catch (InvalidOperationException)
-                        {
-                        }
-                        catch (Win32Exception e)
-                        {
-                            if (e.NativeErrorCode != Constants.Win.SystemErrorCode.ErrorAccessDenied)
-                            {
-                                errors.Append(string.Format(Localizer.Culture, "{0}: {1} | ", processName, e.GetMessage()));
+                                isPartlyFinished = true;
                             }
                         }
                     }
+                    else if ((_reportedUnsupportedAreas & area) == 0)
+                    {
+                        _reportedUnsupportedAreas |= area;
+                        failures.Add(new LogData { Stage = UnsupportedStage });
+                    }
+                }
+                catch (Exception e)
+                {
+                    exception = exception ?? e;
+                    failures.Add(new LogData { Stage = "Exception" });
                 }
 
-                if (errors.Length > 3)
+                if (isSupported && failures.Count == 0)
                 {
-                    errors.Remove(errors.Length - 3, 3);
+                    data.Areas |= area;
                 }
+
+                foreach (var failure in failures)
+                {
+                    failure.Area = area;
+                    failure.ElapsedMs = failure.ElapsedMs ?? areaStopwatch.ElapsedMilliseconds;
+                    data.FailedAreas.Add(failure);
+                }
+            };
+
+            optimizeArea(Enums.Memory.Areas.WorkingSet, Localizer.String.WorkingSet, operatingSystem.HasWorkingSet, () => new[] { OptimizeWorkingSet(data) });
+            optimizeArea(Enums.Memory.Areas.SystemFileCache, Localizer.String.SystemFileCache, operatingSystem.HasSystemFileCache, () => new[] { OptimizeSystemFileCache() });
+            optimizeArea(Enums.Memory.Areas.ModifiedPageList, Localizer.String.ModifiedPageList, operatingSystem.HasModifiedPageList, () => new[] { OptimizeModifiedPageList() });
+
+            if (isLowPriority)
+            {
+                optimizeArea(Enums.Memory.Areas.StandbyListLowPriority, Localizer.String.StandbyListLowPriority, operatingSystem.HasStandbyList, () => new[] { OptimizeStandbyList(true) });
             }
             else
             {
-                if (!SetIncreasePrivilege(Constants.Win.Privilege.SeProfSingleProcessName))
-                {
-                    throw new InvalidOperationException(string.Format(Localizer.Culture, Localizer.String.ErrorAdminPrivilegeRequired, Constants.Win.Privilege.SeProfSingleProcessName));
-                }
-
-                var handle = GCHandle.Alloc(Constants.Win.SystemMemoryListCommand.MemoryEmptyWorkingSets, GCHandleType.Pinned);
-
-                try
-                {
-                    var result = SetSystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, handle.AddrOfPinnedObject(), Marshal.SizeOf(Constants.Win.SystemMemoryListCommand.MemoryEmptyWorkingSets));
-
-                    if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
-                    {
-                        var e = new Win32Exception(ConvertNtStatusToDosError(result));
-
-                        if (e != null)
-                        {
-                            if (errors.Length > 0)
-                            {
-                                errors.Append(" | ");
-                            }
-
-                            errors.Append(e.GetMessage());
-                        }
-                    }
-                }
-                finally
-                {
-                    try
-                    {
-                        if (handle.IsAllocated)
-                        {
-                            handle.Free();
-                        }
-                    }
-                    catch (InvalidOperationException)
-                    {
-                    }
-                }
+                optimizeArea(Enums.Memory.Areas.StandbyList, Localizer.String.StandbyList, operatingSystem.HasStandbyList, () => new[] { OptimizeStandbyList() });
             }
 
-            if (errors.Length > 0)
+            optimizeArea(Enums.Memory.Areas.CombinedPageList, Localizer.String.CombinedPageList, operatingSystem.HasCombinedPageList, () => new[] { OptimizeCombinedPageList() });
+            optimizeArea(Enums.Memory.Areas.RegistryCache, Localizer.String.RegistryCache, operatingSystem.HasRegistryHive, () => new[] { OptimizeRegistryCache() });
+            optimizeArea(Enums.Memory.Areas.ModifiedFileCache, Localizer.String.ModifiedFileCache, operatingSystem.HasModifiedFileCache, OptimizeModifiedFileCache);
+
+            try
             {
-                throw new InvalidOperationException(errors.ToString());
+                ReportProgress(++progress, Localizer.String.GarbageCollector);
+                ReleaseAppMemory();
             }
+            catch (Exception e)
+            {
+                Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Optimize, "Memory of WMC not released", new LogData { Stage = "Release" }, e);
+            }
+
+            var isFinished = data.FailedAreas.All(failure => failure.Stage == UnsupportedStage);
+            var isFailed = data.FailedAreas.Any(failure => failure.Stage == PrivilegeStage) || (!isFinished && !isPartlyFinished);
+            var level = isFailed ? Enums.Log.Levels.Error : data.FailedAreas.Any() ? Enums.Log.Levels.Warning : Enums.Log.Levels.Information;
+
+            data.ElapsedMs = stopwatch.ElapsedMilliseconds;
+            Logger.Write(level, Constants.App.EventId.Optimize, isFailed ? "Memory optimization failed" : "Memory optimized", data, exception, "Optimize");
+
+            return isFinished;
+        }
+
+        private LogData FlushDrive(string driveName)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            int lastError;
+
+            using (var handle = OpenDriveHandle(driveName, out lastError))
+            {
+                if (!handle.IsInvalid && FlushDriveBuffers(handle, out lastError))
+                {
+                    return null;
+                }
+
+                return new LogData
+                {
+                    Drive = driveName.TrimEnd('\\'),
+                    ElapsedMs = stopwatch.ElapsedMilliseconds,
+                    Stage = handle.IsInvalid ? "Open" : "Flush",
+                    Win32Error = lastError
+                };
+            }
+        }
+
+        private LogData GetFailure(int ntStatus)
+        {
+            if (ntStatus == Constants.Win.SystemErrorCode.ErrorSuccess)
+            {
+                return null;
+            }
+
+            return new LogData { NtStatus = ntStatus, Stage = ApplyStage, Win32Error = ConvertNtStatusToDosError(ntStatus) };
+        }
+
+        private static void LogMemoryStatusFailure(Exception exception)
+        {
+            Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Monitor, "Memory status not readable", new LogData { Stage = "MemoryStatus" }, exception);
+        }
+
+        private LogData OptimizeCombinedPageList()
+        {
+            return RunWithPrivilege(Constants.Win.Privilege.SeProfSingleProcessName, () => SetSystemInformation(Constants.Win.SystemInformationClass.SystemCombinePhysicalMemoryInformation, new Structs.Win.MemoryCombineInformationEx()));
+        }
+
+        private IEnumerable<LogData> OptimizeModifiedFileCache()
+        {
+            return GetFixedDriveNames().Select(FlushDrive);
+        }
+
+        private LogData OptimizeModifiedPageList()
+        {
+            return RunMemoryListCommand(Constants.Win.SystemMemoryListCommand.MemoryFlushModifiedList);
+        }
+
+        private LogData OptimizeRegistryCache()
+        {
+            return GetFailure(SetSystemInformation(Constants.Win.SystemInformationClass.SystemRegistryReconciliationInformation, IntPtr.Zero, 0));
+        }
+
+        private LogData OptimizeStandbyList(bool lowPriority = false)
+        {
+            return RunMemoryListCommand(lowPriority ? Constants.Win.SystemMemoryListCommand.MemoryPurgeLowPriorityStandbyList : Constants.Win.SystemMemoryListCommand.MemoryPurgeStandbyList);
+        }
+
+        private LogData OptimizeSystemFileCache()
+        {
+            return RunWithPrivilege(Constants.Win.Privilege.SeIncreaseQuotaName, () =>
+            {
+                var fileCacheSize = (IntPtr)(-1);
+                var failure = SetSystemInformation(Constants.Win.SystemInformationClass.SystemFileCacheInformation, new Structs.Win.SystemFileCacheInformation
+                {
+                    MinimumWorkingSet = fileCacheSize,
+                    MaximumWorkingSet = fileCacheSize
+                });
+
+                if (failure != null)
+                {
+                    return failure;
+                }
+
+                int lastError;
+
+                return SetSystemFileCacheSize(fileCacheSize, fileCacheSize, 0, out lastError) ? null : new LogData { Stage = ApplyStage, Win32Error = lastError };
+            });
+        }
+
+        private LogData OptimizeWorkingSet(LogData data)
+        {
+            if (!Settings.ProcessExclusionList.Any())
+            {
+                return RunMemoryListCommand(Constants.Win.SystemMemoryListCommand.MemoryEmptyWorkingSets);
+            }
+
+            return RunWithPrivilege(Constants.Win.Privilege.SeDebugName, () =>
+            {
+                data.SkippedProcesses = TrimProcesses();
+
+                return null;
+            });
+        }
+
+        private void ReportProgress(byte value, string step)
+        {
+            var handler = OnOptimizeProgressUpdate;
+
+            if (handler != null)
+            {
+                handler(value, step);
+            }
+        }
+
+        private LogData RunMemoryListCommand(int command)
+        {
+            return RunWithPrivilege(Constants.Win.Privilege.SeProfSingleProcessName, () => SetSystemInformation(Constants.Win.SystemInformationClass.SystemMemoryListInformation, command));
+        }
+
+        /// <summary>Runs the action with the privilege switched on and restores the previous state afterwards.</summary>
+        private LogData RunWithPrivilege(string privilegeName, Func<LogData> action)
+        {
+            var newState = new Structs.Win.TokenPrivileges { Attr = Constants.Win.PrivilegeAttribute.Enabled, Count = 1 };
+            Structs.Win.TokenPrivileges previousState;
+            int lastError;
+
+            if (!NativeMethods.LookupPrivilegeValue(null, privilegeName, ref newState.Luid))
+            {
+                return new LogData { Stage = PrivilegeStage, Win32Error = Marshal.GetLastWin32Error() };
+            }
+
+            if (!AdjustTokenPrivileges(newState, out previousState, out lastError))
+            {
+                return new LogData { Stage = PrivilegeStage, Win32Error = lastError };
+            }
+
+            try
+            {
+                return action();
+            }
+            finally
+            {
+                // If the privilege was already on, the previous state is empty and this changes nothing
+                if (!AdjustTokenPrivileges(previousState, out newState, out lastError))
+                {
+                    Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Optimize, "Privilege not restored", new LogData { Stage = PrivilegeStage, Win32Error = lastError });
+                }
+            }
+        }
+
+        private LogData SetSystemInformation(int informationClass, object information)
+        {
+            var handle = GCHandle.Alloc(information, GCHandleType.Pinned);
+
+            try
+            {
+                return GetFailure(SetSystemInformation(informationClass, handle.AddrOfPinnedObject(), Marshal.SizeOf(information)));
+            }
+            finally
+            {
+                handle.Free();
+            }
+        }
+
+        private int TrimProcess(int processId)
+        {
+            int lastError;
+
+            using (var handle = OpenProcessHandle(processId, out lastError))
+            {
+                if (!handle.IsInvalid)
+                {
+                    EmptyProcessWorkingSet(handle.DangerousGetHandle(), out lastError);
+                }
+            }
+
+            return lastError;
+        }
+
+        private LogData.ProcessCounts TrimProcesses()
+        {
+            var counts = new LogData.ProcessCounts();
+
+            // Security software distrusts programs that open lsass, because password stealers do that
+            var excludedNames = new HashSet<string>(Settings.ProcessExclusionList, StringComparer.OrdinalIgnoreCase) { Constants.Win.Process.LocalSecurityAuthority };
+
+            foreach (var process in Process.GetProcesses())
+            {
+                using (process)
+                {
+                    // The idle process cannot be opened and would count as ended
+                    if (process.Id == 0)
+                    {
+                        continue;
+                    }
+
+                    if (excludedNames.Contains(process.ProcessName))
+                    {
+                        counts.Excluded++;
+                        continue;
+                    }
+
+                    switch (TrimProcess(process.Id))
+                    {
+                        case Constants.Win.SystemErrorCode.ErrorSuccess:
+                            break;
+
+                        case Constants.Win.SystemErrorCode.ErrorAccessDenied:
+                            counts.AccessDenied++;
+                            break;
+
+                        // OpenProcess fails with this error if the process has ended
+                        case Constants.Win.SystemErrorCode.ErrorInvalidParameter:
+                            counts.Exited++;
+                            break;
+
+                        default:
+                            counts.Failed++;
+                            break;
+                    }
+                }
+            }
+
+            return counts;
         }
     }
 }

@@ -323,20 +323,6 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void LogOptimizationData_ToJsonAndToString_SerializeAllAreas()
-            {
-                var data = Mocker.CreateLogOptimizationData("Manual");
-                var json = Helper.Serialize(data, true);
-                var summary = data.ToString();
-
-                Assert.IsTrue(json.Contains("Manual"));
-                Assert.IsTrue(json.Contains("Access Denied"));
-                Assert.IsTrue(json.Contains("Working Set"));
-                Assert.IsTrue(summary.Contains("Manual"));
-                Assert.IsTrue(summary.Contains("3 area(s)"));
-            }
-
-            [Test]
             public void OperatingSystem_HasHotkeyManager_MatchesVistaOrGreater()
             {
                 var win10 = Mocker.CreateWindows10OS();

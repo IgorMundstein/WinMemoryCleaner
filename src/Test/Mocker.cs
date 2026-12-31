@@ -154,36 +154,6 @@ namespace WinMemoryCleaner.Test
             return new Log(level, message);
         }
 
-        public static LogOptimizationData CreateLogOptimizationData(string reason = "Test")
-        {
-            var data = new LogOptimizationData
-            {
-                Reason = reason,
-                Duration = "1.5 seconds"
-            };
-
-            data.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-            {
-                Name = "Modified Page List",
-                Duration = "0.5 seconds",
-                Error = "Access Denied"
-            });
-
-            data.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-            {
-                Name = "Standby List",
-                Duration = "1.0 seconds"
-            });
-
-            data.MemoryAreas.Add(new LogOptimizationDataMemoryArea
-            {
-                Name = "Working Set",
-                Duration = "0.5 seconds"
-            });
-
-            return data;
-        }
-
         public static Hotkey CreateHotkey
         (
             ModifierKeys modifiers = ModifierKeys.Control | ModifierKeys.Alt,

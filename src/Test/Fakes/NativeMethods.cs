@@ -16,9 +16,11 @@ namespace WinMemoryCleaner
         [ThreadStatic]
         internal static Exception SetDefaultDllDirectoriesError;
 
-        internal static bool AdjustTokenPrivileges(IntPtr tokenHandle, bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, IntPtr previousState, IntPtr returnLength)
+        internal static bool AdjustTokenPrivileges(IntPtr tokenHandle, bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, out Structs.Win.TokenPrivileges previousState, out int returnLength)
         {
-            HostFakes.Record("NativeMethods.AdjustTokenPrivileges", tokenHandle, disableAllPrivileges, newState, bufferLength, previousState, returnLength);
+            HostFakes.Record("NativeMethods.AdjustTokenPrivileges", tokenHandle, disableAllPrivileges, newState, bufferLength);
+            previousState = new Structs.Win.TokenPrivileges();
+            returnLength = 0;
 
             return false;
         }
@@ -113,15 +115,10 @@ namespace WinMemoryCleaner
         {
             HostFakes.Record("NativeMethods.LookupPrivilegeValue", lpSystemName, lpName, lpLuid);
 
+            // Any number will do, as long as each privilege has its own
+            lpLuid = lpName.Length;
+
             return true;
-        }
-
-        internal static int NtQuerySystemInformation(int systemInformationClass, IntPtr systemInformation, uint systemInformationLength, out int returnLength)
-        {
-            HostFakes.Record("NativeMethods.NtQuerySystemInformation", systemInformationClass, systemInformation, systemInformationLength);
-            returnLength = 0;
-
-            return -1;
         }
 
         internal static int NtSetSystemInformation(int systemInformationClass, IntPtr systemInformation, uint systemInformationLength)
@@ -129,6 +126,13 @@ namespace WinMemoryCleaner
             HostFakes.Record("NativeMethods.NtSetSystemInformation", systemInformationClass, systemInformation, systemInformationLength);
 
             return -1;
+        }
+
+        internal static SafeWaitHandle OpenProcess(int dwDesiredAccess, bool bInheritHandle, int dwProcessId)
+        {
+            HostFakes.Record("NativeMethods.OpenProcess", dwDesiredAccess, bInheritHandle, dwProcessId);
+
+            return new SafeWaitHandle(IntPtr.Zero, false);
         }
 
         internal static bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk)

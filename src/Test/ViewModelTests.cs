@@ -861,9 +861,11 @@ namespace WinMemoryCleaner.Test
 
                 public event Action<byte, string> OnOptimizeProgressUpdate;
 
-                public void Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
+                public bool Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
                 {
                     RaiseProgress(1, "Step 1");
+
+                    return true;
                 }
 
                 public void RaiseProgress(byte value, string step)

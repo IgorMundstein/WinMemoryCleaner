@@ -168,6 +168,13 @@ namespace WinMemoryCleaner
                 public const int Enabled = 2;
             }
 
+            public static class Process
+            {
+                public const string LocalSecurityAuthority = "lsass";
+                public const int QueryLimitedInformation = 4096; // 0x1000 - PROCESS_QUERY_LIMITED_INFORMATION (winnt.h)
+                public const int SetQuota = 256; // 0x0100 - PROCESS_SET_QUOTA (winnt.h)
+            }
+
             public static class Protocol
             {
                 public const SecurityProtocolType Tls12 = (SecurityProtocolType)3072; // 0xC00 - TLS 1.2
@@ -181,6 +188,7 @@ namespace WinMemoryCleaner
             public static class SystemErrorCode
             {
                 public const int ErrorAccessDenied = 5; // (ERROR_ACCESS_DENIED) Access is denied
+                public const int ErrorInvalidParameter = 87; // (ERROR_INVALID_PARAMETER, winerror.h) The parameter is incorrect
                 public const int ErrorSuccess = 0; // (ERROR_SUCCESS) The operation completed successfully
             }
 

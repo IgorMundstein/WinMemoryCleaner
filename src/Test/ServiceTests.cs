@@ -5,11 +5,13 @@
 using Microsoft.Win32.SafeHandles;
 using NUnit.Framework;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Input;
 
@@ -20,11 +22,35 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class MemoryServiceTests
         {
+            private const int AccessDeniedStatus = unchecked((int)0xC0000022); // STATUS_ACCESS_DENIED (ntstatus.h)
+            private const Enums.Memory.Areas AllAreas = Enums.Memory.Areas.CombinedPageList |
+                Enums.Memory.Areas.ModifiedFileCache |
+                Enums.Memory.Areas.ModifiedPageList |
+                Enums.Memory.Areas.RegistryCache |
+                Enums.Memory.Areas.StandbyList |
+                Enums.Memory.Areas.SystemFileCache |
+                Enums.Memory.Areas.WorkingSet;
+
             private readonly IMemoryService _memoryService;
+            private List<string> _savedExclusions;
 
             public MemoryServiceTests()
             {
                 _memoryService = new MemoryService(new OperatingSystemService());
+            }
+
+            [SetUp]
+            public void SetUp()
+            {
+                _savedExclusions = Settings.ProcessExclusionList.ToList();
+                Settings.ProcessExclusionList.Clear();
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                Settings.ProcessExclusionList.Clear();
+                Settings.ProcessExclusionList.UnionWith(_savedExclusions);
             }
 
             [Test]
@@ -163,22 +189,372 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void HasCompressedMemory_CoversThresholdFailOpenAndExceptionPaths()
+            public void Memory_RepeatedFailure_WritesOneError()
+            {
+                // No other test may use this error code, because the logger only counts a failure that it knows
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    GlobalMemoryStatusError = 1450,
+                    GlobalMemoryStatusResult = false
+                };
+
+                var written = GetOnlyEvent(() =>
+                {
+                    Assert.IsNotNull(service.Memory);
+                    Assert.IsNotNull(service.Memory);
+                });
+
+                Assert.AreEqual(400, written.Id);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual(1450, written.Data["Win32Error"]);
+            }
+
+            [Test]
+            public void Optimize_AllAreasFail_WritesOneError()
+            {
+                var isFinished = true;
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    FlushDriveBehavior = drive => 1117,
+                    SetSystemInfoBehavior = informationClass => AccessDeniedStatus
+                };
+
+                var written = GetOnlyEvent(() => isFinished = service.Optimize(Enums.Memory.Optimization.Reason.LowMemory, AllAreas));
+
+                Assert.IsFalse(isFinished);
+                Assert.AreEqual(500, written.Id);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual("Memory optimization failed", written.Message);
+                Assert.IsFalse(written.Data.ContainsKey("Areas"));
+                CollectionAssert.AreEqual(new[]
+                {
+                    "WorkingSet 0xC0000022 Apply 5",
+                    "SystemFileCache 0xC0000022 Apply 5",
+                    "ModifiedPageList 0xC0000022 Apply 5",
+                    "StandbyList 0xC0000022 Apply 5",
+                    "CombinedPageList 0xC0000022 Apply 5",
+                    "RegistryCache 0xC0000022 Apply 5",
+                    "ModifiedFileCache C: Flush 1117"
+                }, GetFailures(written));
+            }
+
+            [Test]
+            public void Optimize_AllAreasSucceed_WritesOneInformation()
+            {
+                var isFinished = false;
+                var service = new TestableMemoryService(CreateFullOs());
+
+                var written = GetOnlyEvent(() => isFinished = service.Optimize(Enums.Memory.Optimization.Reason.Schedule, AllAreas));
+
+                Assert.IsTrue(isFinished);
+                Assert.AreEqual(500, written.Id);
+                Assert.AreEqual(EventLogEntryType.Information, written.Type);
+                Assert.AreEqual("Memory optimized", written.Message);
+                Assert.AreEqual("Optimize", written.Log["method"]);
+                Assert.AreEqual("Schedule", written.Data["Reason"]);
+                Assert.IsTrue(written.Data.ContainsKey("ElapsedMs"));
+                Assert.IsFalse(written.Data.ContainsKey("SkippedProcesses"));
+                CollectionAssert.AreEqual(new[] { "CombinedPageList", "ModifiedFileCache", "ModifiedPageList", "RegistryCache", "StandbyList", "SystemFileCache", "WorkingSet" }, (IEnumerable)written.Data["Areas"]);
+                CollectionAssert.IsEmpty(GetFailures(written));
+            }
+
+            [TestCase(false)]
+            [TestCase(true)]
+            public void Optimize_Always_RestoresPrivileges(bool hasExclusions)
+            {
+                if (hasExclusions)
+                {
+                    Settings.ProcessExclusionList.Add("wininit");
+                }
+
+                var behaviors = new Func<int, int>[]
+                {
+                    value => Constants.Win.SystemErrorCode.ErrorSuccess,
+                    value => AccessDeniedStatus,
+                    value => { throw new InvalidOperationException("Simulated failure"); }
+                };
+
+                foreach (var behavior in behaviors)
+                {
+                    var service = new TestableMemoryService(CreateFullOs())
+                    {
+                        EmptyWorkingSetBehavior = behavior,
+                        OpenProcessBehavior = processId => Constants.Win.SystemErrorCode.ErrorSuccess,
+                        SetSystemInfoBehavior = behavior
+                    };
+
+                    service.Optimize(Enums.Memory.Optimization.Reason.Manual, AllAreas);
+
+                    CollectionAssert.IsEmpty(service.EnabledPrivileges);
+                    CollectionAssert.AreEqual(new[] { "SetSystemInformation 155" }, service.CallsWithoutPrivilege);
+
+                    // On and off once for each of the five areas that need a privilege, and not for each process
+                    Assert.AreEqual(10, service.PrivilegeChanges);
+                }
+            }
+
+            [Test]
+            public void Optimize_CombinedPageList_RunsWithoutPageCheck()
             {
                 var service = new TestableMemoryService(CreateFullOs());
 
-                service.QueryListResult = Constants.Win.SystemErrorCode.ErrorSuccess;
-                service.QueryListPages = 10;
-                Assert.IsFalse(service.HasCompressedMemory());
+                Assert.IsTrue(service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.CombinedPageList));
+                CollectionAssert.AreEqual(new[] { 130 }, service.SystemInfoClassesCalled);
+            }
 
-                service.QueryListPages = (104857600L / Environment.SystemPageSize) + 1;
-                Assert.IsTrue(service.HasCompressedMemory());
+            [Test]
+            public void Optimize_CombinedPageListFails_LogsNtStatus()
+            {
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    SetSystemInfoBehavior = informationClass => unchecked((int)0xC0000061) // STATUS_PRIVILEGE_NOT_HELD (ntstatus.h)
+                };
 
-                service.QueryListResult = unchecked((int)0xC0000022);
-                Assert.IsTrue(service.HasCompressedMemory());
+                var written = GetOnlyEvent(() => service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.CombinedPageList));
 
-                service.ThrowOnQueryList = true;
-                Assert.IsTrue(service.HasCompressedMemory());
+                CollectionAssert.AreEqual(new[] { "CombinedPageList 0xC0000061 Apply 5" }, GetFailures(written));
+            }
+
+            [TestCase(Enums.Memory.Areas.ModifiedPageList, 3)]
+            [TestCase(Enums.Memory.Areas.StandbyList, 4)]
+            [TestCase(Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.StandbyListLowPriority, 5)]
+            [TestCase(Enums.Memory.Areas.StandbyListLowPriority, 5)]
+            [TestCase(Enums.Memory.Areas.WorkingSet, 2)]
+            public void Optimize_MemoryList_SendsItsCommand(Enums.Memory.Areas areas, int command)
+            {
+                var service = new TestableMemoryService(CreateFullOs());
+
+                service.Optimize(Enums.Memory.Optimization.Reason.Manual, areas);
+
+                CollectionAssert.AreEqual(new[] { command }, service.MemoryListCommands);
+            }
+
+            [Test]
+            public void Optimize_OneDriveFails_FlushesOthers()
+            {
+                var isFinished = true;
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    FixedDrives = new[] { "C:\\", "D:\\", "E:\\", "F:\\" },
+                    FlushDriveBehavior = drive => drive == 'E' ? 1117 : Constants.Win.SystemErrorCode.ErrorSuccess,
+                    OpenDriveBehavior = drive => drive == 'D' ? 2 : Constants.Win.SystemErrorCode.ErrorSuccess
+                };
+
+                var written = GetOnlyEvent(() => isFinished = service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.ModifiedFileCache));
+
+                Assert.IsFalse(isFinished);
+                CollectionAssert.AreEqual(new[] { 'C', 'E', 'F' }, service.FlushedDrives);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.IsFalse(written.Data.ContainsKey("Areas"));
+                CollectionAssert.AreEqual(new[] { "ModifiedFileCache D: Open 2", "ModifiedFileCache E: Flush 1117" }, GetFailures(written));
+                CollectionAssert.AreEqual(new[] { "Area", "Drive", "ElapsedMs", "Stage", "Win32Error" }, ((IEnumerable)written.Data["FailedAreas"]).Cast<Dictionary<string, object>>().First().Keys);
+            }
+
+            [Test]
+            public void Optimize_Privilege_AsksWindowsForPreviousState()
+            {
+                var count = HostFakes.GetCalls("NativeMethods.AdjustTokenPrivileges").Count;
+
+                new MemoryService(new StubOperatingSystemService(CreateFullOs())).Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.ModifiedPageList);
+
+                var arguments = HostFakes.GetCalls("NativeMethods.AdjustTokenPrivileges").Skip(count).Single();
+                var newState = (Structs.Win.TokenPrivileges)arguments[2];
+
+                Assert.AreEqual(false, arguments[1]);
+                Assert.AreEqual(1, newState.Count);
+                Assert.AreEqual(2, newState.Attr);
+
+                // The call fails if the buffer has no room for the previous state of one privilege
+                Assert.AreEqual(16, arguments[3]);
+            }
+
+            [Test]
+            public void Optimize_PrivilegeMissing_WritesError()
+            {
+                var isFinished = true;
+                var service = new TestableMemoryService(CreateFullOs()) { PrivilegeResult = false };
+
+                var written = GetOnlyEvent(() => isFinished = service.Optimize(Enums.Memory.Optimization.Reason.Manual, AllAreas));
+
+                Assert.IsFalse(isFinished);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                CollectionAssert.AreEqual(new[] { "ModifiedFileCache", "RegistryCache" }, (IEnumerable)written.Data["Areas"]);
+                CollectionAssert.AreEqual(new[] { 155 }, service.SystemInfoClassesCalled);
+                CollectionAssert.AreEqual(new[]
+                {
+                    "WorkingSet Privilege 1300",
+                    "SystemFileCache Privilege 1300",
+                    "ModifiedPageList Privilege 1300",
+                    "StandbyList Privilege 1300",
+                    "CombinedPageList Privilege 1300"
+                }, GetFailures(written));
+            }
+
+            [Test]
+            public void Optimize_PrivilegeNotRestored_StillFinishes()
+            {
+                var service = new TestableMemoryService(CreateFullOs());
+
+                service.SetSystemInfoBehavior = informationClass =>
+                {
+                    service.PrivilegeResult = false;
+
+                    return Constants.Win.SystemErrorCode.ErrorSuccess;
+                };
+
+                Assert.IsTrue(service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.ModifiedPageList));
+            }
+
+            [Test]
+            public void Optimize_PrivilegeWasOn_StaysOn()
+            {
+                var luid = 0L;
+                var service = new TestableMemoryService(CreateFullOs());
+
+                NativeMethods.LookupPrivilegeValue(null, Constants.Win.Privilege.SeProfSingleProcessName, ref luid);
+                service.EnabledPrivileges.Add(luid);
+
+                service.Optimize(Enums.Memory.Optimization.Reason.Manual, AllAreas);
+
+                CollectionAssert.AreEqual(new[] { luid }, service.EnabledPrivileges);
+            }
+
+            [Test]
+            public void Optimize_ProcessesNotTrimmed_AreOnlyCounted()
+            {
+                var isFinished = false;
+                var denied = GetProcessIds("System").First();
+                var excluded = GetProcessIds("lsass").Concat(GetProcessIds("wininit"));
+                var exited = GetProcessIds("services").First();
+                var failed = GetProcessIds("csrss").First();
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    EmptyWorkingSetBehavior = processId => processId == failed ? 1450 : Constants.Win.SystemErrorCode.ErrorSuccess,
+                    OpenProcessBehavior = processId => processId == denied ? 5 : processId == exited ? 87 : Constants.Win.SystemErrorCode.ErrorSuccess
+                };
+
+                Settings.ProcessExclusionList.Add("wininit");
+
+                var written = GetOnlyEvent(() => isFinished = service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.WorkingSet));
+                var counts = (Dictionary<string, object>)written.Data["SkippedProcesses"];
+
+                Assert.IsTrue(isFinished);
+                Assert.AreEqual(EventLogEntryType.Information, written.Type);
+                Assert.AreEqual(1, counts["AccessDenied"]);
+                Assert.AreEqual(excluded.Count(), counts["Excluded"]);
+                Assert.AreEqual(1, counts["Exited"]);
+                Assert.AreEqual(1, counts["Failed"]);
+            }
+
+            [Test]
+            public void Optimize_SomeAreasFail_WritesOneWarning()
+            {
+                var isFinished = true;
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    SetSystemInfoBehavior = informationClass => informationClass == 80 ? AccessDeniedStatus : Constants.Win.SystemErrorCode.ErrorSuccess
+                };
+
+                var written = GetOnlyEvent(() => isFinished = service.Optimize(Enums.Memory.Optimization.Reason.Manual, AllAreas));
+
+                Assert.IsFalse(isFinished);
+                Assert.AreEqual(500, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual("Memory optimized", written.Message);
+                CollectionAssert.AreEqual(new[] { "CombinedPageList", "ModifiedFileCache", "RegistryCache", "SystemFileCache" }, (IEnumerable)written.Data["Areas"]);
+                CollectionAssert.AreEqual(new[] { "WorkingSet 0xC0000022 Apply 5", "ModifiedPageList 0xC0000022 Apply 5", "StandbyList 0xC0000022 Apply 5" }, GetFailures(written));
+            }
+
+            [Test]
+            public void Optimize_SystemFileCache_PassesFlushValueToBothCalls()
+            {
+                var service = new TestableMemoryService(CreateFullOs());
+
+                Assert.IsTrue(service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.SystemFileCache));
+                Assert.AreEqual((IntPtr)(-1), service.FileCacheInformation.MinimumWorkingSet);
+                Assert.AreEqual((IntPtr)(-1), service.FileCacheInformation.MaximumWorkingSet);
+                Assert.IsTrue(service.SetSystemFileCacheSizeCalled);
+
+                service.SetSystemFileCacheSizeError = 1314;
+                service.SetSystemFileCacheSizeResult = false;
+
+                var written = GetOnlyEvent(() => service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.SystemFileCache));
+
+                CollectionAssert.AreEqual(new[] { "SystemFileCache Apply 1314" }, GetFailures(written));
+            }
+
+            [Test]
+            public void Optimize_UnexpectedException_IsLoggedAndOthersContinue()
+            {
+                var isFinished = true;
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    SetSystemInfoBehavior = informationClass =>
+                    {
+                        if (informationClass == 130)
+                        {
+                            throw new EntryPointNotFoundException("Simulated failure");
+                        }
+
+                        return Constants.Win.SystemErrorCode.ErrorSuccess;
+                    }
+                };
+
+                var written = GetOnlyEvent(() => isFinished = service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache));
+
+                Assert.IsFalse(isFinished);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual("EntryPointNotFoundException", written.Data["ErrorType"]);
+                CollectionAssert.AreEqual(new[] { "RegistryCache" }, (IEnumerable)written.Data["Areas"]);
+                CollectionAssert.AreEqual(new[] { "CombinedPageList Exception" }, GetFailures(written));
+            }
+
+            [Test]
+            public void Optimize_UnsupportedAreas_AreSkippedAndReportedOnce()
+            {
+                const Enums.Memory.Areas areas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyList;
+
+                var results = new List<bool>();
+                var service = new TestableMemoryService(Mocker.CreateWindows7OS());
+                var steps = 0;
+
+                service.OnOptimizeProgressUpdate += (value, step) => steps++;
+
+                var first = GetOnlyEvent(() => results.Add(service.Optimize(Enums.Memory.Optimization.Reason.Schedule, areas)));
+                var second = GetOnlyEvent(() => results.Add(service.Optimize(Enums.Memory.Optimization.Reason.Schedule, areas)));
+
+                Assert.AreEqual(EventLogEntryType.Warning, first.Type);
+                CollectionAssert.AreEqual(new[] { "StandbyList" }, (IEnumerable)first.Data["Areas"]);
+                CollectionAssert.AreEqual(new[] { "CombinedPageList Unsupported", "RegistryCache Unsupported" }, GetFailures(first));
+                Assert.AreEqual(EventLogEntryType.Information, second.Type);
+                CollectionAssert.AreEqual(new[] { "StandbyList" }, (IEnumerable)second.Data["Areas"]);
+                CollectionAssert.IsEmpty(GetFailures(second));
+                CollectionAssert.AreEqual(new[] { true, true }, results);
+                CollectionAssert.AreEqual(new[] { 80, 80 }, service.SystemInfoClassesCalled);
+
+                // The window counts every selected area, plus the last step for WMC itself
+                Assert.AreEqual(8, steps);
+            }
+
+            [Test]
+            public void Optimize_WorkingSet_SkipsLsassAndLimitsRights()
+            {
+                var count = HostFakes.GetCalls("NativeMethods.OpenProcess").Count;
+                var service = new TestableMemoryService(CreateFullOs());
+
+                Settings.ProcessExclusionList.Add("wininit");
+
+                service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.WorkingSet);
+
+                var calls = HostFakes.GetCalls("NativeMethods.OpenProcess").Skip(count).ToList();
+                var processIds = calls.Select(arguments => (int)arguments[2]).ToList();
+
+                CollectionAssert.IsSubsetOf(GetProcessIds("services"), processIds);
+                CollectionAssert.IsEmpty(processIds.Intersect(GetProcessIds("lsass")));
+                CollectionAssert.IsEmpty(processIds.Intersect(GetProcessIds("wininit")));
+                CollectionAssert.DoesNotContain(processIds, 0); // The idle process
+                CollectionAssert.AreEqual(new[] { 0x1100 }, calls.Select(arguments => (int)arguments[0]).Distinct());
+                Assert.IsFalse(calls.Any(arguments => (bool)arguments[1]));
             }
 
             [Test]
@@ -192,9 +568,7 @@ namespace WinMemoryCleaner.Test
 
                     var service = new TestableMemoryService(CreateFullOs())
                     {
-                        QueryListResult = Constants.Win.SystemErrorCode.ErrorSuccess,
-                        QueryListPages = (104857600L / Environment.SystemPageSize) + 100,
-                        FixedDrives = new[] { string.Empty, "C:\\", "D:\\", "E:\\" }
+                        FixedDrives = new[] { "C:\\", "D:\\" }
                     };
 
                     var steps = new List<string>();
@@ -217,15 +591,7 @@ namespace WinMemoryCleaner.Test
                     Assert.IsTrue(service.SystemInfoClassesCalled.Contains(Constants.Win.SystemInformationClass.SystemMemoryListInformation));
                     Assert.IsTrue(service.SystemInfoClassesCalled.Contains(Constants.Win.SystemInformationClass.SystemRegistryReconciliationInformation));
                     Assert.IsTrue(service.SetSystemFileCacheSizeCalled);
-                    Assert.IsTrue(service.FlushDriveBuffersCount > 0);
-
-                    // Low-priority standby list path + CombinedPageList skipped when below compressed memory threshold
-                    service.SystemInfoClassesCalled.Clear();
-                    service.QueryListPages = 1;
-                    service.Optimize(Enums.Memory.Optimization.Reason.Schedule, Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.CombinedPageList);
-
-                    Assert.IsFalse(service.SystemInfoClassesCalled.Contains(Constants.Win.SystemInformationClass.SystemCombinePhysicalMemoryInformation));
-                    Assert.IsTrue(service.SystemInfoClassesCalled.Contains(Constants.Win.SystemInformationClass.SystemMemoryListInformation));
+                    CollectionAssert.AreEqual(new[] { 'C', 'D' }, service.FlushedDrives);
                 }
                 finally
                 {
@@ -244,7 +610,7 @@ namespace WinMemoryCleaner.Test
 
                 service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.ModifiedFileCache);
 
-                Assert.AreEqual(1, service.FlushDriveBuffersCount);
+                CollectionAssert.AreEqual(new[] { 'C' }, service.FlushedDrives);
                 CollectionAssert.IsEmpty(HostFakes.GetCalls("NativeMethods.DeviceIoControl"));
             }
 
@@ -269,9 +635,8 @@ namespace WinMemoryCleaner.Test
                     var deniedService = new TestableMemoryService(CreateFullOs())
                     {
                         PrivilegeResult = false,
-                        SetSystemInfoResult = unchecked((int)0xC0000022),
-                        FlushDriveResult = false,
-                        FlushDriveError = Constants.Win.SystemErrorCode.ErrorAccessDenied,
+                        SetSystemInfoBehavior = informationClass => AccessDeniedStatus,
+                        FlushDriveBehavior = drive => Constants.Win.SystemErrorCode.ErrorAccessDenied,
                         ThrowOnReleaseMemory = true
                     };
                     Assert.DoesNotThrow(() => deniedService.Optimize(Enums.Memory.Optimization.Reason.LowMemory, allAreas));
@@ -280,32 +645,31 @@ namespace WinMemoryCleaner.Test
                     var ntErrorService = new TestableMemoryService(CreateFullOs())
                     {
                         PrivilegeResult = true,
-                        QueryListResult = Constants.Win.SystemErrorCode.ErrorSuccess,
-                        QueryListPages = (104857600L / Environment.SystemPageSize) + 100,
-                        SetSystemInfoResult = unchecked((int)0xC0000022),
-                        FlushDriveResult = false,
-                        FlushDriveError = 87
+                        SetSystemInfoBehavior = informationClass => AccessDeniedStatus,
+                        FlushDriveBehavior = drive => 87
                     };
                     Assert.DoesNotThrow(() => ntErrorService.Optimize(Enums.Memory.Optimization.Reason.Manual, allAreas));
-                    Assert.IsTrue(ntErrorService.ConvertedNtStatuses.Contains(unchecked((int)0xC0000022)));
+                    Assert.IsTrue(ntErrorService.ConvertedNtStatuses.Contains(AccessDeniedStatus));
 
                     // 3. SystemFileCache NtSetSystemInformation succeeds, SetSystemFileCacheSize fails
                     var cacheFailService = new TestableMemoryService(CreateFullOs())
                     {
-                        SetSystemInfoResult = Constants.Win.SystemErrorCode.ErrorSuccess,
                         SetSystemFileCacheSizeResult = false,
                         SetSystemFileCacheSizeError = Constants.Win.SystemErrorCode.ErrorAccessDenied
                     };
                     Assert.DoesNotThrow(() => cacheFailService.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.SystemFileCache));
 
                     // 4. WorkingSet with ProcessExclusionList: privilege denied, then granted with mixed AccessDenied & non-AccessDenied errors
+                    var systemId = GetProcessIds("System").First();
+
                     Settings.ProcessExclusionList.Add("wmc_nonexistent_exclusion_test");
                     Assert.DoesNotThrow(() => deniedService.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.WorkingSet));
 
                     var exclusionService = new TestableMemoryService(CreateFullOs())
                     {
                         PrivilegeResult = true,
-                        EmptyWorkingSetBehavior = callIndex => callIndex == 1 ? 87 : Constants.Win.SystemErrorCode.ErrorAccessDenied
+                        EmptyWorkingSetBehavior = processId => processId == systemId ? 87 : Constants.Win.SystemErrorCode.ErrorAccessDenied,
+                        OpenProcessBehavior = processId => Constants.Win.SystemErrorCode.ErrorSuccess
                     };
                     Assert.DoesNotThrow(() => exclusionService.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.WorkingSet));
                 }
@@ -317,6 +681,50 @@ namespace WinMemoryCleaner.Test
                         Settings.ProcessExclusionList.Add(name);
                     }
                 }
+            }
+
+            /// <summary>Returns the failed areas of an event as texts of their area, drive, NTSTATUS, stage, and Windows error, if set.</summary>
+            private static string[] GetFailures(CoreTests.WrittenEvent written)
+            {
+                object failedAreas;
+
+                if (!written.Data.TryGetValue("FailedAreas", out failedAreas))
+                {
+                    return new string[0];
+                }
+
+                return ((IEnumerable)failedAreas)
+                    .Cast<Dictionary<string, object>>()
+                    .Select(item => string.Join(" ", item.Where(value => value.Key != "ElapsedMs").Select(value => value.Value)))
+                    .ToArray();
+            }
+
+            /// <summary>Returns the only event that the action writes.</summary>
+            private static CoreTests.WrittenEvent GetOnlyEvent(Action action)
+            {
+                var count = CoreTests.GetEvents(string.Empty).Count;
+
+                action();
+
+                return CoreTests.GetEvents(string.Empty).Skip(count).Single();
+            }
+
+            /// <summary>Returns the IDs of a Windows process that always runs. With containers, it can run more than once.</summary>
+            private static int[] GetProcessIds(string name)
+            {
+                var processIds = Process.GetProcessesByName(name)
+                    .Select(process =>
+                    {
+                        using (process)
+                        {
+                            return process.Id;
+                        }
+                    })
+                    .ToArray();
+
+                CollectionAssert.IsNotEmpty(processIds, name);
+
+                return processIds;
             }
 
             private static OperatingSystem CreateFullOs()
@@ -332,43 +740,94 @@ namespace WinMemoryCleaner.Test
                 };
             }
 
+            /// <summary>Plays the part of Windows. It changes nothing on this PC and records what the service asks for.</summary>
             private sealed class TestableMemoryService : MemoryService
             {
-                private int _emptyWorkingSetCallCount;
-
                 public TestableMemoryService(OperatingSystem os)
                     : base(new StubOperatingSystemService(os))
                 {
-                    GlobalMemoryStatusResult = true;
-                    PrivilegeResult = true;
-                    SetSystemInfoResult = Constants.Win.SystemErrorCode.ErrorSuccess;
-                    SetSystemFileCacheSizeResult = true;
-                    FlushDriveResult = true;
-                    FixedDrives = new[] { "C:\\" };
-                    SystemInfoClassesCalled = new List<int>();
+                    CallsWithoutPrivilege = new List<string>();
                     ConvertedNtStatuses = new List<int>();
+                    EmptyWorkingSetBehavior = processId => Constants.Win.SystemErrorCode.ErrorSuccess;
+                    EnabledPrivileges = new HashSet<long>();
+                    FixedDrives = new[] { "C:\\" };
+                    FlushDriveBehavior = drive => Constants.Win.SystemErrorCode.ErrorSuccess;
+                    FlushedDrives = new List<char>();
+                    GlobalMemoryStatusResult = true;
+                    MemoryListCommands = new List<int>();
+                    OpenDriveBehavior = drive => Constants.Win.SystemErrorCode.ErrorSuccess;
+                    PrivilegeResult = true;
+                    SetSystemFileCacheSizeResult = true;
+                    SetSystemInfoBehavior = informationClass => Constants.Win.SystemErrorCode.ErrorSuccess;
+                    SystemInfoClassesCalled = new List<int>();
                 }
 
-                public bool GlobalMemoryStatusResult { get; set; }
-                public int GlobalMemoryStatusError { get; set; }
-                public bool ThrowOnGlobalMemoryStatus { get; set; }
-                public int QueryListResult { get; set; }
-                public long QueryListPages { get; set; }
-                public bool ThrowOnQueryList { get; set; }
-                public bool PrivilegeResult { get; set; }
-                public int SetSystemInfoResult { get; set; }
-                public bool SetSystemFileCacheSizeResult { get; set; }
-                public int SetSystemFileCacheSizeError { get; set; }
-                public bool SetSystemFileCacheSizeCalled { get; private set; }
-                public Func<int, int> EmptyWorkingSetBehavior { get; set; }
-                public string[] FixedDrives { get; set; }
-                public bool FlushDriveResult { get; set; }
-                public int FlushDriveError { get; set; }
-                public int FlushDriveBuffersCount { get; private set; }
-                public bool ReleaseMemoryCalled { get; private set; }
-                public bool ThrowOnReleaseMemory { get; set; }
-                public List<int> SystemInfoClassesCalled { get; private set; }
+                // Every behavior returns the error code of the call, or zero if the call works
+                public List<string> CallsWithoutPrivilege { get; private set; }
                 public List<int> ConvertedNtStatuses { get; private set; }
+                public Func<int, int> EmptyWorkingSetBehavior { get; set; }
+                public HashSet<long> EnabledPrivileges { get; private set; }
+                public Structs.Win.SystemFileCacheInformation FileCacheInformation { get; private set; }
+                public string[] FixedDrives { get; set; }
+                public Func<char, int> FlushDriveBehavior { get; set; }
+                public List<char> FlushedDrives { get; private set; }
+                public int GlobalMemoryStatusError { get; set; }
+                public bool GlobalMemoryStatusResult { get; set; }
+                public List<int> MemoryListCommands { get; private set; }
+                public Func<char, int> OpenDriveBehavior { get; set; }
+                public Func<int, int> OpenProcessBehavior { get; set; } // Without it, the fake OpenProcess is called
+                public int PrivilegeChanges { get; private set; }
+                public bool PrivilegeResult { get; set; }
+                public bool ReleaseMemoryCalled { get; private set; }
+                public bool SetSystemFileCacheSizeCalled { get; private set; }
+                public int SetSystemFileCacheSizeError { get; set; }
+                public bool SetSystemFileCacheSizeResult { get; set; }
+                public Func<int, int> SetSystemInfoBehavior { get; set; }
+                public List<int> SystemInfoClassesCalled { get; private set; }
+                public bool ThrowOnGlobalMemoryStatus { get; set; }
+                public bool ThrowOnReleaseMemory { get; set; }
+
+                private void RecordWithoutPrivilege(string call)
+                {
+                    if (EnabledPrivileges.Count == 0)
+                    {
+                        CallsWithoutPrivilege.Add(call);
+                    }
+                }
+
+                protected override bool AdjustTokenPrivileges(Structs.Win.TokenPrivileges newState, out Structs.Win.TokenPrivileges previousState, out int lastError)
+                {
+                    previousState = new Structs.Win.TokenPrivileges();
+
+                    if (!PrivilegeResult)
+                    {
+                        lastError = 1300; // ERROR_NOT_ALL_ASSIGNED (winerror.h)
+                        return false;
+                    }
+
+                    lastError = Constants.Win.SystemErrorCode.ErrorSuccess;
+
+                    var isEnabled = newState.Attr == Constants.Win.PrivilegeAttribute.Enabled;
+
+                    // Like Windows, it returns only what it really changes
+                    if (newState.Count > 0 && isEnabled != EnabledPrivileges.Contains(newState.Luid))
+                    {
+                        previousState = newState;
+                        previousState.Attr = isEnabled ? 0 : Constants.Win.PrivilegeAttribute.Enabled;
+                        PrivilegeChanges++;
+
+                        if (isEnabled)
+                        {
+                            EnabledPrivileges.Add(newState.Luid);
+                        }
+                        else
+                        {
+                            EnabledPrivileges.Remove(newState.Luid);
+                        }
+                    }
+
+                    return true;
+                }
 
                 protected override bool GetGlobalMemoryStatus(Structs.Win.MemoryStatusEx memoryStatusEx, out int lastError)
                 {
@@ -381,26 +840,23 @@ namespace WinMemoryCleaner.Test
                     return GlobalMemoryStatusResult;
                 }
 
-                protected override int QuerySystemMemoryListInformation(out long modifiedNoWritePages)
-                {
-                    if (ThrowOnQueryList)
-                    {
-                        throw new InvalidOperationException("Simulated NtQuerySystemInformation failure");
-                    }
-
-                    modifiedNoWritePages = QueryListPages;
-                    return QueryListResult;
-                }
-
-                protected override bool SetIncreasePrivilege(string privilegeName)
-                {
-                    return PrivilegeResult;
-                }
-
                 protected override int SetSystemInformation(int informationClass, IntPtr infoPtr, int infoLength)
                 {
+                    RecordWithoutPrivilege("SetSystemInformation " + informationClass);
                     SystemInfoClassesCalled.Add(informationClass);
-                    return SetSystemInfoResult;
+
+                    if (informationClass == Constants.Win.SystemInformationClass.SystemFileCacheInformation)
+                    {
+                        Assert.AreEqual(Marshal.SizeOf(typeof(Structs.Win.SystemFileCacheInformation)), infoLength);
+                        FileCacheInformation = (Structs.Win.SystemFileCacheInformation)Marshal.PtrToStructure(infoPtr, typeof(Structs.Win.SystemFileCacheInformation));
+                    }
+                    else if (informationClass == Constants.Win.SystemInformationClass.SystemMemoryListInformation)
+                    {
+                        Assert.AreEqual(sizeof(int), infoLength);
+                        MemoryListCommands.Add(Marshal.ReadInt32(infoPtr));
+                    }
+
+                    return SetSystemInfoBehavior(informationClass);
                 }
 
                 protected override int ConvertNtStatusToDosError(int ntStatus)
@@ -411,23 +867,17 @@ namespace WinMemoryCleaner.Test
 
                 protected override bool SetSystemFileCacheSize(IntPtr minSize, IntPtr maxSize, int flags, out int lastError)
                 {
-                    SetSystemFileCacheSizeCalled = true;
+                    RecordWithoutPrivilege("SetSystemFileCacheSize");
+                    SetSystemFileCacheSizeCalled = minSize == (IntPtr)(-1) && maxSize == (IntPtr)(-1) && flags == 0;
                     lastError = SetSystemFileCacheSizeError;
                     return SetSystemFileCacheSizeResult;
                 }
 
                 protected override bool EmptyProcessWorkingSet(IntPtr processHandle, out int lastError)
                 {
-                    _emptyWorkingSetCallCount++;
-
-                    if (EmptyWorkingSetBehavior != null)
-                    {
-                        lastError = EmptyWorkingSetBehavior(_emptyWorkingSetCallCount);
-                        return lastError == Constants.Win.SystemErrorCode.ErrorSuccess;
-                    }
-
-                    lastError = Constants.Win.SystemErrorCode.ErrorSuccess;
-                    return true;
+                    RecordWithoutPrivilege("EmptyProcessWorkingSet");
+                    lastError = EmptyWorkingSetBehavior(processHandle.ToInt32());
+                    return lastError == Constants.Win.SystemErrorCode.ErrorSuccess;
                 }
 
                 protected override string[] GetFixedDriveNames()
@@ -435,26 +885,34 @@ namespace WinMemoryCleaner.Test
                     return FixedDrives;
                 }
 
-                protected override SafeFileHandle OpenDriveHandle(string driveLetter)
+                protected override SafeFileHandle OpenDriveHandle(string driveLetter, out int lastError)
                 {
-                    if (driveLetter == "D:\\")
+                    lastError = OpenDriveBehavior(driveLetter[0]);
+
+                    // The letter stands in for the handle, so that FlushDriveBuffers knows the drive
+                    return new SafeFileHandle(new IntPtr(lastError == Constants.Win.SystemErrorCode.ErrorSuccess ? driveLetter[0] : -1), false);
+                }
+
+                protected override SafeWaitHandle OpenProcessHandle(int processId, out int lastError)
+                {
+                    if (OpenProcessBehavior == null)
                     {
-                        return null;
+                        return base.OpenProcessHandle(processId, out lastError);
                     }
 
-                    if (driveLetter == "E:\\")
-                    {
-                        return new SafeFileHandle(new IntPtr(-1), false);
-                    }
+                    lastError = OpenProcessBehavior(processId);
 
-                    return new SafeFileHandle(new IntPtr(1), false);
+                    // The ID stands in for the handle, so that EmptyProcessWorkingSet knows the process
+                    return new SafeWaitHandle(new IntPtr(lastError == Constants.Win.SystemErrorCode.ErrorSuccess ? processId : 0), false);
                 }
 
                 protected override bool FlushDriveBuffers(SafeFileHandle handle, out int lastError)
                 {
-                    FlushDriveBuffersCount++;
-                    lastError = FlushDriveResult ? Constants.Win.SystemErrorCode.ErrorSuccess : FlushDriveError;
-                    return FlushDriveResult;
+                    var drive = (char)handle.DangerousGetHandle();
+
+                    FlushedDrives.Add(drive);
+                    lastError = FlushDriveBehavior(drive);
+                    return lastError == Constants.Win.SystemErrorCode.ErrorSuccess;
                 }
 
                 protected override void ReleaseAppMemory()
