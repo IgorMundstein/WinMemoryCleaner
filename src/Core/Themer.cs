@@ -51,54 +51,33 @@ namespace WinMemoryCleaner
             {
                 return new Timer(OnInitializationTimeout, null, Timeout.Infinite, Timeout.Infinite);
             }
-            catch (Exception e)
+            catch
             {
-                try
-                {
-                    Logger.Error("Failed to initialize timer: " + e.Message);
-                }
-                catch
-                {
-                }
                 return null;
             }
         }
 
         private static void OnInitializationTimeout(object state)
         {
-            try
-            {
-                Logger.Error("Themer initialization timed out");
+            Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Theme, "Theme initialization timed out", new LogData { Stage = "Timeout" });
 
-                lock (_initializationLock)
-                {
-                    if (_isInitializing)
-                    {
-                        _isInitializing = false;
-                        InitializeMinimalDefaults();
-                        _isInitialized = true;
-                    }
-                }
-            }
-            catch (Exception e)
+            lock (_initializationLock)
             {
-                Logger.Error("Initialization timeout handler failed: " + e.Message);
+                if (_isInitializing)
+                {
+                    _isInitializing = false;
+                    InitializeMinimalDefaults();
+                    _isInitialized = true;
+                }
             }
         }
 
         private static void InitializeMinimalDefaults()
         {
-            try
-            {
-                _themes = new List<Enums.Theme> { Enums.Theme.Dark, Enums.Theme.Light };
-                _brushes = new List<WpfBrush>();
-                _theme = DEFAULT_THEME;
-                _isThemeApplied = false;
-            }
-            catch (Exception e)
-            {
-                Logger.Error("Minimal defaults initialization failed: " + e.Message);
-            }
+            _themes = new List<Enums.Theme> { Enums.Theme.Dark, Enums.Theme.Light };
+            _brushes = new List<WpfBrush>();
+            _theme = DEFAULT_THEME;
+            _isThemeApplied = false;
         }
 
         private static void EnsureInitialized()
@@ -157,7 +136,7 @@ namespace WinMemoryCleaner
                 }
                 catch (Exception e)
                 {
-                    Logger.Error("Initialization failed: " + e.Message);
+                    Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Theme, "No theme applied", new LogData { Stage = "Initialize" }, e);
 
                     InitializeMinimalDefaults();
                     _isInitialized = true;
@@ -230,7 +209,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Logger.Error("Theme initialization failed: " + e.Message);
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Themes not listed, only Dark offered", new LogData { Stage = "Themes" }, e);
                 _themes = new List<Enums.Theme> { Enums.Theme.Dark };
             }
         }
@@ -262,7 +241,7 @@ namespace WinMemoryCleaner
                     {
                         if (processedCount >= MAX_BRUSHES_COUNT)
                         {
-                            Logger.Warning("Brush count limit reached: " + MAX_BRUSHES_COUNT);
+                            Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Theme, "Brush limit reached", new LogData { Stage = "Brushes" });
                             break;
                         }
 
@@ -282,8 +261,7 @@ namespace WinMemoryCleaner
                     }
                     catch (Exception e)
                     {
-                        var propertyName = (property != null) ? property.Name : "unknown";
-                        Logger.Error("Failed to process color property " + propertyName + ": " + e.Message);
+                        Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Brush not listed", new LogData { Stage = "Brush" }, e);
                     }
                 }
 
@@ -297,12 +275,12 @@ namespace WinMemoryCleaner
                 }
                 catch (Exception e)
                 {
-                    Logger.Error("Brush sorting failed: " + e.Message);
+                    Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Brushes not sorted", new LogData { Stage = "SortBrushes" }, e);
                 }
             }
             catch (Exception e)
             {
-                Logger.Error("Brush initialization failed: " + e.Message);
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Brushes not listed", new LogData { Stage = "Brushes" }, e);
                 _brushes = new List<WpfBrush>();
             }
         }
@@ -419,7 +397,7 @@ namespace WinMemoryCleaner
         {
             if (!IsValidResourceKey(resourceKey))
             {
-                Logger.Warning("Invalid resource key: " + resourceKey);
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Color name not valid, fallback used", new LogData { Stage = "Color" });
                 return fallback;
             }
 
@@ -475,7 +453,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Logger.Error("Failed to get color for resource " + resourceKey + ": " + e.Message);
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Color not read, fallback used", new LogData { Stage = "Color" }, e);
                 return fallback;
             }
         }
@@ -513,7 +491,6 @@ namespace WinMemoryCleaner
             {
                 if (!IsValidTheme(value))
                 {
-                    Logger.Warning("Invalid theme value: " + value);
                     throw new ArgumentException("Invalid theme value: " + value, "value");
                 }
 
@@ -541,9 +518,8 @@ namespace WinMemoryCleaner
                             _colorCache.Clear();
                         }
                     }
-                    catch (Exception e)
+                    catch
                     {
-                        Logger.Error("Failed to load theme " + value + ", reverting to " + oldTheme + ": " + e.Message);
                         _theme = oldTheme;
                         throw;
                     }
@@ -551,14 +527,7 @@ namespace WinMemoryCleaner
 
                 if (themeChanged)
                 {
-                    try
-                    {
-                        App.ReleaseMemory();
-                    }
-                    catch (Exception e)
-                    {
-                        Logger.Error("Failed to release memory after theme change: " + e.Message);
-                    }
+                    App.ReleaseMemory();
                 }
             }
         }
@@ -626,20 +595,6 @@ namespace WinMemoryCleaner
             return WinFormsColor.FromArgb(wpfColor.A, wpfColor.R, wpfColor.G, wpfColor.B);
         }
 
-        private static bool HasValidThemeColors(Theme theme)
-        {
-            foreach (var property in typeof(Theme).GetProperties(BindingFlags.Public | BindingFlags.Instance))
-            {
-                var hex = property.GetValue(theme, null) as string;
-                if (IsValidHexColor(hex))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         internal static string GetThemeResourcePath(Enums.Theme theme)
         {
             return string.Format(
@@ -650,73 +605,43 @@ namespace WinMemoryCleaner
                 Constants.App.EmbeddedResourcePathExtension);
         }
 
+        /// <summary>Reads a theme, which needs every color. A missing one would keep the color of the theme before.</summary>
         internal static Theme DeserializeTheme(string json)
         {
-            if (string.IsNullOrWhiteSpace(json))
+            var theme = Helper.Deserialize<Theme>(json);
+
+            var invalidColors = typeof(Theme)
+                .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(property => theme == null || !IsValidHexColor(property.GetValue(theme, null) as string))
+                .Select(property => property.Name)
+                .ToList();
+
+            if (invalidColors.Any())
             {
-                Logger.Warning("Theme JSON content is empty");
-                return null;
+                throw new InvalidDataException("Missing or invalid theme colors: " + string.Join(", ", invalidColors));
             }
 
-            try
-            {
-                var theme = Helper.Deserialize<Theme>(json);
-
-                if (theme == null || !HasValidThemeColors(theme))
-                {
-                    Logger.Warning("Theme JSON did not contain any valid theme colors");
-                    return null;
-                }
-
-                return theme;
-            }
-            catch (Exception e)
-            {
-                Logger.Error("Failed to deserialize theme JSON: " + e.Message);
-                return null;
-            }
+            return theme;
         }
 
         internal static Theme LoadThemeFromResource(string resourcePath)
         {
-            if (string.IsNullOrWhiteSpace(resourcePath))
+            if (string.IsNullOrWhiteSpace(resourcePath) || resourcePath.Contains("..") || resourcePath.Length > MAX_RESOURCE_PATH_LENGTH)
             {
-                Logger.Error("Theme resource path is null or empty");
                 return null;
             }
 
-            if (resourcePath.Contains(".."))
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourcePath))
             {
-                Logger.Error("Theme resource path contains directory traversal characters");
-                return null;
-            }
-
-            if (resourcePath.Length > MAX_RESOURCE_PATH_LENGTH)
-            {
-                Logger.Error("Theme resource path is too long");
-                return null;
-            }
-
-            try
-            {
-                using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourcePath))
+                if (stream == null)
                 {
-                    if (stream == null)
-                    {
-                        Logger.Error("Theme resource not found: " + resourcePath);
-                        return null;
-                    }
-
-                    using (var reader = new StreamReader(stream))
-                    {
-                        return DeserializeTheme(reader.ReadToEnd());
-                    }
+                    return null;
                 }
-            }
-            catch (Exception e)
-            {
-                Logger.Error("Failed to read embedded theme resource '" + resourcePath + "': " + e.Message);
-                return null;
+
+                using (var reader = new StreamReader(stream))
+                {
+                    return DeserializeTheme(reader.ReadToEnd());
+                }
             }
         }
 
@@ -727,23 +652,34 @@ namespace WinMemoryCleaner
 
         internal static Theme ResolveTheme(Enums.Theme theme, Func<Enums.Theme, Theme> loader, out Enums.Theme resolvedTheme)
         {
-            var effectiveRequestedTheme = IsValidTheme(theme) ? theme : DEFAULT_THEME;
-            var resource = loader != null ? loader(effectiveRequestedTheme) : null;
+            resolvedTheme = IsValidTheme(theme) ? theme : DEFAULT_THEME;
 
-            if (resource != null)
+            try
             {
-                resolvedTheme = effectiveRequestedTheme;
+                var resource = loader != null ? loader(resolvedTheme) : null;
+
+                if (resource == null)
+                {
+                    throw new FileNotFoundException("Theme resource not found.");
+                }
+
                 return resource;
             }
-
-            if (effectiveRequestedTheme != DEFAULT_THEME)
+            catch (Exception e)
             {
-                Logger.Warning("Falling back to default theme " + DEFAULT_THEME + " after failing to load " + effectiveRequestedTheme);
-                resource = loader != null ? loader(DEFAULT_THEME) : null;
+                // With the same stage, the logger would only count the failure of the second theme
+                var data = new LogData { Stage = "Load" + resolvedTheme };
+
+                if (resolvedTheme == DEFAULT_THEME)
+                {
+                    Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Theme, "No theme applied", data, e);
+                    return null;
+                }
+
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Theme not loaded, Dark used", data, e);
             }
 
-            resolvedTheme = DEFAULT_THEME;
-            return resource;
+            return ResolveTheme(DEFAULT_THEME, loader, out resolvedTheme);
         }
 
         private static Theme LoadThemeResource(Enums.Theme theme)
@@ -754,15 +690,8 @@ namespace WinMemoryCleaner
 
         internal static bool ApplyTheme(Theme resource, WpfResourceDictionary targetResources)
         {
-            if (resource == null)
+            if (resource == null || targetResources == null)
             {
-                Logger.Warning("Theme resource is null");
-                return false;
-            }
-
-            if (targetResources == null)
-            {
-                Logger.Warning("Target ResourceDictionary is null during theme loading");
                 return false;
             }
 
@@ -774,14 +703,8 @@ namespace WinMemoryCleaner
                 {
                     var hex = property.GetValue(resource, null) as string;
 
-                    if (string.IsNullOrWhiteSpace(hex))
-                    {
-                        continue;
-                    }
-
                     if (!IsValidHexColor(hex))
                     {
-                        Logger.Warning("Invalid hex color '" + hex + "' for property " + property.Name);
                         continue;
                     }
 
@@ -794,7 +717,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Logger.Error("Failed to apply theme resources: " + e.Message);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Theme, "No theme applied", new LogData { Stage = "Apply" }, e);
                 return false;
             }
         }
@@ -806,7 +729,6 @@ namespace WinMemoryCleaner
 
             if (resource == null)
             {
-                Logger.Warning("Theme resource is null for " + theme);
                 _isThemeApplied = false;
                 return resolvedTheme;
             }
@@ -816,7 +738,7 @@ namespace WinMemoryCleaner
             var app = WpfApplication.Current;
             if (app == null || app.Resources == null)
             {
-                Logger.Warning("Application.Current or Resources is null during theme loading");
+                Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Theme, "No application to apply the theme to", new LogData { Stage = "Apply" });
                 _isThemeApplied = false;
                 return resolvedTheme;
             }
@@ -844,31 +766,23 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Logger.Error("Failed to parse hex color '" + hexColor + "': " + e.Message);
                 throw new ArgumentException("Invalid hex color format: " + hexColor, "hexColor", e);
             }
         }
 
         public static void Cleanup()
         {
-            try
+            lock (_initializationLock)
             {
-                lock (_initializationLock)
+                if (_initializationTimer != null)
                 {
-                    if (_initializationTimer != null)
-                    {
-                        _initializationTimer.Dispose();
-                    }
-                }
-
-                lock (_colorCache)
-                {
-                    _colorCache.Clear();
+                    _initializationTimer.Dispose();
                 }
             }
-            catch (Exception e)
+
+            lock (_colorCache)
             {
-                Logger.Error("Cleanup failed: " + e.Message);
+                _colorCache.Clear();
             }
         }
     }

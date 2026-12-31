@@ -3172,6 +3172,12 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class ThemeManagerTests
         {
+            [SetUp]
+            public void SetUp()
+            {
+                ResetHost();
+            }
+
             [Test]
             public void Brushes_IsNotNull()
             {
@@ -3199,6 +3205,7 @@ namespace WinMemoryCleaner.Test
                     Themer.Theme = Enums.Theme.Dark;
 
                     Assert.AreEqual(Enums.Theme.Dark, Themer.Theme);
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
                 }
                 finally
                 {
@@ -3227,6 +3234,7 @@ namespace WinMemoryCleaner.Test
                     Assert.IsNotNull(Themer.PrimaryBorderColor);
                     Assert.IsNotNull(Themer.SecondaryBorderColor);
                     Assert.IsNotNull(Themer.SecondaryForegroundColor);
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
                 }
                 finally
                 {
@@ -3301,20 +3309,83 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void DeserializeTheme_MalformedOrEmptyJson_ReturnsNullSafely()
+            public void Load_MissingTheme_UsesDarkAndLogsOneWarning()
             {
-                Assert.IsNull(Themer.DeserializeTheme(null));
-                Assert.IsNull(Themer.DeserializeTheme(string.Empty));
-                Assert.IsNull(Themer.DeserializeTheme("   "));
-                Assert.IsNull(Themer.DeserializeTheme("null"));
-                Assert.IsNull(Themer.DeserializeTheme("{}"));
-                Assert.IsNull(Themer.DeserializeTheme("{ invalid json"));
-                Assert.IsNull(Themer.DeserializeTheme("{\"Accent\":\"not-a-color\"}"));
+                var dark = Themer.LoadThemeFromResource(Themer.GetThemeResourcePath(Enums.Theme.Dark));
+                Enums.Theme resolvedTheme;
 
-                var valid = Themer.DeserializeTheme("{\"Accent\":\"#00AEF7\",\"PrimaryBackground\":\"#202020\"}");
-                Assert.IsNotNull(valid);
-                Assert.AreEqual("#00AEF7", valid.Accent);
-                Assert.AreEqual("#202020", valid.PrimaryBackground);
+                var theme = Themer.ResolveTheme(
+                    Enums.Theme.Light,
+                    item => item == Enums.Theme.Dark ? dark : Themer.LoadThemeFromResource("WinMemoryCleaner.Resources.Themes.MissingTheme.json"),
+                    out resolvedTheme);
+
+                Assert.AreSame(dark, theme);
+                Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual("FileNotFoundException", written.Data["ErrorType"]);
+            }
+
+            [TestCase(Enums.Theme.Dark, "Error LoadDark")]
+            [TestCase(Enums.Theme.Light, "Warning LoadLight, Error LoadDark")]
+            public void Load_NoValidTheme_LogsEachThemeOnce(Enums.Theme theme, string expected)
+            {
+                Enums.Theme resolvedTheme;
+
+                // At start, WMC loads Dark again if the first try did not apply it
+                for (var i = 0; i < 2; i++)
+                {
+                    Assert.IsNull(Themer.ResolveTheme(theme, item => Themer.DeserializeTheme("{}"), out resolvedTheme));
+                    Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+                }
+
+                Assert.AreEqual(expected, string.Join(", ", GetEvents(string.Empty).Select(written => written.Type + " " + written.Data["Stage"])));
+            }
+
+            [TestCase("Accent", null)]
+            [TestCase("MemoryBarIndicatorBackground", null)]
+            [TestCase("MemoryBarTrackBackground", null)]
+            [TestCase("PrimaryBackground", null)]
+            [TestCase("PrimaryBorder", null)]
+            [TestCase("SecondaryBorder", null)]
+            [TestCase("SecondaryDisabled", null)]
+            [TestCase("SecondaryForeground", null)]
+            [TestCase("SecondaryForeground", "")]
+            [TestCase("SecondaryForeground", "not-a-color")]
+            public void Load_ThemeWithMissingColor_UsesDark(string name, string color)
+            {
+                var dark = Themer.LoadThemeFromResource(Themer.GetThemeResourcePath(Enums.Theme.Dark));
+                Enums.Theme resolvedTheme;
+
+                var theme = Themer.ResolveTheme(
+                    Enums.Theme.Light,
+                    item => item == Enums.Theme.Dark ? dark : Themer.DeserializeTheme(GetLightTheme(name, color)),
+                    out resolvedTheme);
+
+                Assert.AreSame(dark, theme);
+                Assert.AreEqual(Enums.Theme.Dark, resolvedTheme);
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Theme, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual("LoadLight", written.Data["Stage"]);
+                StringAssert.EndsWith(": " + name, (string)written.Data["ErrorMessage"]);
+            }
+
+            [Test]
+            public void DeserializeTheme_MalformedOrIncompleteJson_Throws()
+            {
+                Assert.Throws<ArgumentNullException>(() => Themer.DeserializeTheme(null));
+                Assert.Throws<InvalidDataException>(() => Themer.DeserializeTheme(string.Empty));
+                Assert.Throws<InvalidDataException>(() => Themer.DeserializeTheme("   "));
+                Assert.Throws<InvalidDataException>(() => Themer.DeserializeTheme("null"));
+                Assert.Throws<InvalidDataException>(() => Themer.DeserializeTheme("{}"));
+                Assert.Throws<ArgumentException>(() => Themer.DeserializeTheme("{ invalid json"));
+                Assert.Throws<InvalidDataException>(() => Themer.DeserializeTheme("{\"Accent\":\"not-a-color\"}"));
+                Assert.Throws<InvalidDataException>(() => Themer.DeserializeTheme("{\"Accent\":\"#00AEF7\",\"PrimaryBackground\":\"#202020\"}"));
             }
 
             [Test]
@@ -3393,6 +3464,78 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(System.Windows.Media.Color.FromRgb(0x11, 0x22, 0x33), ((System.Windows.Media.SolidColorBrush)resources["Accent"]).Color);
                 Assert.AreEqual(System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF), ((System.Windows.Media.SolidColorBrush)resources["PrimaryBackground"]).Color);
                 Assert.AreEqual(System.Windows.Media.Color.FromRgb(0xCC, 0xCC, 0xCC), ((System.Windows.Media.SolidColorBrush)resources["PrimaryBorder"]).Color);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void ApplyTheme_ReadOnlyResources_LogsOneError()
+            {
+                var resources = new System.Windows.ResourceDictionary();
+                var theme = Themer.LoadThemeFromResource(Themer.GetThemeResourcePath(Enums.Theme.Dark));
+
+                typeof(System.Windows.ResourceDictionary).GetProperty("IsReadOnly").SetValue(resources, true, null);
+
+                Assert.IsFalse(Themer.ApplyTheme(theme, resources));
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Theme, written.Id);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual("Apply", written.Data["Stage"]);
+            }
+
+            [Test]
+            public void GetColor_InvalidName_UsesFallbackAndLogsOnce()
+            {
+                var getColor = typeof(Themer).GetMethod("GetColorSafe", BindingFlags.NonPublic | BindingFlags.Static);
+
+                for (var i = 0; i < 2; i++)
+                {
+                    Assert.AreEqual(Color.Red, getColor.Invoke(null, new object[] { "Bad Key!", Color.Red }));
+                }
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Theme, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+            }
+
+            [Test]
+            public void Initialize_Failure_UsesDefaultsAndLogsOneError()
+            {
+                var brushes = Themer.Brushes;
+
+                try
+                {
+                    // Without its timer, the next initialization fails
+                    Themer.Cleanup();
+                    SetField("_isInitialized", false);
+
+                    AssertDefaultsAndError("Initialize");
+                }
+                finally
+                {
+                    SetField("_brushes", brushes);
+                }
+            }
+
+            [Test]
+            public void Initialize_Timeout_UsesDefaultsAndLogsOneError()
+            {
+                var brushes = Themer.Brushes;
+
+                try
+                {
+                    SetField("_isInitializing", true);
+
+                    typeof(Themer).GetMethod("OnInitializationTimeout", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { null });
+
+                    AssertDefaultsAndError("Timeout");
+                }
+                finally
+                {
+                    SetField("_brushes", brushes);
+                }
             }
 
             [Test]
@@ -3424,6 +3567,35 @@ namespace WinMemoryCleaner.Test
 
                 var ex2 = Assert.Throws<TargetInvocationException>(() => parseHex.Invoke(null, new object[] { "invalid" }));
                 Assert.IsInstanceOf<ArgumentException>(ex2.InnerException);
+            }
+
+            private static void AssertDefaultsAndError(string stage)
+            {
+                Assert.AreEqual(Enums.Theme.Dark, Themer.Theme);
+                CollectionAssert.AreEqual(new[] { Enums.Theme.Dark, Enums.Theme.Light }, Themer.Themes);
+                CollectionAssert.IsEmpty(Themer.Brushes);
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Theme, written.Id);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual(stage, written.Data["Stage"]);
+            }
+
+            /// <summary>Returns the built-in Light theme with another text for one color, or without that color.</summary>
+            private static string GetLightTheme(string name, string color)
+            {
+                using (var reader = new StreamReader(typeof(Themer).Assembly.GetManifestResourceStream(Constants.App.ThemesResourcePath + "LightTheme.json")))
+                {
+                    var json = reader.ReadToEnd();
+
+                    return color != null ? Regex.Replace(json, "(?<=\"" + name + "\": \")[^\"]*", color) : json.Replace("\"" + name + "\"", "\"Other\"");
+                }
+            }
+
+            private static void SetField(string name, object value)
+            {
+                typeof(Themer).GetField(name, BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, value);
             }
         }
 
@@ -3634,6 +3806,7 @@ namespace WinMemoryCleaner.Test
             // The logger only counts a failure it wrote before. An Information event with the same ID makes it forget
             Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Localization, "Test starts");
             Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Settings, "Test starts");
+            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Theme, "Test starts");
 
             HostFakes.Reset();
         }
