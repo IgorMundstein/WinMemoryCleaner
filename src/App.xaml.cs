@@ -32,7 +32,7 @@ namespace WinMemoryCleaner
         public App()
         {
             // Log
-            Logger.Level = IsInDebugMode ? Enums.Log.Levels.Debug : Enums.Log.Levels.Information;
+            ConfigureLogger(Environment.GetCommandLineArgs().Skip(1).ToArray());
 
             // Events
             AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
@@ -63,6 +63,33 @@ namespace WinMemoryCleaner
         public static string Path { get; private set; }
 
         public static Version Version { get; private set; }
+
+        /// <summary>Tells the logger the version, the mode, and the level. /Debug must not change IsInDebugMode, which keeps the service in an endless loop.</summary>
+        internal static void ConfigureLogger(string[] args)
+        {
+            Enums.Memory.Areas memoryAreas;
+            List<string> notifications;
+            string mode;
+
+            // Without a version, the parser does not need the language, which is not loaded yet
+            switch (ParseStartupArguments(args, null, out memoryAreas, out notifications))
+            {
+                case Enums.StartupType.App:
+                    mode = Constants.App.Mode.App;
+                    break;
+
+                case Enums.StartupType.Service:
+                    mode = Constants.App.Mode.Service;
+                    break;
+
+                default:
+                    mode = Constants.App.Mode.CommandLine;
+                    break;
+            }
+
+            Logger.Level = IsInDebugMode || HasDebugSwitch(args) ? Enums.Log.Levels.Debug : Enums.Log.Levels.Information;
+            Logger.Initialize(Helper.GetVersion(), mode);
+        }
 
         /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
         public void Dispose()
@@ -118,6 +145,12 @@ namespace WinMemoryCleaner
                 {
                 }
             }
+        }
+
+        /// <summary>Checks if the arguments ask for debug lines in the log. The switch works together with all others.</summary>
+        internal static bool HasDebugSwitch(string[] args)
+        {
+            return args != null && args.Any(arg => arg.Trim(' ', '"', '-', '/').Equals(Constants.App.CommandLineArgument.Debug, StringComparison.OrdinalIgnoreCase));
         }
 
         private void Initialize()

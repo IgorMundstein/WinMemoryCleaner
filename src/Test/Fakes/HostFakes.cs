@@ -45,6 +45,8 @@ namespace WinMemoryCleaner.Test
                 _calls.Clear();
             }
 
+            EventLog.Error = null;
+            EventLog.HasSource = true;
             ProcessRunner.Result = new ProcessResult();
             RegistryKey.DeleteAll();
         }
@@ -56,48 +58,45 @@ namespace WinMemoryCleaner
 {
     internal static class EventLog
     {
-        internal static void WriteEntry(string source, string message, EventLogEntryType type)
-        {
-            HostFakes.Record("EventLog.WriteEntry", source, message, type);
-        }
-    }
+        /// <summary>What CreateEventSource and WriteEntry throw on this thread, if anything. A test that changes it must restore it.</summary>
+        [ThreadStatic]
+        internal static Exception Error;
 
-    internal sealed class EventLogTraceListener : TraceListener
-    {
-        private readonly string _source;
+        /// <summary>What SourceExists returns. A test that changes it must restore it.</summary>
+        internal static bool HasSource = true;
 
-        internal EventLogTraceListener(string source)
+        internal static void CreateEventSource(string source, string logName)
         {
-            _source = source;
+            HostFakes.Record("EventLog.CreateEventSource", source, logName);
+            ThrowError();
         }
 
-        public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string message)
+        internal static bool SourceExists(string source)
         {
-            switch (eventType)
+            HostFakes.Record("EventLog.SourceExists", source);
+
+            return HasSource;
+        }
+
+        internal static void WriteEntry(string source, string message, EventLogEntryType type, int eventID)
+        {
+            ThrowError();
+
+            // Same limit as the real event log
+            if (message.Length > 31839)
             {
-                case TraceEventType.Critical:
-                case TraceEventType.Error:
-                    EventLog.WriteEntry(_source, message, EventLogEntryType.Error);
-                    break;
-
-                case TraceEventType.Warning:
-                    EventLog.WriteEntry(_source, message, EventLogEntryType.Warning);
-                    break;
-
-                default:
-                    EventLog.WriteEntry(_source, message, EventLogEntryType.Information);
-                    break;
+                throw new ArgumentException("The message is too long.", "message");
             }
+
+            HostFakes.Record("EventLog.WriteEntry", source, message, type, eventID);
         }
 
-        public override void Write(string message)
+        private static void ThrowError()
         {
-            EventLog.WriteEntry(_source, message, EventLogEntryType.Information);
-        }
-
-        public override void WriteLine(string message)
-        {
-            Write(message);
+            if (Error != null)
+            {
+                throw Error;
+            }
         }
     }
 

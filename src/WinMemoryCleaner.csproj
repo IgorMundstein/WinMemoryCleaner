@@ -158,6 +158,7 @@
     <Compile Include="Model\Language.cs" />
     <Compile Include="Model\Localization.cs" />
     <Compile Include="Model\Log\Log.cs" />
+    <Compile Include="Model\Log\LogData.cs" />
     <Compile Include="Model\Log\LogOptimizationData.cs" />
     <Compile Include="Model\Log\LogOptimizationDataMemoryArea.cs" />
     <Compile Include="Model\Memory\Memory.cs" />

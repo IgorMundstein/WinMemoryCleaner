@@ -4,11 +4,14 @@
 
 using NUnit.Framework;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
@@ -38,6 +41,12 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNotNull(Constants.App.Author.Name);
                 Assert.IsFalse(string.IsNullOrEmpty(Constants.App.Author.Name));
                 Assert.AreEqual("Igor Mundstein", Constants.App.Author.Name);
+            }
+
+            [Test]
+            public void App_CommandLineArgument_Debug_IsCorrect()
+            {
+                Assert.AreEqual("Debug", Constants.App.CommandLineArgument.Debug);
             }
 
             [Test]
@@ -1220,6 +1229,22 @@ namespace WinMemoryCleaner.Test
         public class LoggerTests
         {
             [Test]
+            public void Debug_ByDefault_WritesNothing()
+            {
+                const string message = "Debug by default";
+
+                var trace = CaptureTrace(() =>
+                {
+                    Logger.Debug(message);
+                    Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Update, message);
+                });
+
+                Assert.AreEqual(Enums.Log.Levels.Information, Logger.Level);
+                Assert.IsFalse(trace.Contains(message));
+                Assert.AreEqual(0, GetEvents(message).Count);
+            }
+
+            [Test]
             public void Debug_MultipleCalls_DoesNotThrow()
             {
                 Assert.DoesNotThrow(() =>
@@ -1257,11 +1282,102 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Debug_WithSwitch_NeverReachesEventLog()
+            {
+                const string message = "Debug with switch";
+
+                try
+                {
+                    App.ConfigureLogger(new[] { "/Debug" });
+
+                    var trace = CaptureTrace(() =>
+                    {
+                        Logger.Debug(message + " 1");
+                        Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Update, message + " 2");
+                    });
+
+                    StringAssert.Contains(message + " 1", trace);
+                    StringAssert.Contains(message + " 2", trace);
+                    Assert.AreEqual(0, GetEvents(message).Count);
+                }
+                finally
+                {
+                    App.ConfigureLogger(null);
+                }
+            }
+
+            [Test]
+            public void EnableConsoleOutput_KeepsEventLog()
+            {
+                const string message = "Console and event log";
+
+                Logger.EnableConsoleOutput();
+
+                var console = CaptureConsole(() => Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Settings, message));
+
+                StringAssert.Contains(message, console);
+                Assert.AreEqual(1, GetEvents(message).Count);
+            }
+
+            [Test]
+            public void EnableConsoleOutput_ShowsDebugOnlyWithSwitch()
+            {
+                const string message = "Debug on the console";
+
+                var console = string.Empty;
+
+                Assert.IsFalse(CaptureConsole(() => Logger.Debug(message)).Contains(message));
+
+                try
+                {
+                    App.ConfigureLogger(new[] { "/Debug" });
+
+                    var trace = CaptureTrace(() => console = CaptureConsole(() => Logger.Debug(message)));
+
+                    StringAssert.Contains(message, console);
+                    Assert.IsFalse(trace.Contains(message));
+                }
+                finally
+                {
+                    App.ConfigureLogger(null);
+                }
+            }
+
+            [Test]
+            public void Error_SameTextTwice_IsLoggedTwice()
+            {
+                const string message = "Old call without an ID";
+
+                Logger.Error(message);
+                Logger.Error(message);
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(2, events.Count);
+                Assert.AreEqual(0, events[0].Id);
+                Assert.AreEqual("Error_SameTextTwice_IsLoggedTwice", events[0].Log["method"]);
+                Assert.IsFalse(events[0].Data.ContainsKey("Operation"));
+            }
+
+            [Test]
             public void Error_WithException_DoesNotThrow()
             {
                 var testException = new InvalidOperationException("Test error");
 
                 Assert.DoesNotThrow(() => Logger.Error(testException));
+            }
+
+            [Test]
+            public void Error_WithException_LogsMessageAndType()
+            {
+                const string message = "Old call with an exception";
+
+                Logger.Error(new InvalidOperationException(message));
+
+                var written = GetEvents(message).Single();
+
+                Assert.AreEqual(message, written.Message);
+                Assert.AreEqual("InvalidOperationException", written.Data["ErrorType"]);
             }
 
             [Test]
@@ -1302,6 +1418,38 @@ namespace WinMemoryCleaner.Test
                 {
                     Logger.Level = originalLevel;
                 }
+            }
+
+            [Test]
+            public void Level_SetBack_IsRestored()
+            {
+                var originalLevel = Logger.Level;
+
+                Logger.Level = Enums.Log.Levels.Error;
+                Logger.Level = originalLevel;
+
+                Assert.AreEqual(originalLevel, Logger.Level);
+            }
+
+            [Test]
+            public void Log_OptimizationData_IsRedactedAndShortened()
+            {
+                const string message = "Old optimization data";
+
+                var data = Mocker.CreateLogOptimizationData();
+
+                for (var number = 0; number < 30; number++)
+                {
+                    data.MemoryAreas.Add(new LogOptimizationDataMemoryArea { Error = @"C:\Users\Jon\file.txt", Name = "Area" });
+                }
+
+                Logger.Log(new Log(Enums.Log.Levels.Information, message, data));
+
+                var written = GetEvents(message).Single();
+
+                Assert.AreEqual("Test", written.Data["reason"]);
+                Assert.AreEqual(Constants.App.Log.MaxListItems + 1, ((ICollection)written.Data["memoryAreas"]).Count);
+                Assert.IsFalse(written.Json.Contains("Jon"));
             }
 
             [Test]
@@ -1348,6 +1496,587 @@ namespace WinMemoryCleaner.Test
                 finally
                 {
                     Logger.Level = originalLevel;
+                }
+            }
+
+            [Test]
+            public void Redact_GivenProfileFolder_KeepsLongerName()
+            {
+                const string folder = @"D:\Profiles\Jon Doe";
+
+                Assert.AreEqual(@"Cannot open '%USERPROFILE%\file.txt'", Logger.Redact(@"Cannot open 'd:\profiles\jon doe\file.txt'", folder));
+                Assert.AreEqual(@"%USERPROFILE%", Logger.Redact(folder, folder));
+
+                foreach (var name in new[] { "1", ".old", "_x", "-x", "s" })
+                {
+                    Assert.AreEqual(folder + name + @"\file.txt", Logger.Redact(folder + name + @"\file.txt", folder));
+                }
+
+                Assert.AreEqual("Text", Logger.Redact("Text", string.Empty));
+            }
+
+            [Test]
+            public void Write_65thFailure_EvictsOldest()
+            {
+                const string message = "Many failures";
+
+                Action<int> fail = number => Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { ValueName = "Value " + number });
+
+                for (var number = 1; number <= 65; number++)
+                {
+                    fail(number);
+                }
+
+                fail(2);
+                fail(65);
+
+                Assert.AreEqual(65, GetEvents(message).Count);
+
+                fail(1);
+
+                Assert.AreEqual(2, GetEvents(message).Count(written => "Value 1".Equals(written.Data["ValueName"])));
+            }
+
+            [Test]
+            public void Write_ConsoleFails_StillReachesEventLog()
+            {
+                const string message = "Console closed";
+
+                CaptureConsole(() =>
+                {
+                    Console.Out.Close();
+                    Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+                });
+
+                Assert.AreEqual(1, GetEvents(message).Count);
+            }
+
+            [Test]
+            public void Write_CycleAndLastCrash_AreAlwaysWritten()
+            {
+                const string message = "Always written";
+
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Optimize, message + " (cycle)");
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Optimize, message + " (cycle)");
+
+                Assert.AreEqual(2, GetEvents(message + " (cycle)").Count);
+
+                var exception = new InvalidOperationException(message);
+
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Crash, message + " (crash)", null, exception);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Crash, message + " (crash)", null, exception);
+
+                Assert.AreEqual(1, GetEvents(message + " (crash)").Count);
+
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Crash, message + " (last crash)", new LogData { Stage = "Exit" }, exception);
+
+                Assert.AreEqual(1, GetEvents(message + " (last crash)").Count);
+            }
+
+            [TestCase(100, "Crash")]
+            [TestCase(200, "Hotkey")]
+            [TestCase(300, "Localization")]
+            [TestCase(400, "Monitor")]
+            [TestCase(500, "Optimize")]
+            [TestCase(600, "Resume")]
+            [TestCase(700, "Service")]
+            [TestCase(800, "Settings")]
+            [TestCase(900, "Startup")]
+            [TestCase(1000, "Theme")]
+            [TestCase(1100, "Update")]
+            public void Write_EventId_SetsOperation(int eventId, string operation)
+            {
+                Logger.Write(Enums.Log.Levels.Information, eventId, "Operation of " + operation);
+
+                var written = GetEvents("Operation of " + operation).Single();
+
+                Assert.AreEqual(eventId, written.Id);
+                Assert.AreEqual(operation, written.Data["Operation"]);
+            }
+
+            [Test]
+            public void Write_EventLogUnavailable_CountsLostEvents()
+            {
+                const string message = "Event log unavailable";
+
+                // Reports what earlier tests lost
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+
+                var trace = CaptureTrace(() =>
+                {
+                    try
+                    {
+                        EventLog.Error = new InvalidOperationException(@"No access to C:\Users\Jon\log");
+
+                        Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+                        Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+                    }
+                    finally
+                    {
+                        EventLog.Error = null;
+                    }
+                });
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(3, events.Count);
+                Assert.AreEqual(2, events[1].Data["LostEvents"]);
+                Assert.IsFalse(events[2].Data.ContainsKey("LostEvents"));
+                Assert.AreEqual(2, trace.Split('\n').Count(line => line.Contains(@"No access to %USERPROFILE%\log")));
+            }
+
+            [Test]
+            public void Write_FromInsideLogger_IsIgnored()
+            {
+                const string message = "From inside the logger";
+
+                // Reports what earlier tests lost
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+
+                using (var listener = new LoggingListener(message))
+                {
+                    try
+                    {
+                        Trace.Listeners.Add(listener);
+                        EventLog.Error = new InvalidOperationException(message);
+
+                        Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+                    }
+                    finally
+                    {
+                        EventLog.Error = null;
+                        Trace.Listeners.Remove(listener);
+                    }
+
+                    Assert.IsTrue(listener.HasLogged);
+                }
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(2, events.Count);
+                Assert.AreEqual(1, events[1].Data["LostEvents"]);
+            }
+
+            [TestCase(Enums.Log.Levels.Error, EventLogEntryType.Error)]
+            [TestCase(Enums.Log.Levels.Information, EventLogEntryType.Information)]
+            [TestCase(Enums.Log.Levels.Warning, EventLogEntryType.Warning)]
+            public void Write_Level_SetsEntryType(Enums.Log.Levels level, EventLogEntryType type)
+            {
+                var message = "Entry type " + type;
+
+                Logger.Write(level, Constants.App.EventId.Theme, message, new LogData { Stage = message }, null, "Caller");
+
+                var written = GetEvents(message).Single();
+
+                Assert.AreEqual("Windows Memory Cleaner", written.Source);
+                Assert.AreEqual(type, written.Type);
+                Assert.AreEqual(level.ToString(), written.Log["level"]);
+                Assert.AreEqual("Caller", written.Log["method"]);
+                Assert.IsFalse(written.Json.Contains("\n"));
+            }
+
+            [Test]
+            public void Write_LongList_KeepsTwentyItemsAndCount()
+            {
+                const string message = "Long list";
+
+                var data = new LogData();
+
+                for (var number = 0; number < 23; number++)
+                {
+                    data.FailedAreas.Add(new LogData { Drive = "D:", Stage = "Flush" });
+                }
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Optimize, message, data);
+
+                var failedAreas = ((IEnumerable)GetEvents(message).Single().Data["FailedAreas"]).Cast<object>().ToList();
+
+                Assert.AreEqual(21, failedAreas.Count);
+                Assert.AreEqual("+3", failedAreas[20]);
+            }
+
+            [TestCase(30000)]
+            [TestCase(31839)]
+            [TestCase(1000000)]
+            public void Write_LongMessage_StaysBelowLimitAndValidJson(int length)
+            {
+                // In JSON, this character becomes six
+                var message = "Long message of " + length + new string('<', length);
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+
+                var written = GetEvents("Long message of " + length).Single();
+
+                Assert.LessOrEqual(written.Json.Length, 30000);
+                Assert.AreEqual(message.Substring(0, 4000), written.Message);
+                Assert.GreaterOrEqual((int)written.Data["Truncated"], length);
+            }
+
+            [Test]
+            public void Write_LostFailure_IsTriedAgainNextTime()
+            {
+                const string message = "Lost failure";
+
+                Action fail = () => Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, message, new LogData { Stage = message });
+
+                try
+                {
+                    EventLog.Error = new InvalidOperationException(message);
+
+                    fail();
+                }
+                finally
+                {
+                    EventLog.Error = null;
+                }
+
+                fail();
+
+                Assert.IsFalse(GetEvents(message).Single().Data.ContainsKey("Repeated"));
+            }
+
+            [Test]
+            public void Write_NameAtTheLimit_IsRedactedBeforeShortened()
+            {
+                const string message = "Name at the limit ";
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message + new string('x', 4000 - message.Length - 6) + @"\\fileserver\share");
+
+                var written = GetEvents(message).Single();
+
+                Assert.AreEqual(4000, written.Message.Length);
+                Assert.IsFalse(written.Message.Contains("file"));
+            }
+
+            [Test]
+            public void Write_NestedException_HasTypeCodeAndStack()
+            {
+                const string message = "Nested exception";
+
+                try
+                {
+                    ThrowNestedException();
+                }
+                catch (InvalidOperationException e)
+                {
+                    Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, message + " (error)", new LogData { Stage = message + " (error)" }, e);
+                    Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message + " (warning)", new LogData { Stage = message + " (warning)" }, e);
+                }
+
+                var error = GetEvents(message + " (error)").Single().Data;
+                var stack = (string)error["Stack"];
+
+                Assert.AreEqual("Win32Exception", error["ErrorType"]);
+                Assert.AreEqual("0x80004005", error["HResult"]);
+                Assert.AreEqual(5, error["Win32Error"]);
+                StringAssert.StartsWith("Outer. ", (string)error["ErrorMessage"]);
+                StringAssert.Contains("ThrowInnerException", stack);
+                StringAssert.Contains("Write_NestedException_HasTypeCodeAndStack", stack);
+                Assert.Less(stack.IndexOf("ThrowInnerException", StringComparison.Ordinal), stack.IndexOf("Write_NestedException_HasTypeCodeAndStack", StringComparison.Ordinal));
+
+                var warning = GetEvents(message + " (warning)").Single().Data;
+
+                Assert.AreEqual("Win32Exception", warning["ErrorType"]);
+                Assert.IsFalse(warning.ContainsKey("Stack"));
+            }
+
+            [Test]
+            public void Write_NoOutputWorks_DoesNotThrow()
+            {
+                using (var listener = new ThrowingListener())
+                {
+                    try
+                    {
+                        Trace.Listeners.Add(listener);
+                        EventLog.Error = new InvalidOperationException("No output works");
+                        Logger.Level = Enums.Log.Levels.Debug;
+
+                        Assert.DoesNotThrow(() => Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "No output works"));
+                        Assert.DoesNotThrow(() => Logger.Debug("No output works"));
+                    }
+                    finally
+                    {
+                        EventLog.Error = null;
+                        Logger.Level = Enums.Log.Levels.Information;
+                        Trace.Listeners.Remove(listener);
+                    }
+                }
+            }
+
+            [Test]
+            public void Write_OtherFailure_ReportsCountOfTheFirst()
+            {
+                const string message = "First and second failure";
+
+                Action<string> fail = stage => Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, message, new LogData { Stage = message + stage });
+
+                fail(" 1");
+                fail(" 1");
+                fail(" 1");
+
+                // Another operation says nothing about this one
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Theme, message);
+
+                Assert.AreEqual(2, GetEvents(message).Count);
+
+                fail(" 2");
+                fail(" 1");
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(4, events.Count);
+                Assert.AreEqual(message + " 1", events[2].Data["Stage"]);
+                Assert.AreEqual(2, events[2].Data["Repeated"]);
+                Assert.AreEqual(message + " 2", events[3].Data["Stage"]);
+                Assert.IsFalse(events[3].Data.ContainsKey("Repeated"));
+
+                // The count starts again after each report
+                fail(" 3");
+
+                events = GetEvents(message);
+
+                Assert.AreEqual(6, events.Count);
+                Assert.AreEqual(message + " 1", events[4].Data["Stage"]);
+                Assert.AreEqual(1, events[4].Data["Repeated"]);
+            }
+
+            [Test]
+            public void Write_OtherStageTypeCodeOrValue_IsNewFailure()
+            {
+                const string message = "Different failures";
+
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message });
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, message, new LogData { Stage = message });
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message + " 2" });
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message, ValueName = "Language" });
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { NtStatus = 1, Stage = message });
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message }, new Win32Exception(2));
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message }, new Win32Exception(5));
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message }, new UnauthorizedAccessException());
+
+                // First the same code with another type, then the same type with another code
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message }, new IOException(message, unchecked((int)0x80070005)));
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, message, new LogData { Stage = message }, new IOException(message, unchecked((int)0x80070020)));
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(10, events.Count);
+
+                // The number alone proves nothing, because the next failure reports one that was only counted
+                Assert.IsFalse(events.Any(written => written.Data.ContainsKey("Repeated")));
+            }
+
+            [TestCase(@"C:\Users\Jon\file.txt", @"%USERPROFILE%\file.txt")]
+            [TestCase(@"Access to 'd:\users\jon' is denied.", @"Access to '%USERPROFILE%' is denied.")]
+            [TestCase(@"C:\Windows\System32\cmd.exe", @"C:\Windows\System32\cmd.exe")]
+            [TestCase(@"\\server\share\file.txt", @"\\<host>\share\file.txt")]
+            [TestCase(@"\\?\D:\file.txt and \\.\D:\", @"\\?\D:\file.txt and \\.\D:\")]
+            [TestCase("User S-1-5-21-1004336348-1177238915-682003330-512 or S-1-5-18", "User <sid> or S-1-5-18")]
+            public void Write_PathSidAndServer_AreRedacted(string text, string expected)
+            {
+                var message = "Redaction of ";
+                var data = new LogData();
+
+                data.FailedAreas.Add(new LogData { Drive = text });
+
+                var console = CaptureConsole(() => Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message + text, data, new IOException(text), text));
+
+                StringAssert.Contains(message + expected, console);
+
+                var written = GetEvents(message + expected).Single();
+
+                Assert.AreEqual(expected, written.Log["method"]);
+                Assert.AreEqual(expected, written.Data["ErrorMessage"]);
+                Assert.AreEqual(expected, ((IEnumerable)written.Data["FailedAreas"]).Cast<Dictionary<string, object>>().Single()["Drive"]);
+            }
+
+            [Test]
+            public void Write_ProfilePathIsPrefix_KeepsLongerName()
+            {
+                const string message = "Profile path as prefix ";
+
+                var folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message + folder + @"\file.txt");
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message + folder + @"athan\file.txt");
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(message + @"%USERPROFILE%\file.txt", events[0].Message);
+                Assert.IsFalse(events[1].Message.Contains("%USERPROFILE%athan"));
+            }
+
+            [Test]
+            public void Write_RepeatedFailure_IsLoggedAgainAfterOneHour()
+            {
+                const string message = "Repeated for an hour";
+
+                var start = DateTimeOffset.Now;
+
+                foreach (var minutes in new[] { 0, 1, 59, 60, 61 })
+                {
+                    Logger.Write(new Log(Enums.Log.Levels.Warning, message, new LogData { Stage = message }, null, start.AddMinutes(minutes)), Constants.App.EventId.Update);
+                }
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(2, events.Count);
+                Assert.IsFalse(events[0].Data.ContainsKey("Repeated"));
+                Assert.AreEqual(2, events[1].Data["Repeated"]);
+            }
+
+            [Test]
+            public void Write_RepeatedFailure_IsLoggedOnceWithCount()
+            {
+                const string message = "Repeated failure";
+
+                Action fail = () => Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, message, new LogData { Stage = message }, new InvalidOperationException(message));
+
+                fail();
+                fail();
+                fail();
+
+                Assert.AreEqual(1, GetEvents(message).Count);
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message + " is over");
+
+                var events = GetEvents(message);
+
+                Assert.AreEqual(3, events.Count);
+                Assert.IsFalse(events[0].Data.ContainsKey("Repeated"));
+                Assert.AreEqual(message, events[1].Message);
+                Assert.AreEqual(2, events[1].Data["Repeated"]);
+                Assert.AreEqual(message + " is over", events[2].Message);
+
+                // The operation worked in between, so this is news again
+                fail();
+
+                Assert.AreEqual(4, GetEvents(message).Count);
+            }
+
+            [Test]
+            public void Write_SeveralLongTexts_DropsLargestValues()
+            {
+                const string message = "Several long texts";
+
+                // Short enough for a text, but in JSON this character becomes six
+                var text = new string('<', 3000);
+
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, message + text, new LogData { Stage = message, ValueName = "Language" }, new InvalidOperationException(text));
+
+                var written = GetEvents(message).Single();
+
+                Assert.LessOrEqual(written.Json.Length, 30000);
+                Assert.IsFalse(written.Data.ContainsKey("ErrorMessage"));
+                Assert.AreEqual("InvalidOperationException", written.Data["ErrorType"]);
+                Assert.AreEqual("Language", written.Data["ValueName"]);
+                Assert.Greater((int)written.Data["Truncated"], 30000);
+            }
+
+            /// <summary>Returns what the action writes to the console. The fake finds no console to attach to, so this one stands in.</summary>
+            private static string CaptureConsole(Action action)
+            {
+                var originalOutput = Console.Out;
+                var writer = typeof(Logger).GetField("_consoleWriter", BindingFlags.NonPublic | BindingFlags.Static);
+
+                using (var console = new StringWriter(CultureInfo.InvariantCulture))
+                {
+                    try
+                    {
+                        Console.SetOut(console);
+                        writer.SetValue(null, StreamWriter.Null);
+
+                        action();
+                    }
+                    finally
+                    {
+                        writer.SetValue(null, null);
+                        Console.SetOut(originalOutput);
+                    }
+
+                    return console.ToString();
+                }
+            }
+
+            /// <summary>Returns what the action sends to OutputDebugString.</summary>
+            private static string CaptureTrace(Action action)
+            {
+                using (var writer = new StringWriter(CultureInfo.InvariantCulture))
+                using (var listener = new TextWriterTraceListener(writer))
+                {
+                    try
+                    {
+                        Trace.Listeners.Add(listener);
+
+                        action();
+                    }
+                    finally
+                    {
+                        Trace.Listeners.Remove(listener);
+                    }
+
+                    return writer.ToString();
+                }
+            }
+
+            private static void ThrowInnerException()
+            {
+                throw new Win32Exception(5);
+            }
+
+            private static void ThrowNestedException()
+            {
+                try
+                {
+                    ThrowInnerException();
+                }
+                catch (Win32Exception e)
+                {
+                    throw new InvalidOperationException("Outer", e);
+                }
+            }
+
+            /// <summary>Logs once more as soon as the logger writes a line.</summary>
+            private sealed class LoggingListener : TraceListener
+            {
+                private readonly string _message;
+
+                public LoggingListener(string message)
+                {
+                    _message = message;
+                }
+
+                public bool HasLogged { get; private set; }
+
+                public override void Write(string message)
+                {
+                }
+
+                public override void WriteLine(string message)
+                {
+                    if (!HasLogged)
+                    {
+                        HasLogged = true;
+                        Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, _message);
+                    }
+                }
+            }
+
+            private sealed class ThrowingListener : TraceListener
+            {
+                public override void Write(string message)
+                {
+                    throw new InvalidOperationException("broken");
+                }
+
+                public override void WriteLine(string message)
+                {
+                    throw new InvalidOperationException("broken");
                 }
             }
         }
@@ -1936,6 +2665,106 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class StartupArgumentsTests
         {
+            [TestCase("App", "")]
+            [TestCase("App", "/3.0.9.0")]
+            [TestCase("CommandLine", "/Install")]
+            [TestCase("CommandLine", "/Reset")]
+            [TestCase("CommandLine", "/StandbyList")]
+            [TestCase("CommandLine", "/Uninstall")]
+            [TestCase("Service", "/Service")]
+            public void ConfigureLogger_Arguments_SetMode(string mode, string argument)
+            {
+                var message = "Mode of [" + argument + "]";
+
+                try
+                {
+                    App.ConfigureLogger(new[] { argument });
+                    Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Startup, message);
+                }
+                finally
+                {
+                    App.ConfigureLogger(null);
+                }
+
+                var data = GetEvents(message).Single().Data;
+
+                Assert.AreEqual(Helper.GetVersion().ToString(), data["AppVersion"]);
+                Assert.AreEqual(mode, data["Mode"]);
+            }
+
+            [TestCase("/Debug")]
+            [TestCase("--debug")]
+            [TestCase("\"-Debug\"")]
+            public void ConfigureLogger_DebugSwitch_ChangesOnlyLevel(string argument)
+            {
+                var message = "Switch [" + argument + "]";
+
+                try
+                {
+                    App.ConfigureLogger(new[] { argument, "/Service" });
+                    Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Startup, message);
+
+                    Assert.AreEqual(Enums.Log.Levels.Debug, Logger.Level);
+                    Assert.IsFalse(App.IsInDebugMode);
+                }
+                finally
+                {
+                    App.ConfigureLogger(null);
+                }
+
+                Assert.AreEqual("Service", GetEvents(message).Single().Data["Mode"]);
+                Assert.AreEqual(Enums.Log.Levels.Information, Logger.Level);
+            }
+
+            [Test]
+            public void ConfigureLogger_EventSourceFails_CountsLostEvent()
+            {
+                const string message = "Event source fails";
+
+                // Reports what earlier tests lost
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Startup, message);
+
+                try
+                {
+                    EventLog.Error = new UnauthorizedAccessException(message);
+                    EventLog.HasSource = false;
+
+                    Assert.DoesNotThrow(() => App.ConfigureLogger(null));
+                }
+                finally
+                {
+                    EventLog.Error = null;
+                    EventLog.HasSource = true;
+                }
+
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Startup, message);
+
+                Assert.AreEqual(1, GetEvents(message)[1].Data["LostEvents"]);
+            }
+
+            [Test]
+            public void ConfigureLogger_MissingEventSource_IsCreated()
+            {
+                var created = HostFakes.GetCalls("EventLog.CreateEventSource").Count;
+
+                App.ConfigureLogger(null);
+
+                Assert.AreEqual(created, HostFakes.GetCalls("EventLog.CreateEventSource").Count);
+
+                try
+                {
+                    EventLog.HasSource = false;
+
+                    App.ConfigureLogger(null);
+                }
+                finally
+                {
+                    EventLog.HasSource = true;
+                }
+
+                CollectionAssert.AreEqual(new[] { "Windows Memory Cleaner", "Application" }, HostFakes.GetCalls("EventLog.CreateEventSource").Skip(created).Single());
+            }
+
             [Test]
             public void ParseStartupArguments_WithAllMemoryAreaFlags_ReturnsSilentWithExpectedAreas()
             {
@@ -2011,6 +2840,15 @@ namespace WinMemoryCleaner.Test
             }
         }
 
+        /// <summary>Returns the events whose message starts with this text, oldest first.</summary>
+        private static List<WrittenEvent> GetEvents(string message)
+        {
+            return HostFakes.GetCalls("EventLog.WriteEntry")
+                .Select(arguments => new WrittenEvent(arguments))
+                .Where(written => written.Message.StartsWith(message, StringComparison.Ordinal))
+                .ToList();
+        }
+
         [Serializable]
         public sealed class ThrowingMessageException : Exception
         {
@@ -2064,6 +2902,35 @@ namespace WinMemoryCleaner.Test
             {
                 base.RaisePropertyChanged(propertyName);
             }
+        }
+
+        /// <summary>An event as the fake event log got it.</summary>
+        private sealed class WrittenEvent
+        {
+            public WrittenEvent(object[] arguments)
+            {
+                Source = (string)arguments[0];
+                Json = (string)arguments[1];
+                Type = (EventLogEntryType)arguments[2];
+                Id = (int)arguments[3];
+                Log = Helper.Deserialize<Dictionary<string, object>>(Json);
+                Data = (Dictionary<string, object>)Log["data"];
+                Message = (string)Log["message"] ?? string.Empty;
+            }
+
+            public Dictionary<string, object> Data { get; private set; }
+
+            public int Id { get; private set; }
+
+            public string Json { get; private set; }
+
+            public Dictionary<string, object> Log { get; private set; }
+
+            public string Message { get; private set; }
+
+            public string Source { get; private set; }
+
+            public EventLogEntryType Type { get; private set; }
         }
     }
 }

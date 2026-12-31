@@ -4,6 +4,7 @@
 
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 
@@ -239,6 +240,79 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class LogTests
         {
+            [Test]
+            public void LogData_AllValues_HaveTheirKeysInOrder()
+            {
+                var data = new LogData
+                {
+                    AppVersion = "3.0.9.0",
+                    Area = Enums.Memory.Areas.StandbyList,
+                    Areas = Enums.Memory.Areas.WorkingSet,
+                    Drive = "D:",
+                    ElapsedMs = 0,
+                    ErrorMessage = "Access is denied",
+                    ErrorType = "Win32Exception",
+                    HResult = unchecked((int)0x80070005),
+                    LostEvents = 1,
+                    Mode = "App",
+                    NtStatus = unchecked((int)0xC0000022),
+                    Operation = "Optimize",
+                    Reason = Enums.Memory.Optimization.Reason.LowMemory,
+                    Repeated = 2,
+                    SkippedProcesses = new LogData.ProcessCounts(),
+                    Stack = "at Main()",
+                    Stage = "Flush",
+                    Truncated = 40000,
+                    ValueName = "Language",
+                    Win32Error = 0
+                };
+
+                data.FailedAreas.Add(new LogData());
+
+                var json = (IDictionary<string, object>)data.ToJson();
+
+                CollectionAssert.AreEqual(new[] { "AppVersion", "Area", "Areas", "Drive", "ElapsedMs", "ErrorMessage", "ErrorType", "FailedAreas", "HResult", "LostEvents", "Mode", "NtStatus", "Operation", "Reason", "Repeated", "SkippedProcesses", "Stack", "Stage", "Truncated", "ValueName", "Win32Error" }, json.Keys);
+                Assert.AreEqual("StandbyList", json["Area"]);
+                Assert.AreEqual("0x80070005", json["HResult"]);
+                Assert.AreEqual("0xC0000022", json["NtStatus"]);
+                Assert.AreEqual("LowMemory", json["Reason"]);
+            }
+
+            [Test]
+            public void LogData_CycleEvent_MatchesDocumentedJson()
+            {
+                var data = new LogData
+                {
+                    AppVersion = "3.0.9.0",
+                    Areas = Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.WorkingSet,
+                    ElapsedMs = 1840,
+                    Mode = "App",
+                    Operation = "Optimize",
+                    Reason = Enums.Memory.Optimization.Reason.Manual,
+                    SkippedProcesses = new LogData.ProcessCounts { AccessDenied = 14, Excluded = 2, Exited = 1 }
+                };
+
+                data.FailedAreas.Add(new LogData { Area = Enums.Memory.Areas.ModifiedFileCache, Drive = "D:", ElapsedMs = 12, Stage = "Flush", Win32Error = 5 });
+
+                var log = new Log(Enums.Log.Levels.Warning, "Memory optimized", data, "Optimize", new DateTimeOffset(2026, 12, 29, 10, 15, 2, TimeSpan.FromHours(-3)).AddTicks(1234567));
+
+                Assert.AreEqual("{\"timestamp\":\"2026-12-29T10:15:02.1234567-03:00\",\"level\":\"Warning\",\"method\":\"Optimize\",\"message\":\"Memory optimized\",\"data\":{\"AppVersion\":\"3.0.9.0\",\"Areas\":[\"StandbyListLowPriority\",\"WorkingSet\"],\"ElapsedMs\":1840,\"FailedAreas\":[{\"Area\":\"ModifiedFileCache\",\"Drive\":\"D:\",\"ElapsedMs\":12,\"Stage\":\"Flush\",\"Win32Error\":5}],\"Mode\":\"App\",\"Operation\":\"Optimize\",\"Reason\":\"Manual\",\"SkippedProcesses\":{\"AccessDenied\":14,\"Excluded\":2,\"Exited\":1,\"Failed\":0}}}", Helper.Serialize(log, true));
+            }
+
+            [Test]
+            public void LogData_WithoutValues_IsEmpty()
+            {
+                Assert.AreEqual("{}", Helper.Serialize(new LogData(), true));
+            }
+
+            [Test]
+            public void ToJson_WithoutMethod_LeavesKeyOut()
+            {
+                var json = Helper.Serialize(new Log(Enums.Log.Levels.Information, "No method"), true);
+
+                Assert.IsFalse(json.Contains("\"method\""));
+            }
+
             [Test]
             public void ToString_ReturnsFormattedMessage()
             {

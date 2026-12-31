@@ -32,10 +32,43 @@ namespace WinMemoryCleaner
 
             public static class CommandLineArgument
             {
+                public const string Debug = "Debug";
                 public const string Install = "Install";
                 public const string Reset = "Reset";
                 public const string Service = "Service";
                 public const string Uninstall = "Uninstall";
+            }
+
+            /// <summary>One ID per operation. In the log, the name of the constant is the name of the operation.</summary>
+            public static class EventId
+            {
+                public const int Crash = 100;
+                public const int Hotkey = 200;
+                public const int Localization = 300;
+                public const int Monitor = 400;
+                public const int Optimize = 500;
+                public const int Resume = 600;
+                public const int Service = 700;
+                public const int Settings = 800;
+                public const int Startup = 900;
+                public const int Theme = 1000;
+                public const int Update = 1100;
+            }
+
+            public static class Log
+            {
+                public const int MaxEventLength = 30000; // Characters. Windows allows 31,839
+                public const int MaxFailures = 64;
+                public const int MaxListItems = 20;
+                public const int MaxTextLength = 4000; // Characters
+                public const int RepeatInterval = 1; // Hour
+            }
+
+            public static class Mode
+            {
+                public const string App = "App";
+                public const string CommandLine = "CommandLine";
+                public const string Service = "Service";
             }
 
             public static class Registry
@@ -91,6 +124,11 @@ namespace WinMemoryCleaner
             {
                 public const int FsctlDiscardVolumeCache = 589828; // 0x00090054 - FSCTL_DISCARD_VOLUME_CACHE
                 public const int IoControlResetWriteOrder = 589832; // 0x000900F8 - FSCTL_RESET_WRITE_ORDER
+            }
+
+            public static class EventLog
+            {
+                public const string Application = "Application";
             }
 
             public static class File

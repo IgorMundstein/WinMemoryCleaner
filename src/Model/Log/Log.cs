@@ -3,14 +3,14 @@
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
 using System;
+using System.Collections.Specialized;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 
 namespace WinMemoryCleaner
 {
     public class Log : IJsonSerializable
     {
-        public Log(Enums.Log.Levels level, string message, ILogData data = null, [CallerMemberName] string method = null, DateTimeOffset? timestamp = null)
+        public Log(Enums.Log.Levels level, string message, ILogData data = null, string method = null, DateTimeOffset? timestamp = null)
         {
             Data = data;
             Level = level;
@@ -30,25 +30,33 @@ namespace WinMemoryCleaner
         public DateTimeOffset Timestamp { get; private set; }
 
         /// <summary>Converts the log to a JSON-serializable object.</summary>
-        /// <returns>An anonymous object ready for JSON serialization.</returns>
+        /// <returns>A dictionary in the order of the documented payload. Without a method, it leaves that key out.</returns>
         public object ToJson()
         {
-            var jsonSerializable = Data as IJsonSerializable;
-            var data = jsonSerializable != null ? jsonSerializable.ToJson() : null;
+            var data = Data as IJsonSerializable;
 
-            var level = Level.ToString();
-            var timestamp = Timestamp.ToString("yyyy-MM-dd'T'HH:mm:ss.fffK", CultureInfo.InvariantCulture);
+            var json = new OrderedDictionary
+            {
+                { "timestamp", Timestamp.ToString("o", CultureInfo.InvariantCulture) },
+                { "level", Level.ToString() }
+            };
 
-            return data == null
-                ? new { timestamp, level, method = Method, message = Message, data = (object)null }
-                : (object)new { timestamp, level, method = Method, message = Message, data };
+            if (Method != null)
+            {
+                json.Add("method", Method);
+            }
+
+            json.Add("message", Message);
+            json.Add("data", data != null ? data.ToJson() : null);
+
+            return json;
         }
 
         /// <summary>Returns a human-readable string representation for debugging.</summary>
         /// <returns>A formatted string showing timestamp, level, and message.</returns>
         public override string ToString()
         {
-            return string.Format(Localizer.Culture, "[{0}] {1}: {2}", Timestamp.ToString("HH:mm:ss", Localizer.Culture), Level, Message);
+            return string.Format(CultureInfo.InvariantCulture, "[{0:HH:mm:ss}] {1}: {2}", Timestamp, Level, Message);
         }
     }
 }
