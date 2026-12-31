@@ -137,6 +137,7 @@
     <Compile Include="Interfaces\IOperatingSystem.cs" />
     <Compile Include="Interfaces\ITheme.cs" />
     <Compile Include="Interop\NativeMethods.cs" />
+    <Compile Include="Interop\ProcessRunner.cs" />
     <Compile Include="Interop\ShellInterop.cs" />
     <Compile Include="Model\Computer.cs" />
     <Compile Include="Model\Hotkey.cs" />

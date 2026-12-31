@@ -240,7 +240,7 @@ namespace WinMemoryCleaner
         {
             try
             {
-                var shortcutPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Constants.App.Shortcut);
+                var shortcutPath = Path.Combine(ShellInterop.ShortcutFolder, Constants.App.Shortcut);
 
                 if (create)
                 {

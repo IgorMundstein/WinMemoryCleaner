@@ -230,7 +230,7 @@ namespace WinMemoryCleaner
             {
                 if (Updater.Process != null)
                 {
-                    Process.Start(Updater.Process);
+                    ProcessRunner.Start(Updater.Process);
                 }
             }
             catch (Exception ex)

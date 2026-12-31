@@ -10,6 +10,11 @@ namespace WinMemoryCleaner
 {
     internal static class ShellInterop
     {
+        internal static string ShortcutFolder
+        {
+            get { return Environment.GetFolderPath(Environment.SpecialFolder.Programs); }
+        }
+
         [ComImport]
         [Guid("00021401-0000-0000-C000-000000000046")]
         internal class ShellLink

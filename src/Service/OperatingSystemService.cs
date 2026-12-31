@@ -37,46 +37,7 @@ namespace WinMemoryCleaner
         /// <summary>Runs a process using the provided start info and returns exit code and standard error.</summary>
         public ProcessResult Run(ProcessStartInfo startInfo)
         {
-            if (startInfo == null)
-            {
-                throw new ArgumentNullException("startInfo");
-            }
-
-            using (var process = Process.Start(startInfo))
-            {
-                if (process == null)
-                {
-                    return new ProcessResult
-                    {
-                        Error = null,
-                        ExitCode = -1
-                    };
-                }
-
-                var exitCode = -1;
-                string error = null;
-
-                try
-                {
-                    if (process.StartInfo.RedirectStandardError)
-                    {
-                        error = process.StandardError.ReadToEnd();
-                    }
-
-                    process.WaitForExit();
-                    exitCode = process.ExitCode;
-                }
-                catch (Exception e)
-                {
-                    error = e.GetMessage();
-                }
-
-                return new ProcessResult
-                {
-                    Error = error,
-                    ExitCode = exitCode
-                };
-            }
+            return ProcessRunner.Run(startInfo);
         }
     }
 }
