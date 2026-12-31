@@ -1,5 +1,5 @@
 - Added BETA indicator to the window title for pre-release builds
-- Added external Dark and Light JSON theme resources with safe fallback loading
+- Added embedded Dark and Light JSON theme resources with safe fallback loading
 - Added fork-safe localization validation in CI and updated translation request rules
 - Added localized two-paragraph hover tooltips for memory areas across all languages
 - Added separate Serbian (Cyrillic) and Serbian (Latin) localizations with fallback for legacy settings
@@ -16,7 +16,8 @@
 - Fixed Windows Task Scheduler XML encoding mismatch for non-ASCII paths ([#179](https://github.com/IgorMundstein/WinMemoryCleaner/issues/179))
 - Improved auto-update thread safety, version validation, and failure cleanup
 - Improved native NTSTATUS/privilege error reporting, Windows Service re-entrancy safety, and process handle disposal
-- Replaced Donation dialog with Support window across all localizations
+- Removed support for Windows XP and Server 2003 (Windows Vista, Server 2008, or later is required)
+- Replaced Donation dialog with Support window across all localizations (most translations still use their word for "donate")
 - UI & Code enhancements
 - Updated documentation, CI/CD workflows, and Korean, Serbian, and Slovenian translations ([#182](https://github.com/IgorMundstein/WinMemoryCleaner/issues/182))
 - Updated README and website with transparent Windows memory guidance and official source/signature verification

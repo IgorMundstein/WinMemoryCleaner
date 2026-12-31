@@ -1,6 +1,6 @@
 # Windows Memory Cleaner
 
-[![](https://img.shields.io/badge/WINDOWS-XP%20%E2%80%93%2011-blue?style=for-the-badge)](#windows-memory-cleaner) [![](https://img.shields.io/badge/SERVER-2003%20%E2%80%93%202025-blue?style=for-the-badge)](#windows-memory-cleaner) [![](https://img.shields.io/github/license/IgorMundstein/WinMemoryCleaner?color=2ea44f&style=for-the-badge)](/LICENSE) [![](https://img.shields.io/github/downloads/IgorMundstein/WinMemoryCleaner/total?color=orange&style=for-the-badge)](https://github.com/IgorMundstein/WinMemoryCleaner/releases/latest)
+[![](https://img.shields.io/badge/WINDOWS-Vista%20%E2%80%93%2011-blue?style=for-the-badge)](#windows-memory-cleaner) [![](https://img.shields.io/badge/SERVER-2008%20%E2%80%93%202025-blue?style=for-the-badge)](#windows-memory-cleaner) [![](https://img.shields.io/github/license/IgorMundstein/WinMemoryCleaner?color=2ea44f&style=for-the-badge)](/LICENSE) [![](https://img.shields.io/github/downloads/IgorMundstein/WinMemoryCleaner/total?color=orange&style=for-the-badge)](https://github.com/IgorMundstein/WinMemoryCleaner/releases/latest)
 
 WMC is a free, open-source, portable Windows GUI, CLI, and Windows Service interface to native Windows memory management APIs (`EmptyWorkingSet`, `FlushFileBuffers`, `NtSetSystemInformation`, and `SetSystemFileCacheSize`)—an automatable, lightweight open-source counterpart to Microsoft Sysinternals RAMMap's **Empty** menu. It requires no installation, has zero external runtime dependencies, and requires administrator privileges to call privileged kernel memory APIs.
 
@@ -141,13 +141,13 @@ WinMemoryCleaner provides a lightweight interface for native Windows memory mana
 | Memory Area | Default | Description & Trade-offs | Windows | Server |
 | :--- | :---: | :--- | :---: | :---: |
 | **Combined&nbsp;Page&nbsp;List** | On | Triggers Windows memory page combining to merge identical physical memory pages. Low impact; may briefly increase CPU usage while Windows scans and merges pages. | 8+ | 2012+ |
-| **Modified&nbsp;File&nbsp;Cache** | Off | **Aggressive:** Flushes pending file-system cache buffers to disk across all fixed volumes. Causes synchronous disk write I/O and extra SSD wear; use only when needed. | XP+ | 2003+ |
+| **Modified&nbsp;File&nbsp;Cache** | Off | **Aggressive:** Flushes pending file-system cache buffers to disk across all fixed volumes. Causes synchronous disk write I/O and extra SSD wear; use only when needed. | Vista+ | 2008+ |
 | **Modified&nbsp;Page&nbsp;List** | Off | **Aggressive:** Writes dirty RAM pages to disk (pagefile or mapped files) and moves them to the Standby List. Triggers disk write I/O and SSD wear; does not free RAM on its own without clearing Standby. | Vista+ | 2008+ |
 | **Registry&nbsp;Cache** | On | Flushes idle registry hive data from memory via Windows registry reconciliation. Low impact; subsequent registry lookups may reload flushed keys from disk. | 8.1+ | 2012 R2+ |
 | **Standby&nbsp;List** | Off | **Aggressive:** Discards all cached Standby List pages from RAM. Standby memory is already available cache; clearing it forces hard page faults and slower disk re-reads when apps or files reopen. | Vista+ | 2008+ |
 | **Standby&nbsp;List&nbsp;(low&nbsp;priority)** | On | Discards only the lowest-priority cached pages from the Standby List while preserving higher-priority hot cache. Gentler than clearing the full Standby List; evicted data reloads from disk if needed again. | Vista+ | 2008+ |
-| **System&nbsp;File&nbsp;Cache** | On | Trims the Windows system file cache working set to reclaim cached RAM. Recently accessed system files may need to be re-read from disk, causing temporary I/O overhead. | XP+ | 2003+ |
-| **Working&nbsp;Set** | On | Trims memory from user-mode and system working sets, moving unused pages to Standby or Modified lists. Respects the Process Exclusion List; does not reduce Commit Charge and triggers soft/hard page faults when apps re-access trimmed pages. | XP+ | 2003+ |
+| **System&nbsp;File&nbsp;Cache** | On | Trims the Windows system file cache working set to reclaim cached RAM. Recently accessed system files may need to be re-read from disk, causing temporary I/O overhead. | Vista+ | 2008+ |
+| **Working&nbsp;Set** | On | Trims memory from user-mode and system working sets, moving unused pages to Standby or Modified lists. Respects the Process Exclusion List; does not reduce Commit Charge and triggers soft/hard page faults when apps re-access trimmed pages. | Vista+ | 2008+ |
 
 ## 🔎 Observing Native API Execution in Resource Monitor
 
@@ -389,7 +389,7 @@ Where WinMemoryCleaner differs from deceptive "RAM boosters" is transparency and
 - Right-to-left language support and bidirectional text
 - Use of S.O.L.I.D. principles in object-oriented programming (limited due to the legacy .NET 4.0 framework)
 - Use of Windows API methods for memory management
-- Windows retro-compatibility (Windows XP, Server 2003, and later)
+- Windows retro-compatibility (Windows Vista, Server 2008, and later)
 
 ### 💭 Where does the app save the settings?
 
@@ -408,7 +408,7 @@ Meanwhile, as a workaround, you can [add an exclusion to Windows Security](https
 
 If you're a native speaker of a language other than English, you can contribute by translating the [English.json](/src/Resources/Localization/English.json) file.
 
-**Please note:** Translated texts should be provided in **lowercase**. The application will automatically handle capitalization as needed for the user interface.
+**Please note:** Translated texts should be provided in **lowercase**. The application will automatically handle capitalization as needed for the user interface. The memory area tooltips (keys ending in `Description`) are the exception: use normal sentence case and keep exactly two paragraphs separated by `\n\n`.
 
 ### 🔬 How to Test Your Translation
 
@@ -433,7 +433,7 @@ When new versions require translation updates, we may use AI tools to provide a 
 |:---|:---|:---|:---|
 | 🇦🇱&nbsp;Albanian | [Omer Rustemi](https://github.com/omerrustemicode) | 🇰🇷&nbsp;Korean | [VenusGirl](https://github.com/VenusGirl) |
 | 🇸🇦&nbsp;Arabic | [Abderraouf FELLAHI](https://github.com/flh-raouf), [Abdulmajeed Al-Rajhi](https://github.com/Abdulmajeed-Alrajhi) | 🇲🇰&nbsp;Macedonian | [Dimitrij Gjorgji](https://github.com/Cathadox) |
-| 🇧🇬&nbsp;Bulgarian | [Konstantin](https://github.com/constantinejc) | 🇳🇴&nbsp;Norwegian | [Dan](https://github.com/danorse) |
+| 🇧🇬&nbsp;Bulgarian | [Konstantin](https://github.com/rollrkostr) | 🇳🇴&nbsp;Norwegian | [Dan](https://github.com/danorse) |
 | 🇨🇳&nbsp;Chinese&nbsp;(Simplified) | [KaiHuaDou](https://github.com/KaiHuaDou), [Kun Zhao](https://github.com/kzhdev), [Rayden](https://github.com/raydenake22) | 🇮🇷&nbsp;Persian | [Kavian](https://github.com/KavianK) |
 | 🇨🇳&nbsp;Chinese&nbsp;(Traditional) | [Rayden](https://github.com/raydenake22), [rtyrtyrtyqw](https://github.com/rtyrtyrtyqw) | 🇵🇱&nbsp;Polish | [Patryk](https://github.com/Fresta56) |
 | 🇳🇱&nbsp;Dutch | [Jesse](https://github.com/dragonhuntermc), [hax4dazy](https://github.com/hax4dazy) | 🇵🇹&nbsp;Portuguese&nbsp;(Portugal) | AI |
@@ -442,8 +442,8 @@ When new versions require translation updates, we may use AI tools to provide a 
 | 🇬🇷&nbsp;Greek | [Theodoros Katsageorgis](https://github.com/tkatsageorgis) | 🇸🇮&nbsp;Slovenian | [Jadran Rudec](https://github.com/JadranR), [Andrew Poženel](https://github.com/anderlli0053) |
 | 🇮🇱&nbsp;Hebrew | [Eliezer Bloy](https://github.com/eliezerbloy) | 🇪🇸&nbsp;Spanish | [Ajneb Al Revés](https://github.com/AjnebAlReves), [Fran](https://github.com/FrannDzs) |
 | 🇭🇺&nbsp;Hungarian | [gycsisz](https://github.com/gycsisz) | 🇮🇳&nbsp;Tamil | [Deepak Kumar Vasudevan](https://github.com/lavanyadeepak) |
-| 🇮🇩&nbsp;Indonesian | [Mochammad Misbahus Surur](https://github.com/Eskeyz), [Minids](https://github.com/tdnphantom) | 🇹🇭&nbsp;Thai | [nongice](https://github.com/21icepril) |
-| 🇮🇪&nbsp;Irish | [Happygolucky254](https://github.com/Happygolucky254) | 🇹🇷&nbsp;Turkish | [Rıza Emet](https://github.com/rizaemet), [Viollje](https://github.com/Viollje) |
+| 🇮🇩&nbsp;Indonesian | Mochammad Misbahus Surur, [Minids](https://github.com/tdnphantom) | 🇹🇭&nbsp;Thai | [nongice](https://github.com/yotsakxnn) |
+| 🇮🇪&nbsp;Irish | [Happygolucky254](https://github.com/Happygolucky254) | 🇹🇷&nbsp;Turkish | [Rıza Emet](https://github.com/rizaemet), Viollje |
 | 🇮🇹&nbsp;Italian | [Michele](https://github.com/wintrymichi) | 🇺🇦&nbsp;Ukrainian | [Riebi](https://github.com/RieBi), [Oleksandr](https://github.com/Mariachi1231) |
 | 🇯🇵&nbsp;Japanese | [dai](https://github.com/dai) | | |
 

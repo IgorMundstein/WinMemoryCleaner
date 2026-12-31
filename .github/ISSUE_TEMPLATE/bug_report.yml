@@ -49,14 +49,12 @@ body:
         - Windows 8
         - Windows 7
         - Windows Vista
-        - Windows XP
         - Windows Server 2025
         - Windows Server 2022
         - Windows Server 2019
         - Windows Server 2016
         - Windows Server 2012
         - Windows Server 2008
-        - Windows Server 2003
     validations:
       required: true
   - type: textarea
