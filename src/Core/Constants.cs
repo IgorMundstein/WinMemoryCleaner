@@ -120,12 +120,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            public static class Drive
-            {
-                public const int FsctlDiscardVolumeCache = 589828; // 0x00090054 - FSCTL_DISCARD_VOLUME_CACHE
-                public const int IoControlResetWriteOrder = 589832; // 0x000900F8 - FSCTL_RESET_WRITE_ORDER
-            }
-
             public static class EventLog
             {
                 public const string Application = "Application";
@@ -134,11 +128,17 @@ namespace WinMemoryCleaner
             public static class File
             {
                 public const int FlagsNoBuffering = 536870912; // 0x20000000 - FILE_FLAG_NO_BUFFERING
+                public const int GenericWrite = 1073741824; // 0x40000000 - GENERIC_WRITE (winnt.h)
             }
 
             public static class Keyboard
             {
                 public const int WmHotkey = 786; // 0x312
+            }
+
+            public static class Library
+            {
+                public const int SearchSystem32 = 2048; // 0x00000800 - LOAD_LIBRARY_SEARCH_SYSTEM32 (libloaderapi.h)
             }
 
             public static class Locale
@@ -189,8 +189,6 @@ namespace WinMemoryCleaner
                 public const int SystemCombinePhysicalMemoryInformation = 130; // 0x82
                 public const int SystemFileCacheInformation = 21; // 0x15
                 public const int SystemMemoryListInformation = 80; // 0x50
-                public const int SystemPageFileInformation = 18; // 0x12
-                public const int SystemPhysicalMemoryInformation = 73; // 0x49
                 public const int SystemRegistryReconciliationInformation = 155; // 0x9B
             }
 

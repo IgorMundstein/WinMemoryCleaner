@@ -150,6 +150,7 @@
     <Compile Include="Interfaces\INotificationService.cs" />
     <Compile Include="Interfaces\IOperatingSystem.cs" />
     <Compile Include="Interfaces\ITheme.cs" />
+    <Compile Include="Interop\DefaultDllImportSearchPathsAttribute.cs" />
     <Compile Include="Interop\NativeMethods.cs" Condition=" '$(Configuration)' != 'Test' " />
     <Compile Include="Interop\ProcessRunner.cs" Condition=" '$(Configuration)' != 'Test' " />
     <Compile Include="Interop\ShellInterop.cs" Condition=" '$(Configuration)' != 'Test' " />
@@ -258,6 +259,7 @@
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)' == 'Test' ">
+    <Compile Include="Test\AppTests.cs" />
     <Compile Include="Test\CommandTests.cs" />
     <Compile Include="Test\ConverterTests.cs" />
     <Compile Include="Test\CoreTests.cs" />

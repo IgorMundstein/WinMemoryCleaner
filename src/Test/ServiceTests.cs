@@ -7,6 +7,9 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using System.Windows.Input;
 
@@ -132,6 +135,19 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void OpenVolumeHandle_WithDrive_AsksOnlyForWriteAccess()
+            {
+                using (MemoryService.OpenVolumeHandle("Q:\\"))
+                {
+                    var access = HostFakes.GetCalls("NativeMethods.CreateFile")
+                        .Where(arguments => (string)arguments[0] == @"\\.\Q:")
+                        .Select(arguments => arguments[1]);
+
+                    CollectionAssert.AreEqual(new[] { 0x40000000 }, access);
+                }
+            }
+
+            [Test]
             public void Memory_WhenGlobalMemoryStatusFailsOrThrows_HandlesGracefully()
             {
                 var service = new TestableMemoryService(CreateFullOs());
@@ -202,8 +218,6 @@ namespace WinMemoryCleaner.Test
                     Assert.IsTrue(service.SystemInfoClassesCalled.Contains(Constants.Win.SystemInformationClass.SystemRegistryReconciliationInformation));
                     Assert.IsTrue(service.SetSystemFileCacheSizeCalled);
                     Assert.IsTrue(service.FlushDriveBuffersCount > 0);
-                    Assert.IsTrue(service.SendDriveControlCodes.Contains(Constants.Win.Drive.IoControlResetWriteOrder));
-                    Assert.IsTrue(service.SendDriveControlCodes.Contains(Constants.Win.Drive.FsctlDiscardVolumeCache));
 
                     // Low-priority standby list path + CombinedPageList skipped when below compressed memory threshold
                     service.SystemInfoClassesCalled.Clear();
@@ -221,6 +235,17 @@ namespace WinMemoryCleaner.Test
                         Settings.ProcessExclusionList.Add(name);
                     }
                 }
+            }
+
+            [Test]
+            public void Optimize_ModifiedFileCache_SendsNoControlCodes()
+            {
+                var service = new TestableMemoryService(CreateFullOs());
+
+                service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.ModifiedFileCache);
+
+                Assert.AreEqual(1, service.FlushDriveBuffersCount);
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("NativeMethods.DeviceIoControl"));
             }
 
             [Test]
@@ -247,7 +272,6 @@ namespace WinMemoryCleaner.Test
                         SetSystemInfoResult = unchecked((int)0xC0000022),
                         FlushDriveResult = false,
                         FlushDriveError = Constants.Win.SystemErrorCode.ErrorAccessDenied,
-                        SendDriveControlResult = false,
                         ThrowOnReleaseMemory = true
                     };
                     Assert.DoesNotThrow(() => deniedService.Optimize(Enums.Memory.Optimization.Reason.LowMemory, allAreas));
@@ -319,12 +343,10 @@ namespace WinMemoryCleaner.Test
                     PrivilegeResult = true;
                     SetSystemInfoResult = Constants.Win.SystemErrorCode.ErrorSuccess;
                     SetSystemFileCacheSizeResult = true;
-                    SendDriveControlResult = true;
                     FlushDriveResult = true;
                     FixedDrives = new[] { "C:\\" };
                     SystemInfoClassesCalled = new List<int>();
                     ConvertedNtStatuses = new List<int>();
-                    SendDriveControlCodes = new List<int>();
                 }
 
                 public bool GlobalMemoryStatusResult { get; set; }
@@ -340,7 +362,6 @@ namespace WinMemoryCleaner.Test
                 public bool SetSystemFileCacheSizeCalled { get; private set; }
                 public Func<int, int> EmptyWorkingSetBehavior { get; set; }
                 public string[] FixedDrives { get; set; }
-                public bool SendDriveControlResult { get; set; }
                 public bool FlushDriveResult { get; set; }
                 public int FlushDriveError { get; set; }
                 public int FlushDriveBuffersCount { get; private set; }
@@ -348,7 +369,6 @@ namespace WinMemoryCleaner.Test
                 public bool ThrowOnReleaseMemory { get; set; }
                 public List<int> SystemInfoClassesCalled { get; private set; }
                 public List<int> ConvertedNtStatuses { get; private set; }
-                public List<int> SendDriveControlCodes { get; private set; }
 
                 protected override bool GetGlobalMemoryStatus(Structs.Win.MemoryStatusEx memoryStatusEx, out int lastError)
                 {
@@ -428,14 +448,6 @@ namespace WinMemoryCleaner.Test
                     }
 
                     return new SafeFileHandle(new IntPtr(1), false);
-                }
-
-                protected override bool SendDriveControl(SafeFileHandle handle, int ioControlCode, IntPtr inBuffer, int inBufferSize, out int bytesReturned, out int lastError)
-                {
-                    SendDriveControlCodes.Add(ioControlCode);
-                    bytesReturned = 0;
-                    lastError = SendDriveControlResult ? Constants.Win.SystemErrorCode.ErrorSuccess : Constants.Win.SystemErrorCode.ErrorAccessDenied;
-                    return SendDriveControlResult;
                 }
 
                 protected override bool FlushDriveBuffers(SafeFileHandle handle, out int lastError)
@@ -811,6 +823,46 @@ namespace WinMemoryCleaner.Test
                     Settings.TrayIconShowMemoryUsage = origShowMem;
                     Settings.TrayIconUseTransparentBackground = origTransparent;
                     Settings.ShowVirtualMemory = origShowVirtual;
+                }
+            }
+
+            [Test]
+            public void GetRotatedIcon_WithAngle_DestroysOnlyTemporaryHandle()
+            {
+                var getRotatedIcon = typeof(NotificationService).GetMethod("GetRotatedIcon", BindingFlags.Instance | BindingFlags.NonPublic);
+                var previousCalls = HostFakes.GetCalls("NativeMethods.DestroyIcon").Count;
+
+                using (var icon = (Icon)getRotatedIcon.Invoke(_notificationService, new object[] { SystemIcons.Application, 90F }))
+                {
+                    var destroyed = HostFakes.GetCalls("NativeMethods.DestroyIcon").Skip(previousCalls).Select(arguments => arguments[0]).ToList();
+
+                    Assert.AreNotSame(SystemIcons.Application, icon);
+                    CollectionAssert.IsNotEmpty(destroyed);
+                    CollectionAssert.DoesNotContain(destroyed, icon.Handle);
+                }
+            }
+
+            [Test]
+            public void Update_WithMemoryUsageIcon_DestroysOnlyTemporaryHandle()
+            {
+                var original = Settings.TrayIconShowMemoryUsage;
+
+                try
+                {
+                    Settings.TrayIconShowMemoryUsage = true;
+
+                    var previousCalls = HostFakes.GetCalls("NativeMethods.DestroyIcon").Count;
+
+                    _notificationService.Update(Mocker.CreateLowMemoryUsage());
+
+                    var destroyed = HostFakes.GetCalls("NativeMethods.DestroyIcon").Skip(previousCalls).Select(arguments => arguments[0]).ToList();
+
+                    CollectionAssert.IsNotEmpty(destroyed);
+                    CollectionAssert.DoesNotContain(destroyed, _notifyIcon.Icon.Handle);
+                }
+                finally
+                {
+                    Settings.TrayIconShowMemoryUsage = original;
                 }
             }
 

@@ -40,26 +40,6 @@ namespace WinMemoryCleaner
                 }
             }
 
-            /// <summary>Contains performance information for the memory manager and the system. Used with the GetPerformanceInfo function (PSAPI).</summary>
-            [StructLayout(LayoutKind.Sequential)]
-            public struct PerformanceInformation
-            {
-                public int Cb;                        // The size of this structure, in bytes
-                public IntPtr CommitTotal;            // Total private memory committed by processes and the OS
-                public IntPtr CommitLimit;            // The size of physical memory plus the size of all paging files
-                public IntPtr CommitPeak;             // The highest amount of committed memory reached since boot
-                public IntPtr PhysicalTotal;          // Total installed RAM size in pages
-                public IntPtr PhysicalAvailable;      // Memory available for immediate reuse (Standby + Free + Zero)
-                public IntPtr SystemCache;            // Memory used for the system file cache (Standby + Modified)
-                public IntPtr KernelTotal;            // Total memory used by the Windows Kernel
-                public IntPtr KernelPaged;            // Kernel memory that can be written to disk (paged out)
-                public IntPtr KernelNonpaged;         // Kernel memory pinned to RAM (Driver Locked) that cannot be paged
-                public IntPtr PageSize;               // The system page size, typically 4096 bytes (4 KB)
-                public int HandleCount;               // Total number of handles open
-                public int ProcessCount;              // Total number of active processes running
-                public int ThreadCount;               // Total number of active execution threads
-            }
-
             /// <summary>Contains statistics about the system file cache working set. Used with SystemFileCacheInformation (Class 21).</summary>
             [StructLayout(LayoutKind.Sequential)]
             public struct SystemFileCacheInformation
@@ -94,39 +74,6 @@ namespace WinMemoryCleaner
                 public IntPtr ModifiedPageCountPageFile;    // Pages destined for the PageFile
             }
 
-            /// <summary>Contains information about the system page files. Used with SystemPageFileInformation (Class 18).</summary>
-            [StructLayout(LayoutKind.Sequential)]
-            public struct SystemPageFileInformation
-            {
-                public int NextEntryOffset;         // Offset to the next page file entry
-                public int TotalSize;               // Total size of the page file in pages
-                public int TotalInUse;              // Current usage of the page file in pages
-                public int PeakUsage;               // Peak usage of the page file in pages
-                public UnicodeString PageFileName;  // Name/Path of the page file
-            }
-
-            /// <summary>Represents the detailed physical memory usage statistics from the Windows Kernel (SystemInformationClass 73). This structure provides the granular breakdown required to replicate the "Use Counts" view in tools like RAMMap.</summary>
-            [StructLayout(LayoutKind.Sequential)]
-            public struct SystemPhysicalMemoryInformation
-            {
-                public long TotalPages;             // Total installed physical memory (in pages)
-                public long AvailablePages;         // Total available memory (Free + Zero + Standby)
-                public long ActivePages;            // Memory actively used by processes and the OS
-                public long StandbyPages;           // Cached memory that can be discarded or repurposed
-                public long ModifiedPages;          // Dirty pages waiting to be written to the page file
-                public long ModifiedNoWritePages;   // Compressed memory (pages compressed to save space)
-                public long FreePages;              // Pages that are free but contain dirty data (need zeroing)
-                public long ZeroPages;              // Pages that are zeroed out and ready for immediate allocation
-                public long BadPages;               // Pages marked as bad due to hardware errors
-                public long DriverLockedPages;      // Memory pinned by drivers (Non-paged pool)
-                public long KernelStackPages;       // Memory used by kernel thread stacks
-                public long KernelTablePages;       // Memory used by page tables
-                public long CombinedPages;          // Identical pages merged by memory deduplication
-                public long MapFilePages;           // Pages used for memory-mapped files
-                public long MapFileLargePages;      // Large pages used for memory-mapped files
-                public long MapFileHugePages;       // Huge pages used for memory-mapped files
-            }
-
             /// <summary>Contains information about a set of privileges for an access token. Used with AdjustTokenPrivileges.</summary>
             [StructLayout(LayoutKind.Sequential, Pack = 1)]
             public struct TokenPrivileges
@@ -134,15 +81,6 @@ namespace WinMemoryCleaner
                 public int Count;   // Number of entries in the privileges array
                 public long Luid;   // The locally unique identifier of the privilege
                 public int Attr;    // The attributes of the privilege
-            }
-
-            /// <summary>Helper struct for Unicode strings returned by NTAPI.</summary>
-            [StructLayout(LayoutKind.Sequential)]
-            public struct UnicodeString
-            {
-                public short Length;
-                public short MaximumLength;
-                public IntPtr Buffer;
             }
         }
     }

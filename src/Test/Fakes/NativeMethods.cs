@@ -12,6 +12,10 @@ namespace WinMemoryCleaner
     /// <summary>Replaces Interop/NativeMethods.cs in the Test build. It has only the functions that WMC calls, and those that need administrator rights fail.</summary>
     internal static class NativeMethods
     {
+        /// <summary>What SetDefaultDllDirectories throws on this thread, if anything. A test that changes it must restore it.</summary>
+        [ThreadStatic]
+        internal static Exception SetDefaultDllDirectoriesError;
+
         internal static bool AdjustTokenPrivileges(IntPtr tokenHandle, bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, IntPtr previousState, IntPtr returnLength)
         {
             HostFakes.Record("NativeMethods.AdjustTokenPrivileges", tokenHandle, disableAllPrivileges, newState, bufferLength, previousState, returnLength);
@@ -33,7 +37,7 @@ namespace WinMemoryCleaner
             return false;
         }
 
-        internal static SafeFileHandle CreateFile(string lpFileName, FileAccess dwDesiredAccess, FileShare dwShareMode, IntPtr lpSecurityAttributes, FileMode dwCreationDisposition, int dwFlagsAndAttributes, IntPtr hTemplateFile)
+        internal static SafeFileHandle CreateFile(string lpFileName, int dwDesiredAccess, FileShare dwShareMode, IntPtr lpSecurityAttributes, FileMode dwCreationDisposition, int dwFlagsAndAttributes, IntPtr hTemplateFile)
         {
             HostFakes.Record("NativeMethods.CreateFile", lpFileName, dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
 
@@ -45,14 +49,6 @@ namespace WinMemoryCleaner
             HostFakes.Record("NativeMethods.DestroyIcon", hIcon);
 
             return true;
-        }
-
-        internal static bool DeviceIoControl(SafeFileHandle hDevice, int dwIoControlCode, IntPtr lpInBuffer, int nInBufferSize, IntPtr lpOutBuffer, int nOutBufferSize, out int lpBytesReturned, IntPtr lpOverlapped)
-        {
-            HostFakes.Record("NativeMethods.DeviceIoControl", hDevice, dwIoControlCode, lpInBuffer, nInBufferSize, lpOutBuffer, nOutBufferSize, lpOverlapped);
-            lpBytesReturned = 0;
-
-            return false;
         }
 
         internal static int DwmSetWindowAttribute(IntPtr hWnd, int attribute, ref int value, int size)
@@ -147,6 +143,18 @@ namespace WinMemoryCleaner
             HostFakes.Record("NativeMethods.RtlNtStatusToDosError", ntStatus);
 
             return Constants.Win.SystemErrorCode.ErrorAccessDenied;
+        }
+
+        internal static bool SetDefaultDllDirectories(int directoryFlags)
+        {
+            HostFakes.Record("NativeMethods.SetDefaultDllDirectories", directoryFlags);
+
+            if (SetDefaultDllDirectoriesError != null)
+            {
+                throw SetDefaultDllDirectoriesError;
+            }
+
+            return true;
         }
 
         internal static bool SetForegroundWindow(IntPtr hWnd)

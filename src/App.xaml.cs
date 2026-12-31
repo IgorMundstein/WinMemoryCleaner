@@ -29,6 +29,19 @@ namespace WinMemoryCleaner
         private static readonly List<string> _notifications = new List<string>();
         private static readonly object _showHidelock = new object();
 
+        /// <summary>Limits the DLL search to System32 before WPF starts. Otherwise, Windows looks for DLLs beside the exe first.</summary>
+        static App()
+        {
+            try
+            {
+                NativeMethods.SetDefaultDllDirectories(Constants.Win.Library.SearchSystem32);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Windows 7 and older without update KB2533623
+            }
+        }
+
         public App()
         {
             // Log

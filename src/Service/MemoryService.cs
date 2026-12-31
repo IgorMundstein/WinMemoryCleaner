@@ -132,13 +132,6 @@ namespace WinMemoryCleaner
             return OpenVolumeHandle(driveLetter);
         }
 
-        protected virtual bool SendDriveControl(SafeFileHandle handle, int ioControlCode, IntPtr inBuffer, int inBufferSize, out int bytesReturned, out int lastError)
-        {
-            var ok = NativeMethods.DeviceIoControl(handle, ioControlCode, inBuffer, inBufferSize, IntPtr.Zero, 0, out bytesReturned, IntPtr.Zero);
-            lastError = ok ? Constants.Win.SystemErrorCode.ErrorSuccess : Marshal.GetLastWin32Error();
-            return ok;
-        }
-
         protected virtual bool FlushDriveBuffers(SafeFileHandle handle, out int lastError)
         {
             var ok = NativeMethods.FlushFileBuffers(handle);
@@ -182,7 +175,7 @@ namespace WinMemoryCleaner
             return NativeMethods.CreateFile
             (
                 @"\\.\" + driveLetter.TrimEnd(':', '\\') + ":",
-                FileAccess.ReadWrite,
+                Constants.Win.File.GenericWrite,
                 FileShare.Read | FileShare.Write,
                 IntPtr.Zero,
                 FileMode.Open,
@@ -595,45 +588,7 @@ namespace WinMemoryCleaner
                         continue;
                     }
 
-                    int bytesReturned;
                     int lastError;
-
-                    if (_operatingSystemService.OperatingSystem.IsWindows7OrGreater)
-                    {
-                        try
-                        {
-                            var buffer = Marshal.AllocHGlobal(1);
-
-                            try
-                            {
-                                if (!SendDriveControl(handle, Constants.Win.Drive.IoControlResetWriteOrder, buffer, 1, out bytesReturned, out lastError))
-                                {
-                                    throw new Win32Exception(lastError);
-                                }
-                            }
-                            finally
-                            {
-                                Marshal.FreeHGlobal(buffer);
-                            }
-                        }
-                        catch
-                        {
-                        }
-
-                        if (_operatingSystemService.OperatingSystem.IsWindows8OrGreater)
-                        {
-                            try
-                            {
-                                if (!SendDriveControl(handle, Constants.Win.Drive.FsctlDiscardVolumeCache, IntPtr.Zero, 0, out bytesReturned, out lastError))
-                                {
-                                    throw new Win32Exception(lastError);
-                                }
-                            }
-                            catch
-                            {
-                            }
-                        }
-                    }
 
                     if (!FlushDriveBuffers(handle, out lastError))
                     {

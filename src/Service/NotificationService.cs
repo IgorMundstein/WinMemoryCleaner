@@ -305,13 +305,16 @@ namespace WinMemoryCleaner
 
                     var handle = image.GetHicon();
 
-                    using (var icon = Icon.FromHandle(handle))
+                    try
                     {
-                        var clonedIcon = (Icon)icon.Clone();
-
+                        using (var icon = Icon.FromHandle(handle))
+                        {
+                            return (Icon)icon.Clone();
+                        }
+                    }
+                    finally
+                    {
                         NativeMethods.DestroyIcon(handle);
-
-                        return clonedIcon;
                     }
                 }
             }
@@ -351,13 +354,16 @@ namespace WinMemoryCleaner
 
                     var handle = rotatedImage.GetHicon();
 
-                    using (var tempIcon = Icon.FromHandle(handle))
+                    try
                     {
-                        var clonedIcon = (Icon)tempIcon.Clone();
-
+                        using (var tempIcon = Icon.FromHandle(handle))
+                        {
+                            return (Icon)tempIcon.Clone();
+                        }
+                    }
+                    finally
+                    {
                         NativeMethods.DestroyIcon(handle);
-
-                        return clonedIcon;
                     }
                 }
             }
