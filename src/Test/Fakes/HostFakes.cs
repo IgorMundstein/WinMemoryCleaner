@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Net;
+using System.Security;
 using System.ServiceProcess;
 using System.Windows.Forms;
 using WinMemoryCleaner.Test;
@@ -49,6 +50,7 @@ namespace WinMemoryCleaner.Test
             EventLog.HasSource = true;
             ProcessRunner.Result = new ProcessResult();
             RegistryKey.DeleteAll();
+            RegistryKey.DeniedPath = null;
         }
     }
 }
@@ -165,14 +167,20 @@ namespace WinMemoryCleaner
     /// <summary>Keeps keys and values in memory, with the rules of the real registry that WMC depends on.</summary>
     internal sealed class RegistryKey : IDisposable
     {
+        /// <summary>The full path of a key that this thread has no access to, if any. A test that changes it must restore it.</summary>
+        [ThreadStatic]
+        internal static string DeniedPath;
+
         private static readonly Dictionary<string, Dictionary<string, object>> _keys = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
 
         private readonly string _path;
+        private readonly RegistryView _view;
         private readonly bool _writable;
 
-        internal RegistryKey(string path, bool writable)
+        internal RegistryKey(string path, bool writable, RegistryView view = RegistryView.Default)
         {
             _path = path;
+            _view = view;
             _writable = writable;
         }
 
@@ -181,7 +189,12 @@ namespace WinMemoryCleaner
             HostFakes.Record("RegistryKey.CreateSubKey", _path, subkey);
             EnsureWritable();
 
-            var path = _path + "\\" + subkey;
+            var path = GetPath(subkey);
+
+            if (IsDenied(path))
+            {
+                throw new UnauthorizedAccessException("Access to the registry key is denied.");
+            }
 
             lock (_keys)
             {
@@ -211,7 +224,7 @@ namespace WinMemoryCleaner
             HostFakes.Record("RegistryKey.DeleteSubKey", _path, subkey, throwOnMissingSubKey);
             EnsureWritable();
 
-            var path = _path + "\\" + subkey;
+            var path = GetPath(subkey);
 
             lock (_keys)
             {
@@ -253,6 +266,19 @@ namespace WinMemoryCleaner
             }
         }
 
+        /// <summary>Returns the full path of a subkey. Like 64-bit Windows, the 32-bit view has its own SOFTWARE key.</summary>
+        private string GetPath(string subkey)
+        {
+            const string software = @"SOFTWARE\";
+
+            if (_view == RegistryView.Registry32 && subkey.StartsWith(software, StringComparison.OrdinalIgnoreCase))
+            {
+                subkey = software + @"WOW6432Node\" + subkey.Substring(software.Length);
+            }
+
+            return _path + "\\" + subkey;
+        }
+
         internal object GetValue(string name, object defaultValue = null)
         {
             lock (_keys)
@@ -271,11 +297,33 @@ namespace WinMemoryCleaner
             }
         }
 
+        private static bool IsDenied(string path)
+        {
+            return path.Equals(DeniedPath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static RegistryKey OpenBaseKey(RegistryHive hKey, RegistryView view)
+        {
+            HostFakes.Record("RegistryKey.OpenBaseKey", hKey, view);
+
+            if (hKey != RegistryHive.LocalMachine)
+            {
+                throw new NotSupportedException("The fake has views only for the local machine.");
+            }
+
+            return new RegistryKey("HKEY_LOCAL_MACHINE", true, view);
+        }
+
         internal RegistryKey OpenSubKey(string name, bool writable = false)
         {
             HostFakes.Record("RegistryKey.OpenSubKey", _path, name, writable);
 
-            var path = _path + "\\" + name;
+            var path = GetPath(name);
+
+            if (IsDenied(path))
+            {
+                throw new SecurityException("Requested registry access is not allowed.");
+            }
 
             lock (_keys)
             {
@@ -291,7 +339,7 @@ namespace WinMemoryCleaner
             lock (_keys)
             {
                 // The real key stores every number except int as text, in the format of the current culture
-                _keys[_path][name] = value is int ? value : value.ToString();
+                _keys[_path][name] = value is int || value is byte[] ? value : value.ToString();
             }
         }
     }

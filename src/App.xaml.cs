@@ -177,6 +177,10 @@ namespace WinMemoryCleaner
                 Migrator.Run();
             }
 
+            // App settings and language
+            Settings.Load();
+            Localizer.Initialize();
+
             // App priority
             SetPriority(Settings.RunOnPriority);
         }

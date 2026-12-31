@@ -33,6 +33,8 @@ namespace WinMemoryCleaner.Test
             Environment.SetEnvironmentVariable("TEMP", _folder);
             Environment.SetEnvironmentVariable("TMP", _folder);
             HostFakes.Reset();
+            Settings.Load();
+            Localizer.Initialize();
         }
 
         [TearDown]

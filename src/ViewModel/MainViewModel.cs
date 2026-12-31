@@ -400,6 +400,9 @@ namespace WinMemoryCleaner
 
                     Localizer.Language = value;
 
+                    Settings.Language = Localizer.Language.Name;
+                    Settings.Save();
+
                     if (!App.IsInDesignMode)
                     {
                         Computer.Memory = _memoryService.Memory;

@@ -4,30 +4,39 @@
 
 using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace WinMemoryCleaner
 {
     public static class Migrator
     {
-        /// <summary>Check and run migration if needed</summary>
+        /// <summary>Check and run migration if needed. It runs before settings and language are loaded, so it must not use them.</summary>
         public static void Run()
         {
+            var finishedSteps = new List<string>();
+
             // 2.9+
             if (App.Version >= new Version(2, 9))
             {
-                MigrateSettingsFromCurrentUserToLocalMachine();
-                RemoveStartupRegistry();
+                RunStep("CopySettings", MigrateSettingsFromCurrentUserToLocalMachine, finishedSteps);
+                RunStep("DeleteRunEntry", RemoveStartupRegistry, finishedSteps);
             }
             // 3.0+
             if (App.Version >= new Version(3, 0))
             {
-                RemoveRegistryPath();
+                RunStep("DeletePath", RemoveRegistryPath, finishedSteps);
             }
             // 3.0.8+
             if (App.Version >= new Version(3, 0, 8))
             {
-                CleanupOrphanedOldUpdateFiles();
+                RunStep("DeleteOldUpdates", CleanupOrphanedOldUpdateFiles, finishedSteps);
+            }
+
+            if (finishedSteps.Any())
+            {
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Settings, "Migrated from an older version", new LogData { Stage = string.Join(", ", finishedSteps) });
             }
         }
 
@@ -50,9 +59,30 @@ namespace WinMemoryCleaner
 
             internal class Registry
             {
+                internal const string Language = "Language";
                 internal const string MemoryAreas = "MemoryAreas";
+                internal const string Run = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
                 internal const string TrayIcon = "TrayIcon";
                 internal const string TrayIconShowMemoryUsage = "TrayIconShowMemoryUsage";
+
+                /// <summary>The numbers that kept their name and meaning.</summary>
+                internal static readonly string[] Numbers =
+                {
+                    "AlwaysOnTop",
+                    "AutoOptimizationInterval",
+                    "AutoOptimizationMemoryUsage",
+                    "AutoUpdate",
+                    "CloseAfterOptimization",
+                    "CloseToTheNotificationArea",
+                    "CompactMode",
+                    "OptimizationKey",
+                    "OptimizationModifiers",
+                    "RunOnPriority",
+                    "RunOnStartup",
+                    "ShowOptimizationNotifications",
+                    "ShowVirtualMemory",
+                    "StartMinimized"
+                };
             }
         }
 
@@ -65,210 +95,200 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>Cleans up orphaned old update files from the temp directory. These files were created by the old update mechanism and are no longer needed.</summary>
-        private static void CleanupOrphanedOldUpdateFiles()
+        private static bool CleanupOrphanedOldUpdateFiles()
         {
-            try
+            var exeName = Path.GetFileName(App.Path);
+            var isAnyDeleted = false;
+
+            if (string.IsNullOrWhiteSpace(exeName))
             {
-                var tempPath = Path.GetTempPath();
-                var exeName = Path.GetFileName(App.Path);
+                return false;
+            }
 
-                if (string.IsNullOrWhiteSpace(tempPath) || string.IsNullOrWhiteSpace(exeName))
+            foreach (var pattern in new[] { exeName + ".*.new", exeName + ".*.download" })
+            {
+                try
                 {
-                    return;
-                }
-
-                var patterns = new[]
-                {
-                    exeName + ".*.new",
-                    exeName + ".*.download"
-                };
-
-                var filesDeleted = 0;
-
-                foreach (var pattern in patterns)
-                {
-                    try
+                    foreach (var file in Directory.GetFiles(Path.GetTempPath(), pattern, SearchOption.TopDirectoryOnly))
                     {
-                        var orphanedFiles = Directory.GetFiles(tempPath, pattern, SearchOption.TopDirectoryOnly);
-
-                        foreach (var file in orphanedFiles)
-                        {
-                            try
-                            {
-                                if (Helper.DeleteFile(file))
-                                {
-                                    filesDeleted++;
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Logger.Debug(string.Format(Localizer.Culture, "Failed to delete orphaned update file '{0}': {1}", file, ex.GetMessage()));
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Debug(string.Format(Localizer.Culture, "Failed to search for orphaned update files with pattern '{0}': {1}", pattern, ex.GetMessage()));
+                        isAnyDeleted |= Helper.DeleteFile(file);
                     }
                 }
-
-                if (filesDeleted > 0)
+                catch (Exception e)
                 {
-                    Logger.Information(string.Format(Localizer.Culture, "Migration cleanup: Removed {0} orphaned old update file(s) from the temp directory", filesDeleted));
+                    Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Settings, "Search for old update files failed", new LogData { Stage = "DeleteOldUpdates" }, e);
                 }
             }
-            catch (Exception e)
+
+            return isAnyDeleted;
+        }
+
+        private static bool DeleteValue(RegistryKey key, string name)
+        {
+            if (key == null || key.GetValue(name) == null)
             {
-                Logger.Error(e);
+                return false;
+            }
+
+            key.DeleteValue(name, false);
+
+            return true;
+        }
+
+        private static Enums.Memory.Areas GetMemoryAreas(V28.Enums.MemoryAreas oldMemoryAreas)
+        {
+            var newMemoryAreas = Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.ModifiedFileCache;
+
+            if ((oldMemoryAreas & V28.Enums.MemoryAreas.CombinedPageList) != 0)
+            {
+                newMemoryAreas |= Enums.Memory.Areas.CombinedPageList;
+            }
+
+            if ((oldMemoryAreas & V28.Enums.MemoryAreas.ModifiedPageList) != 0)
+            {
+                newMemoryAreas |= Enums.Memory.Areas.ModifiedPageList;
+            }
+
+            if ((oldMemoryAreas & V28.Enums.MemoryAreas.ProcessesWorkingSet) != 0)
+            {
+                newMemoryAreas |= Enums.Memory.Areas.WorkingSet;
+            }
+
+            if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyList) != 0)
+            {
+                newMemoryAreas |= Enums.Memory.Areas.StandbyList;
+            }
+            else if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyListLowPriority) != 0)
+            {
+                newMemoryAreas |= Enums.Memory.Areas.StandbyListLowPriority;
+            }
+
+            if ((oldMemoryAreas & V28.Enums.MemoryAreas.SystemWorkingSet) != 0)
+            {
+                newMemoryAreas |= Enums.Memory.Areas.SystemFileCache;
+            }
+
+            return newMemoryAreas;
+        }
+
+        /// <summary>Versions before 3.0 saved the settings in the user key, which the app cannot use in service mode. Any program can write to that key, so it is read only once, and only known values are copied.</summary>
+        private static bool MigrateSettingsFromCurrentUserToLocalMachine()
+        {
+            using (var machineKey = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.Settings))
+            {
+                if (machineKey != null)
+                {
+                    return false;
+                }
+            }
+
+            var settings = new Dictionary<string, object>();
+
+            foreach (var setting in ReadUserKey(Constants.App.Registry.Key.Settings))
+            {
+                var number = setting.Value as int?;
+
+                switch (setting.Key)
+                {
+                    case V28.Registry.Language:
+                        if (setting.Value is string)
+                        {
+                            settings.Add(setting.Key, setting.Value);
+                        }
+                        break;
+
+                    case V28.Registry.MemoryAreas:
+                        if (number != null && ((V28.Enums.MemoryAreas)number).IsValid())
+                        {
+                            settings.Add(setting.Key, (int)GetMemoryAreas((V28.Enums.MemoryAreas)number));
+                        }
+                        break;
+
+                    case V28.Registry.TrayIcon:
+                        if (number != null)
+                        {
+                            settings.Add(V28.Registry.TrayIconShowMemoryUsage, number);
+                        }
+                        break;
+
+                    default:
+                        if (number != null && V28.Registry.Numbers.Contains(setting.Key))
+                        {
+                            settings.Add(setting.Key, number);
+                        }
+                        break;
+                }
+            }
+
+            var exclusions = ReadUserKey(Constants.App.Registry.Key.ProcessExclusionList)
+                .Where(exclusion => exclusion.Value is string)
+                .ToDictionary(exclusion => exclusion.Key, exclusion => (object)string.Empty);
+
+            // Also without old settings, because this key keeps later starts from reading the user key
+            WriteMachineKey(Constants.App.Registry.Key.Settings, settings);
+
+            if (exclusions.Any())
+            {
+                WriteMachineKey(Constants.App.Registry.Key.ProcessExclusionList, exclusions);
+            }
+
+            Registry.CurrentUser.DeleteSubKey(Constants.App.Registry.Key.ProcessExclusionList, false);
+            Registry.CurrentUser.DeleteSubKey(Constants.App.Registry.Key.Settings, false);
+
+            return exclusions.Any() || settings.Any();
+        }
+
+        private static Dictionary<string, object> ReadUserKey(string path)
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(path))
+            {
+                return key != null ? key.GetValueNames().ToDictionary(name => name, name => key.GetValue(name)) : new Dictionary<string, object>();
             }
         }
 
-        /// <summary>From version 2.9, settings were moved from the current user key to the local machine to support a new feature that enables the app to run in service mode.</summary>
-        private static void MigrateSettingsFromCurrentUserToLocalMachine()
+        private static bool RemoveRegistryPath()
         {
-            try
+            using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.Settings, true))
             {
-                // Settings
-                using (var userKey = Registry.CurrentUser.OpenSubKey(Constants.App.Registry.Key.Settings))
-                {
-                    if (userKey == null)
-                    {
-                        return;
-                    }
-
-                    using (var machineKey = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.Settings))
-                    {
-                        foreach (var name in userKey.GetValueNames())
-                        {
-                            var value = userKey.GetValue(name);
-
-                            switch (name)
-                            {
-                                case V28.Registry.MemoryAreas:
-                                    var newMemoryAreas = Enums.Memory.Areas.None;
-                                    V28.Enums.MemoryAreas oldMemoryAreas;
-
-                                    if (Enum.TryParse(value.ToString(), out oldMemoryAreas) && oldMemoryAreas.IsValid())
-                                    {
-                                        if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyList) != 0 && (oldMemoryAreas & V28.Enums.MemoryAreas.StandbyListLowPriority) != 0)
-                                        {
-                                            oldMemoryAreas &= ~V28.Enums.MemoryAreas.StandbyListLowPriority;
-                                        }
-                                    }
-
-                                    if ((oldMemoryAreas & V28.Enums.MemoryAreas.CombinedPageList) != 0)
-                                    {
-                                        newMemoryAreas |= Enums.Memory.Areas.CombinedPageList;
-                                    }
-
-                                    if ((oldMemoryAreas & V28.Enums.MemoryAreas.ModifiedPageList) != 0)
-                                    {
-                                        newMemoryAreas |= Enums.Memory.Areas.ModifiedPageList;
-                                    }
-
-                                    if ((oldMemoryAreas & V28.Enums.MemoryAreas.ProcessesWorkingSet) != 0)
-                                    {
-                                        newMemoryAreas |= Enums.Memory.Areas.WorkingSet;
-                                    }
-
-                                    if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyList) != 0)
-                                    {
-                                        newMemoryAreas |= Enums.Memory.Areas.StandbyList;
-                                    }
-
-                                    if ((oldMemoryAreas & V28.Enums.MemoryAreas.StandbyListLowPriority) != 0)
-                                    {
-                                        newMemoryAreas |= Enums.Memory.Areas.StandbyListLowPriority;
-                                    }
-
-                                    if ((oldMemoryAreas & V28.Enums.MemoryAreas.SystemWorkingSet) != 0)
-                                    {
-                                        newMemoryAreas |= Enums.Memory.Areas.SystemFileCache;
-                                    }
-
-                                    newMemoryAreas |= Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.ModifiedFileCache;
-
-                                    machineKey.SetValue(name, (int)newMemoryAreas);
-                                    break;
-
-                                case V28.Registry.TrayIcon:
-                                    machineKey.SetValue(V28.Registry.TrayIconShowMemoryUsage, value);
-                                    break;
-
-                                default:
-                                    machineKey.SetValue(name, value);
-                                    break;
-                            }
-                        }
-                    }
-                }
-
-                // Process Exclusion List
-                using (var userKey = Registry.CurrentUser.OpenSubKey(Constants.App.Registry.Key.ProcessExclusionList))
-                {
-                    if (userKey != null)
-                    {
-                        Registry.LocalMachine.DeleteSubKey(Constants.App.Registry.Key.ProcessExclusionList, false);
-
-                        using (var machineKey = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.ProcessExclusionList))
-                        {
-                            foreach (var name in userKey.GetValueNames())
-                            {
-                                machineKey.SetValue(name, userKey.GetValue(name, string.Empty));
-                            }
-                        }
-                    }
-                }
-
-                Registry.CurrentUser.DeleteSubKey(Constants.App.Registry.Key.ProcessExclusionList, false);
-                Registry.CurrentUser.DeleteSubKey(Constants.App.Registry.Key.Settings, false);
-
-                Logger.Information("Migration version update: Settings migrated from Current User to Local Machine on registry.");
-            }
-            catch (Exception e)
-            {
-                Logger.Error(e);
-            }
-        }
-
-        private static void RemoveRegistryPath()
-        {
-            try
-            {
-                using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.Settings, true))
-                {
-                    if (key != null && key.GetValue(V30.Registry.Path, null) != null)
-                    {
-                        key.DeleteValue(V30.Registry.Path, false);
-
-                        Logger.Information("Migration version update: Removed path registry entry.");
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Logger.Error(e);
+                return DeleteValue(key, V30.Registry.Path);
             }
         }
 
         /// <summary>Removes the startup registry to avoid UAC warnings. Use a scheduled task instead to run at startup.</summary>
-        private static void RemoveStartupRegistry()
+        private static bool RemoveStartupRegistry()
+        {
+            // Old versions wrote it to the 32-bit part of the registry
+            using (var view = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32))
+            using (var key = view.OpenSubKey(V28.Registry.Run, true))
+            {
+                return DeleteValue(key, Constants.App.Title);
+            }
+        }
+
+        /// <summary>Runs a step that returns true if there was something to do. A step that fails does not stop the others.</summary>
+        private static void RunStep(string name, Func<bool> step, List<string> finishedSteps)
         {
             try
             {
-                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", true))
+                if (step())
                 {
-                    if (key != null && key.GetValue(Constants.App.Title, null) != null)
-                    {
-                        key.DeleteValue(Constants.App.Title);
-
-                        Logger.Information("Migration version update: Removed startup registry entry to avoid UAC warnings.");
-                    }
+                    finishedSteps.Add(name);
                 }
             }
             catch (Exception e)
             {
-                Logger.Error(e);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Settings, "Migration failed", new LogData { Stage = name }, e);
+            }
+        }
+
+        private static void WriteMachineKey(string path, Dictionary<string, object> values)
+        {
+            using (var key = Registry.LocalMachine.CreateSubKey(path))
+            {
+                foreach (var value in values)
+                {
+                    key.SetValue(value.Key, value.Value);
+                }
             }
         }
     }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
+using Microsoft.Win32;
 using NUnit.Framework;
 using System;
 using System.Collections;
@@ -15,6 +16,10 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Input;
 
 namespace WinMemoryCleaner.Test
 {
@@ -756,6 +761,91 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class LocalizerTests
         {
+            private static readonly string _localFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "German.json");
+
+            [SetUp]
+            public void SetUp()
+            {
+                // Otherwise the first language depends on the Windows of this PC
+                Localizer.Language = new Language(new CultureInfo(Constants.Win.Locale.Name.English));
+
+                ResetHost();
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                File.Delete(_localFile);
+                RestoreSettings();
+            }
+
+            [TestCase("de", "de")]
+            [TestCase("sr", "sr-Cyrl")]
+            public void Initialize_SavedLanguage_IsUsed(string saved, string expected)
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Language", saved);
+
+                Settings.Load();
+                Localizer.Initialize();
+
+                Assert.AreEqual(expected, Localizer.Language.Name);
+                Assert.AreEqual(expected, Localizer.Culture.Name);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [TestCase("not a language")]
+            [TestCase("zu")]
+            public void Initialize_UnavailableLanguage_UsesEnglishAndKeepsSetting(string saved)
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Language", saved);
+
+                Settings.Load();
+                Localizer.Initialize();
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.Win.Locale.Name.English, Localizer.Language.Name);
+                Assert.AreEqual("Invalid", Localizer.String.Invalid);
+                Assert.AreEqual(saved, Settings.Language);
+                Assert.AreEqual(Constants.App.EventId.Localization, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+            }
+
+            [Test]
+            public void Language_Changed_RaisesOneEventAtTheEnd()
+            {
+                var states = new List<string>();
+                PropertyChangedEventHandler handler = (sender, args) => states.Add(string.Join(" ", Localizer.Culture.Name, Localizer.Language.Name, Localizer.String.About));
+
+                Localizer.StaticPropertyChanged += handler;
+
+                try
+                {
+                    Localizer.Language = new Language(new CultureInfo("de"));
+                }
+                finally
+                {
+                    Localizer.StaticPropertyChanged -= handler;
+                }
+
+                CollectionAssert.AreEqual(new[] { "de de Über" }, states);
+            }
+
+            [Test]
+            public void Language_ChangedInWindow_IsSaved()
+            {
+                Settings.Load();
+
+                using (var hotkeyService = new HotkeyService())
+                using (var notificationService = new NotificationService(new NotifyIcon()))
+                using (var viewModel = new MainViewModel(hotkeyService, new MemoryService(new OperatingSystemService()), notificationService, new OperatingSystemService()))
+                {
+                    viewModel.Language = new Language(new CultureInfo("de"));
+                }
+
+                Assert.AreEqual("de", GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["Language"]);
+            }
+
             [Test]
             public void Language_SetNull_ThrowsArgumentNullException()
             {
@@ -797,11 +887,210 @@ namespace WinMemoryCleaner.Test
                     Settings.Save();
                 }
             }
+
+            [Test]
+            public void Language_Unavailable_KeepsCurrentLanguage()
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Language", "tr");
+                Settings.Load();
+                Localizer.Initialize();
+
+                var text = Localizer.String;
+
+                Assert.Throws<InvalidDataException>(() => Localizer.Language = new Language(new CultureInfo("zu")));
+
+                Assert.AreEqual("tr", Localizer.Culture.Name);
+                Assert.AreEqual("tr", Localizer.Language.Name);
+                Assert.AreEqual("tr", Settings.Language);
+                Assert.AreSame(text, Localizer.String);
+            }
+
+            [Test]
+            public void Load_InvalidLocalFile_KeepsSavedLanguage()
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Language", "de");
+                File.WriteAllText(_localFile, "{}");
+
+                Settings.Load();
+                Localizer.Initialize();
+                Settings.Save();
+
+                Assert.AreEqual("de", Localizer.Language.Name);
+                Assert.AreEqual("de", GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["Language"]);
+            }
+
+            [TestCase(null, "")]
+            [TestCase(null, "no json")]
+            [TestCase(null, "{ \"About\": \"lokal\" }")]
+            [TestCase("About", "")]
+            [TestCase("About", "lokal {0}")]
+            [TestCase("ErrorResetCommand", "lokal")]
+            [TestCase("ErrorResetCommand", "lokal {0} {")]
+            [TestCase("ErrorResetCommand", "lokal {0:X}")]
+            [TestCase("ErrorResetCommand", "lokal {1}")]
+            public void Load_InvalidLocalFile_UsesEmbeddedTextAndLogsOneWarning(string key, string text)
+            {
+                File.WriteAllText(_localFile, key != null ? GetGermanFile(key, text) : text);
+
+                Localizer.Language = new Language(new CultureInfo("de"));
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual("Über", Localizer.String.About);
+                Assert.AreEqual("Zurücksetzen fehlgeschlagen: {0}", Localizer.String.ErrorResetCommand);
+                Assert.AreEqual(Constants.App.EventId.Localization, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                StringAssert.Contains("German", (string)written.Data["ErrorMessage"]);
+            }
+
+            [TestCase(64 * 1024, "Lokal", 0)]
+            [TestCase(64 * 1024 + 1, "Über", 1)]
+            public void Load_LocalFile_IsUsedUpTo64KB(int size, string about, int events)
+            {
+                var text = GetGermanFile("About", "lokal");
+
+                File.WriteAllText(_localFile, text.Insert(1, new string(' ', size - Encoding.UTF8.GetByteCount(text))));
+
+                Localizer.Language = new Language(new CultureInfo("de"));
+
+                Assert.AreEqual(size, new FileInfo(_localFile).Length);
+                Assert.AreEqual(about, Localizer.String.About);
+                Assert.AreEqual(events, GetEvents(string.Empty).Count);
+            }
+
+            [Test]
+            public void Load_LocalFileOfNewLanguage_ShowsMissingValuesOrIsUsed()
+            {
+                var language = new Language(new CultureInfo("zu"));
+                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, language.EnglishName + ".json");
+
+                try
+                {
+                    File.WriteAllText(path, "{}");
+
+                    var error = Assert.Throws<InvalidDataException>(() => Localizer.Language = language);
+
+                    StringAssert.Contains("Missing Values", error.Message);
+                    Assert.AreEqual(Constants.Win.Locale.Name.English, Localizer.Language.Name);
+
+                    File.WriteAllText(path, GetGermanFile("About", "lokal"));
+
+                    Localizer.Language = language;
+
+                    Assert.AreEqual("Lokal", Localizer.String.About);
+                    CollectionAssert.Contains(Localizer.Languages.Select(item => item.Name), "zu");
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
+                }
+                finally
+                {
+                    File.Delete(path);
+                }
+            }
+
+            [Test]
+            public void Load_Turkish_SetsCultureBeforeCasing()
+            {
+                Localizer.Language = new Language(new CultureInfo("tr"));
+                Localizer.Language = new Language(new CultureInfo("en"));
+
+                Assert.AreEqual("Invalid", Localizer.String.Invalid);
+            }
+
+            [TestCase("de-AT", "de")]
+            [TestCase("pt-BR", "pt-BR")]
+            [TestCase("tr-TR", "tr")]
+            [TestCase("zh-TW", "zh-Hant")]
+            [TestCase("zu-ZA", "en")]
+            public void Startup_FirstRun_UsesWindowsLanguage(string windowsCulture, string expected)
+            {
+                var originalCulture = Thread.CurrentThread.CurrentCulture;
+                var originalVersion = App.Version;
+
+                try
+                {
+                    Thread.CurrentThread.CurrentCulture = new CultureInfo(windowsCulture);
+                    SetVersion(new Version(3, 0, 9));
+
+                    // Same order as in App.Initialize. At the second start, the key exists but is still empty
+                    for (var start = 1; start <= 2; start++)
+                    {
+                        Migrator.Run();
+                        Settings.Load();
+                        Localizer.Initialize();
+
+                        Assert.AreEqual(expected, Localizer.Language.Name);
+                        Assert.AreEqual(expected, Settings.Language);
+                    }
+
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
+                    CollectionAssert.IsEmpty(HostFakes.GetCalls("RegistryKey.SetValue"));
+
+                    Settings.Save();
+
+                    Assert.AreEqual(expected, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["Language"]);
+                }
+                finally
+                {
+                    Thread.CurrentThread.CurrentCulture = originalCulture;
+                    SetVersion(originalVersion);
+                }
+            }
+
+            [Test]
+            public void Startup_Order_IsMigratorSettingsLanguagePriority()
+            {
+                const BindingFlags anyMethod = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
+
+                // App.Initialize cannot run in a test, so this looks for the calls (0x28 and the method token) in its compiled code
+                var code = BitConverter.ToString(typeof(App).GetMethod("Initialize", anyMethod).GetMethodBody().GetILAsByteArray());
+                var methods = new[]
+                {
+                    typeof(Migrator).GetMethod("Run"),
+                    typeof(Settings).GetMethod("Load"),
+                    typeof(Localizer).GetMethod("Initialize", anyMethod),
+                    typeof(App).GetMethod("SetPriority", anyMethod)
+                };
+                var positions = methods.Select(method => code.IndexOf("28-" + BitConverter.ToString(BitConverter.GetBytes(method.MetadataToken)), StringComparison.Ordinal)).ToList();
+
+                CollectionAssert.DoesNotContain(positions, -1);
+                CollectionAssert.IsOrdered(positions);
+            }
+
+            /// <summary>Returns the built-in German file with another text for one key.</summary>
+            private static string GetGermanFile(string key, string text)
+            {
+                using (var reader = new StreamReader(typeof(Localizer).Assembly.GetManifestResourceStream(Constants.App.LocalizationResourcePath + "German.json")))
+                {
+                    return Regex.Replace(reader.ReadToEnd(), "(?<=\"" + key + "\": \")[^\"]*", text);
+                }
+            }
         }
 
         [TestFixture]
         public class MigratorTests
         {
+            private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+            private const string RunKey32Bit = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
+
+            private Version _originalVersion;
+
+            [SetUp]
+            public void SetUp()
+            {
+                _originalVersion = App.Version;
+
+                // Without a version, no step runs
+                SetVersion(new Version(3, 0, 9));
+                ResetHost();
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                SetVersion(_originalVersion);
+                RestoreSettings();
+            }
+
             [Test]
             public void Run_CleansUpOrphanedTempUpdateFiles()
             {
@@ -833,6 +1122,178 @@ namespace WinMemoryCleaner.Test
                     Helper.DeleteFile(orphanNew);
                     Helper.DeleteFile(orphanDownload);
                 }
+            }
+
+            [Test]
+            public void Run_MachineKeyExists_ChangesNothing()
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "AlwaysOnTop", 0);
+                SetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.Settings, "AlwaysOnTop", 1);
+                SetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.ProcessExclusionList, "chrome", string.Empty);
+
+                var writes = CountRegistryWrites();
+
+                Migrator.Run();
+
+                Assert.AreEqual(writes, CountRegistryWrites());
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Run_NoOldSettings_NeverCopiesLater()
+            {
+                Migrator.Run();
+
+                CollectionAssert.IsEmpty(GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+
+                // Any program of the user can write here, also without administrator rights
+                SetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.Settings, "AlwaysOnTop", 1);
+
+                Migrator.Run();
+
+                CollectionAssert.IsEmpty(GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings));
+            }
+
+            [TestCase(0, Enums.Memory.Areas.ModifiedFileCache | Enums.Memory.Areas.RegistryCache)]
+            [TestCase(16, Enums.Memory.Areas.ModifiedFileCache | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyListLowPriority)]
+            [TestCase(63, Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.ModifiedFileCache | Enums.Memory.Areas.ModifiedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet)]
+            public void Run_OldMemoryAreas_AreMapped(int oldAreas, Enums.Memory.Areas expected)
+            {
+                SetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.Settings, "MemoryAreas", oldAreas);
+
+                Migrator.Run();
+
+                Assert.AreEqual((int)expected, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["MemoryAreas"]);
+            }
+
+            [Test]
+            public void Run_OldRunEntry_IsDeletedInThe32BitView()
+            {
+                SetRegistryValues(Registry.LocalMachine, RunKey, Constants.App.Title, "64-bit");
+                SetRegistryValues(Registry.LocalMachine, RunKey32Bit, Constants.App.Title, "32-bit", "Other", "32-bit");
+
+                Migrator.Run();
+
+                // Windows reserves the name WOW6432Node, so the code must open that key through the view
+                Assert.AreEqual(RegistryView.Registry32, HostFakes.GetCalls("RegistryKey.OpenBaseKey").Single()[1]);
+                Assert.IsFalse(HostFakes.GetCalls("RegistryKey.OpenSubKey").Any(arguments => arguments[1].Equals(RunKey32Bit)));
+                CollectionAssert.AreEqual(new[] { Constants.App.Title }, GetRegistryValues(Registry.LocalMachine, RunKey).Keys);
+                CollectionAssert.AreEqual(new[] { "Other" }, GetRegistryValues(Registry.LocalMachine, RunKey32Bit).Keys);
+            }
+
+            [Test]
+            public void Run_OldUserSettings_AreCopied()
+            {
+                SetRegistryValues
+                (
+                    Registry.CurrentUser,
+                    Constants.App.Registry.Key.Settings,
+                    "AlwaysOnTop", 1,
+                    "AutoOptimizationInterval", 6,
+                    "AutoOptimizationMemoryUsage", 15,
+                    "AutoUpdate", 0,
+                    "CloseAfterOptimization", 1,
+                    "CloseToTheNotificationArea", 1,
+                    "CompactMode", 1,
+                    "Language", "de",
+                    "MemoryAreas", 4,
+                    "OptimizationKey", (int)Key.F9,
+                    "OptimizationModifiers", (int)ModifierKeys.Alt,
+                    "RunOnPriority", (int)Enums.Priority.High,
+                    "RunOnStartup", 1,
+                    "ShowOptimizationNotifications", 0,
+                    "ShowVirtualMemory", 1,
+                    "StartMinimized", 1,
+                    "TrayIcon", 1
+                );
+                SetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.ProcessExclusionList, "chrome", string.Empty, "firefox", string.Empty);
+
+                Migrator.Run();
+                Settings.Load();
+
+                Assert.IsTrue(Settings.AlwaysOnTop);
+                Assert.AreEqual(6, Settings.AutoOptimizationInterval);
+                Assert.AreEqual(15, Settings.AutoOptimizationMemoryUsage);
+                Assert.IsFalse(Settings.AutoUpdate);
+                Assert.IsTrue(Settings.CloseAfterOptimization);
+                Assert.IsTrue(Settings.CloseToTheNotificationArea);
+                Assert.IsTrue(Settings.CompactMode);
+                Assert.AreEqual("de", Settings.Language);
+                Assert.AreEqual(Enums.Memory.Areas.ModifiedFileCache | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.WorkingSet, Settings.MemoryAreas);
+                Assert.AreEqual(Key.F9, Settings.OptimizationKey);
+                Assert.AreEqual(ModifierKeys.Alt, Settings.OptimizationModifiers);
+                Assert.AreEqual(Enums.Priority.High, Settings.RunOnPriority);
+                Assert.IsTrue(Settings.RunOnStartup);
+                Assert.IsFalse(Settings.ShowOptimizationNotifications);
+                Assert.IsTrue(Settings.ShowVirtualMemory);
+                Assert.IsTrue(Settings.StartMinimized);
+                Assert.IsTrue(Settings.TrayIconShowMemoryUsage);
+                CollectionAssert.AreEqual(new[] { "chrome", "firefox" }, Settings.ProcessExclusionList);
+
+                Assert.IsNull(GetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.ProcessExclusionList));
+                Assert.IsNull(GetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.Settings));
+            }
+
+            [Test]
+            public void Run_SeveralSteps_WritesOneEvent()
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "AlwaysOnTop", 1, "Path", @"C:\Tools\WinMemoryCleaner.exe");
+                SetRegistryValues(Registry.LocalMachine, RunKey32Bit, Constants.App.Title, "32-bit");
+
+                Migrator.Run();
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Settings, written.Id);
+                Assert.AreEqual(EventLogEntryType.Information, written.Type);
+                Assert.AreEqual("DeleteRunEntry, DeletePath", written.Data["Stage"]);
+                CollectionAssert.AreEqual(new[] { "AlwaysOnTop" }, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings).Keys);
+            }
+
+            [Test]
+            public void Run_UnknownNameOrType_IsIgnored()
+            {
+                SetRegistryValues
+                (
+                    Registry.CurrentUser,
+                    Constants.App.Registry.Key.Settings,
+                    "AlwaysOnTop", "1",
+                    "CompactMode", 1,
+                    "Language", 1,
+                    "MemoryAreas", 1024,
+                    "Path", @"C:\Tools\Other.exe",
+                    "StartMinimized", new byte[] { 1 },
+                    "TrayIcon", "1",
+                    "TrayIconDangerLevel", 1
+                );
+                SetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.ProcessExclusionList, "chrome", string.Empty, "firefox", 1);
+
+                Migrator.Run();
+
+                CollectionAssert.AreEqual(new[] { "CompactMode" }, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings).Keys);
+                CollectionAssert.AreEqual(new[] { "chrome" }, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList).Keys);
+            }
+
+            [Test]
+            public void Run_UnreadableUserKey_LogsStageAndTriesAgain()
+            {
+                SetRegistryValues(Registry.CurrentUser, Constants.App.Registry.Key.Settings, "AlwaysOnTop", 1);
+                RegistryKey.DeniedPath = @"HKEY_CURRENT_USER\" + Constants.App.Registry.Key.Settings;
+
+                Migrator.Run();
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Settings, written.Id);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual("CopySettings", written.Data["Stage"]);
+
+                RegistryKey.DeniedPath = null;
+
+                Migrator.Run();
+
+                Assert.AreEqual(1, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["AlwaysOnTop"]);
             }
         }
 
@@ -2182,6 +2643,19 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class SettingsTests
         {
+            [SetUp]
+            public void SetUp()
+            {
+                ResetHost();
+                Settings.Load();
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                RestoreSettings();
+            }
+
             [Test]
             public void AlwaysOnTop_CanBeAccessed()
             {
@@ -2242,10 +2716,114 @@ namespace WinMemoryCleaner.Test
                 Assert.DoesNotThrow(() => { var language = Settings.Language; });
             }
 
+            [TestCase("123,5")]
+            [TestCase("Infinity")]
+            [TestCase("NaN")]
+            [TestCase("не число")]
+            public void Load_CommaPosition_CountsAsUnset(string left)
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "PositionLeft", left, "PositionTop", "-8.5", "UseHotkey", 1);
+
+                Settings.Load();
+
+                Assert.IsNaN(Settings.PositionLeft);
+                Assert.AreEqual(-8.5, Settings.PositionTop);
+                Assert.IsTrue(Settings.UseHotkey);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [TestCase("AlwaysOnTop", "secret")]
+            [TestCase("AutoOptimizationInterval", "secret")]
+            [TestCase("FontSize", "14,5")]
+            [TestCase("FontSize", "NaN")]
+            [TestCase("Language", " ")]
+            [TestCase("Language", "")]
+            [TestCase("Language", 1)]
+            [TestCase("MemoryAreas", 1024)]
+            [TestCase("RunOnPriority", "secret")]
+            [TestCase("TrayIconDangerColor", " ")]
+            [TestCase("TrayIconDangerColor", "")]
+            [TestCase("TrayIconDangerColor", "secret")]
+            [TestCase("TrayIconDangerLevel", "256")]
+            public void Load_DamagedValue_KeepsOthersAndLogsItsName(string name, object value)
+            {
+                var property = typeof(Settings).GetProperty(name);
+                var defaultValue = property.GetValue(null, null);
+
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "AutoUpdate", 0, name, value, "UseHotkey", 1);
+
+                var writes = CountRegistryWrites();
+
+                Settings.Load();
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(defaultValue, property.GetValue(null, null));
+                Assert.IsFalse(Settings.AutoUpdate);
+                Assert.IsTrue(Settings.UseHotkey);
+                Assert.AreEqual(Constants.App.EventId.Settings, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual(name, written.Data["ValueName"]);
+                Assert.IsFalse(written.Json.Contains("secret"));
+                Assert.AreEqual(writes, CountRegistryWrites());
+            }
+
+            [TestCase(Constants.App.Registry.Key.ProcessExclusionList)]
+            [TestCase(Constants.App.Registry.Key.Settings)]
+            public void Load_UnreadableKey_DoesNotSave(string path)
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "AlwaysOnTop", 1);
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList, "chrome", string.Empty);
+                Settings.Load();
+
+                RegistryKey.DeniedPath = @"HKEY_LOCAL_MACHINE\" + path;
+                Settings.Load();
+                RegistryKey.DeniedPath = null;
+
+                var writes = CountRegistryWrites();
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.IsTrue(Settings.AlwaysOnTop);
+                CollectionAssert.AreEqual(new[] { "chrome" }, Settings.ProcessExclusionList);
+                Assert.AreEqual(Constants.App.EventId.Settings, written.Id);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual("Load", written.Data["Stage"]);
+
+                // The key is writable again, so only the failed load can stop this
+                Settings.CompactMode = true;
+                Settings.Save();
+
+                Assert.AreEqual(writes, CountRegistryWrites());
+
+                Settings.Load();
+                Settings.CompactMode = true;
+                Settings.Save();
+
+                Assert.AreEqual(1, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["CompactMode"]);
+            }
+
             [Test]
             public void MemoryAreas_CanBeAccessed()
             {
                 Assert.DoesNotThrow(() => { var areas = Settings.MemoryAreas; });
+            }
+
+            [Test]
+            public void Reset_KeepLanguage_SavesAllOtherDefaults()
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "AlwaysOnTop", 1, "Language", "de", "PositionLeft", "10", "PositionTop", "20");
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList, "chrome", string.Empty);
+                Settings.Load();
+
+                Settings.Reset(true);
+
+                var values = GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings);
+
+                Assert.AreEqual(0, values["AlwaysOnTop"]);
+                Assert.AreEqual("de", values["Language"]);
+                Assert.IsFalse(values.ContainsKey("PositionLeft"));
+                Assert.IsFalse(values.ContainsKey("PositionTop"));
+                CollectionAssert.IsEmpty(GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList));
             }
 
             [Test]
@@ -2313,10 +2891,181 @@ namespace WinMemoryCleaner.Test
                 Assert.DoesNotThrow(() => { var runOnStartup = Settings.RunOnStartup; });
             }
 
+            [Test, SetCulture("tr-TR")]
+            public void Save_ChangedExclusion_KeepsOtherNames()
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList, "chrome", string.Empty, "FIRE FOX.exe", string.Empty);
+                Settings.Load();
+
+                CollectionAssert.AreEqual(new[] { "chrome", "firefox" }, Settings.ProcessExclusionList);
+
+                Settings.ProcessExclusionList.Remove("chrome");
+                Settings.ProcessExclusionList.Add("notepad");
+                Settings.Save();
+
+                CollectionAssert.AreEquivalent(new[] { "FIRE FOX.exe", "notepad" }, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList).Keys);
+                Assert.AreEqual("chrome", HostFakes.GetCalls("RegistryKey.DeleteValue").Single()[1]);
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("RegistryKey.DeleteSubKey"));
+
+                Settings.ProcessExclusionList.Clear();
+                Settings.Save();
+
+                CollectionAssert.IsEmpty(GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList));
+
+                Settings.ProcessExclusionList.Add("chrome");
+                Settings.Save();
+
+                CollectionAssert.AreEqual(new[] { "chrome" }, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList).Keys);
+            }
+
+            [Test]
+            public void Save_ChangedValue_WritesOnlyThatValue()
+            {
+                Settings.Save();
+
+                // As if another WMC process saved it
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "CompactMode", 1);
+
+                var calls = HostFakes.GetCalls("RegistryKey.SetValue").Count;
+
+                Settings.AlwaysOnTop = true;
+                Settings.Save();
+
+                Assert.AreEqual("AlwaysOnTop", HostFakes.GetCalls("RegistryKey.SetValue").Skip(calls).Single()[1]);
+                Assert.AreEqual(1, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["CompactMode"]);
+            }
+
             [Test]
             public void Save_DoesNotThrow()
             {
                 Assert.DoesNotThrow(() => Settings.Save());
+            }
+
+            [Test]
+            public void Save_UnchangedValues_WritesNothing()
+            {
+                Settings.PositionLeft = -8.5;
+                Settings.ProcessExclusionList.Add("chrome");
+                Settings.Save();
+
+                var writes = CountRegistryWrites();
+
+                Assert.IsTrue(writes > 0);
+
+                Settings.Save();
+                Settings.Load();
+                Settings.Save();
+
+                Assert.AreEqual(writes, CountRegistryWrites());
+            }
+
+            [Test]
+            public void Save_UnsetPosition_DeletesItsValue()
+            {
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "PositionLeft", "NaN", "PositionTop", "20");
+                Settings.Load();
+
+                Settings.PositionTop = double.NaN;
+                Settings.Save();
+
+                var values = GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings);
+
+                Assert.IsFalse(values.ContainsKey("PositionLeft"));
+                Assert.IsFalse(values.ContainsKey("PositionTop"));
+            }
+
+            [Test]
+            public void Save_UnwritableKey_LogsOneErrorAndSavesLater()
+            {
+                RegistryKey.DeniedPath = @"HKEY_LOCAL_MACHINE\" + Constants.App.Registry.Key.Settings;
+
+                Settings.AlwaysOnTop = true;
+                Settings.Save();
+                Settings.Save();
+
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Settings, written.Id);
+                Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual("Save", written.Data["Stage"]);
+
+                RegistryKey.DeniedPath = null;
+                Settings.Save();
+
+                Assert.AreEqual(1, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["AlwaysOnTop"]);
+            }
+
+            [TestCase("ar-SA", -8.5)]
+            [TestCase("ar-SA", double.NaN)]
+            [TestCase("de-DE", -8.5)]
+            [TestCase("de-DE", double.NaN)]
+            [TestCase("fa-IR", -8.5)]
+            [TestCase("fa-IR", double.NaN)]
+            [TestCase("ru-RU", -8.5)]
+            [TestCase("ru-RU", double.NaN)]
+            [TestCase("sv-SE", -8.5)]
+            [TestCase("sv-SE", double.NaN)]
+            [TestCase("zh-Hant", -8.5)]
+            [TestCase("zh-Hant", double.NaN)]
+            public void SaveAndLoad_InCulture_KeepsAllValues(string culture, double position)
+            {
+                var originalCulture = Thread.CurrentThread.CurrentCulture;
+
+                // A setting of another type fails here until this test covers it
+                var changes = new Dictionary<Type, Func<object, object>>
+                {
+                    { typeof(bool), value => !(bool)value },
+                    { typeof(Brush), value => new SolidBrush(Color.FromArgb(128, 18, 52, 86)) },
+                    { typeof(byte), value => (byte)42 },
+                    { typeof(double), value => position },
+                    { typeof(Enums.Memory.Areas), value => Enums.Memory.Areas.ModifiedPageList | Enums.Memory.Areas.StandbyList },
+                    { typeof(Enums.Priority), value => Enums.Priority.High },
+                    { typeof(int), value => 42 },
+                    { typeof(Key), value => Key.F9 },
+                    { typeof(ModifierKeys), value => ModifierKeys.Alt | ModifierKeys.Windows },
+                    { typeof(string), value => "tr" }
+                };
+
+                try
+                {
+                    Thread.CurrentThread.CurrentCulture = new CultureInfo(culture);
+
+                    var defaults = typeof(Settings).GetProperties().Where(property => property.GetSetMethod() != null).ToDictionary(property => property, property => property.GetValue(null, null));
+
+                    foreach (var setting in defaults)
+                    {
+                        setting.Key.SetValue(null, changes[setting.Key.PropertyType](setting.Value), null);
+                    }
+
+                    Settings.FontSize = 16.5;
+                    Settings.ProcessExclusionList.Add("chrome");
+                    Settings.ProcessExclusionList.Add("notepad");
+
+                    var expected = Describe();
+
+                    Settings.Save();
+
+                    // A service and older versions read it as English
+                    Assert.AreEqual("16.5", GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["FontSize"]);
+
+                    foreach (var setting in defaults)
+                    {
+                        setting.Key.SetValue(null, setting.Value, null);
+                    }
+
+                    Settings.ProcessExclusionList.Clear();
+
+                    Assert.AreNotEqual(expected, Describe());
+
+                    Settings.Load();
+
+                    Assert.AreEqual(expected, Describe());
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
+                }
+                finally
+                {
+                    Thread.CurrentThread.CurrentCulture = originalCulture;
+                }
             }
 
             [Test]
@@ -2401,6 +3150,22 @@ namespace WinMemoryCleaner.Test
             public void UseHotkey_CanBeAccessed()
             {
                 Assert.DoesNotThrow(() => { var use = Settings.UseHotkey; });
+            }
+
+            /// <summary>Returns one line per setting, so that a failed comparison shows which one is wrong.</summary>
+            private static string Describe()
+            {
+                var lines = typeof(Settings).GetProperties().Select(property =>
+                {
+                    var value = property.GetValue(null, null);
+                    var brush = value as Brush;
+                    var names = value as IEnumerable<string>;
+                    var text = brush != null ? brush.GetHex(true) : names != null ? string.Join(", ", names) : Convert.ToString(value, CultureInfo.InvariantCulture);
+
+                    return property.Name + ": " + text;
+                });
+
+                return string.Join(Environment.NewLine, lines);
             }
         }
 
@@ -2840,6 +3605,11 @@ namespace WinMemoryCleaner.Test
             }
         }
 
+        private static int CountRegistryWrites()
+        {
+            return new[] { "RegistryKey.CreateSubKey", "RegistryKey.DeleteSubKey", "RegistryKey.DeleteValue", "RegistryKey.SetValue" }.Sum(name => HostFakes.GetCalls(name).Count);
+        }
+
         /// <summary>Returns the events whose message starts with this text, oldest first.</summary>
         private static List<WrittenEvent> GetEvents(string message)
         {
@@ -2847,6 +3617,50 @@ namespace WinMemoryCleaner.Test
                 .Select(arguments => new WrittenEvent(arguments))
                 .Where(written => written.Message.StartsWith(message, StringComparison.Ordinal))
                 .ToList();
+        }
+
+        /// <summary>Returns all values of a fake registry key, or null if it does not exist.</summary>
+        private static Dictionary<string, object> GetRegistryValues(RegistryKey hive, string path)
+        {
+            using (var key = hive.OpenSubKey(path))
+            {
+                return key != null ? key.GetValueNames().ToDictionary(name => name, name => key.GetValue(name)) : null;
+            }
+        }
+
+        /// <summary>Starts a test with an empty registry and without recorded calls or failures.</summary>
+        private static void ResetHost()
+        {
+            // The logger only counts a failure it wrote before. An Information event with the same ID makes it forget
+            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Localization, "Test starts");
+            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Settings, "Test starts");
+
+            HostFakes.Reset();
+        }
+
+        /// <summary>Gives the next test the defaults and the Windows language, as at a first start.</summary>
+        private static void RestoreSettings()
+        {
+            HostFakes.Reset();
+            Settings.Load();
+            Localizer.Initialize();
+        }
+
+        private static void SetRegistryValues(RegistryKey hive, string path, params object[] namesAndValues)
+        {
+            using (var key = hive.CreateSubKey(path))
+            {
+                for (var i = 0; i < namesAndValues.Length; i += 2)
+                {
+                    key.SetValue((string)namesAndValues[i], namesAndValues[i + 1]);
+                }
+            }
+        }
+
+        /// <summary>Sets the version that decides which steps the migrator runs.</summary>
+        private static void SetVersion(Version version)
+        {
+            typeof(App).GetProperty("Version").SetValue(null, version, null);
         }
 
         [Serializable]

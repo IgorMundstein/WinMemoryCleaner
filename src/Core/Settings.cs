@@ -8,18 +8,23 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Windows.Input;
 
 namespace WinMemoryCleaner
 {
     public static class Settings
     {
-        private static readonly CultureInfo _culture = new CultureInfo(Constants.Win.Locale.Name.English);
+        private static readonly CultureInfo _culture = CultureInfo.InvariantCulture;
+        private static readonly object _lock = new object();
+        private static List<string> _savedExclusions;
+
+        /// <summary>The values in the registry after the last Load or Save. Null if they could not be read, and then Save does nothing.</summary>
+        private static Dictionary<string, object> _savedValues;
 
         static Settings()
         {
-            Load();
-            Save();
+            SetValues(new Dictionary<string, object>(), new List<string>());
         }
 
         public static bool AlwaysOnTop { get; set; }
@@ -40,6 +45,7 @@ namespace WinMemoryCleaner
 
         public static double FontSize { get; set; }
 
+        /// <summary>Gets or sets the culture name of the language. If none is saved, it is null until the localizer sets the language of Windows.</summary>
         public static string Language { get; set; }
 
         public static Enums.Memory.Areas MemoryAreas { get; set; }
@@ -86,162 +92,180 @@ namespace WinMemoryCleaner
 
         public static bool UseHotkey { get; set; }
 
-        private static void Load(bool loadUserValues = true)
+        /// <summary>Returns the saved value of a setting, or its default if the value is missing or damaged.</summary>
+        private static T Get<T>(Dictionary<string, object> values, Expression<Func<T>> setting, T defaultValue)
         {
-            // Default values
-            AlwaysOnTop = false;
-            AutoOptimizationInterval = 0;
-            AutoOptimizationMemoryUsage = 0;
-            AutoUpdate = true;
-            CloseAfterOptimization = false;
-            CloseToTheNotificationArea = false;
-            CompactMode = false;
-            CreateStartMenuShortcut = true;
-            FontSize = 14;
-            Language = Constants.Win.Locale.Name.English;
-            MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
-            OptimizationKey = Key.M;
-            OptimizationModifiers = ModifierKeys.Control | ModifierKeys.Shift;
-            PositionLeft = double.NaN;
-            PositionTop = double.NaN;
-            ProcessExclusionList = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-            RunOnPriority = Enums.Priority.Low;
-            RunOnStartup = false;
-            ShowOptimizationNotifications = true;
-            ShowVirtualMemory = false;
-            StartMinimized = false;
-            TrayIconBackgroundColor = Brushes.DarkGreen;
-            TrayIconDangerColor = Brushes.DarkRed;
-            TrayIconDangerLevel = 90;
-            TrayIconOptimizeOnMiddleMouseClick = false;
-            TrayIconOptimizingColor = Brushes.DimGray;
-            TrayIconShowMemoryUsage = false;
-            TrayIconTextColor = Brushes.White;
-            TrayIconUseTransparentBackground = false;
-            TrayIconWarningColor = Brushes.DarkGoldenrod;
-            TrayIconWarningLevel = 80;
-            UseHotkey = false;
+            var name = Helper.NameOf(setting);
+            object value;
 
-            // User values
+            if (!values.TryGetValue(name, out value) || value == null)
+            {
+                return defaultValue;
+            }
+
             try
             {
-                if (!loadUserValues)
+                return (T)Parse(value, typeof(T));
+            }
+            catch
+            {
+                // Without the exception, because its message can contain the value
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Settings, "Value not readable, default used", new LogData { Stage = "Load", ValueName = name });
+
+                return defaultValue;
+            }
+        }
+
+        /// <summary>Returns a saved window position. Betas saved it in the number format of Windows, so one that cannot be read is only unset, not damaged.</summary>
+        private static double GetPosition(Dictionary<string, object> values, Expression<Func<double>> setting)
+        {
+            object value;
+            double position;
+
+            return values.TryGetValue(Helper.NameOf(setting), out value) && TryParse(value, out position) ? position : double.NaN;
+        }
+
+        /// <summary>Returns the text for a number, or null if it is not set.</summary>
+        private static string GetText(double number)
+        {
+            return double.IsNaN(number) || double.IsInfinity(number) ? null : number.ToString("R", _culture);
+        }
+
+        /// <summary>Returns all settings as the registry keeps them. Null stands for no value.</summary>
+        private static Dictionary<string, object> GetValues()
+        {
+            return new Dictionary<string, object>
+            {
+                { Helper.NameOf(() => AlwaysOnTop), AlwaysOnTop ? 1 : 0 },
+                { Helper.NameOf(() => AutoOptimizationInterval), AutoOptimizationInterval },
+                { Helper.NameOf(() => AutoOptimizationMemoryUsage), AutoOptimizationMemoryUsage },
+                { Helper.NameOf(() => AutoUpdate), AutoUpdate ? 1 : 0 },
+                { Helper.NameOf(() => CloseAfterOptimization), CloseAfterOptimization ? 1 : 0 },
+                { Helper.NameOf(() => CloseToTheNotificationArea), CloseToTheNotificationArea ? 1 : 0 },
+                { Helper.NameOf(() => CompactMode), CompactMode ? 1 : 0 },
+                { Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut ? 1 : 0 },
+                { Helper.NameOf(() => FontSize), GetText(FontSize) },
+                { Helper.NameOf(() => Language), Language },
+                { Helper.NameOf(() => MemoryAreas), (int)MemoryAreas },
+                { Helper.NameOf(() => OptimizationKey), (int)OptimizationKey },
+                { Helper.NameOf(() => OptimizationModifiers), (int)OptimizationModifiers },
+                { Helper.NameOf(() => PositionLeft), GetText(PositionLeft) },
+                { Helper.NameOf(() => PositionTop), GetText(PositionTop) },
+                { Helper.NameOf(() => RunOnPriority), (int)RunOnPriority },
+                { Helper.NameOf(() => RunOnStartup), RunOnStartup ? 1 : 0 },
+                { Helper.NameOf(() => ShowOptimizationNotifications), ShowOptimizationNotifications ? 1 : 0 },
+                { Helper.NameOf(() => ShowVirtualMemory), ShowVirtualMemory ? 1 : 0 },
+                { Helper.NameOf(() => StartMinimized), StartMinimized ? 1 : 0 },
+                { Helper.NameOf(() => TrayIconBackgroundColor), TrayIconBackgroundColor.GetHex(true) },
+                { Helper.NameOf(() => TrayIconDangerColor), TrayIconDangerColor.GetHex(true) },
+                { Helper.NameOf(() => TrayIconDangerLevel), TrayIconDangerLevel.ToString(_culture) },
+                { Helper.NameOf(() => TrayIconOptimizeOnMiddleMouseClick), TrayIconOptimizeOnMiddleMouseClick ? 1 : 0 },
+                { Helper.NameOf(() => TrayIconOptimizingColor), TrayIconOptimizingColor.GetHex(true) },
+                { Helper.NameOf(() => TrayIconShowMemoryUsage), TrayIconShowMemoryUsage ? 1 : 0 },
+                { Helper.NameOf(() => TrayIconTextColor), TrayIconTextColor.GetHex(true) },
+                { Helper.NameOf(() => TrayIconUseTransparentBackground), TrayIconUseTransparentBackground ? 1 : 0 },
+                { Helper.NameOf(() => TrayIconWarningColor), TrayIconWarningColor.GetHex(true) },
+                { Helper.NameOf(() => TrayIconWarningLevel), TrayIconWarningLevel.ToString(_culture) },
+                { Helper.NameOf(() => UseHotkey), UseHotkey ? 1 : 0 }
+            };
+        }
+
+        /// <summary>Reads all settings, and never saves. If the registry cannot be read, the current values stay, and Save does nothing until a later Load works.</summary>
+        public static void Load()
+        {
+            lock (_lock)
+            {
+                var exclusions = new List<string>();
+                var values = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+                _savedValues = null;
+
+                try
                 {
+                    using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.ProcessExclusionList))
+                    {
+                        if (key != null)
+                        {
+                            exclusions.AddRange(key.GetValueNames());
+                        }
+                    }
+
+                    using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.Settings))
+                    {
+                        if (key != null)
+                        {
+                            foreach (var name in key.GetValueNames())
+                            {
+                                values[name] = key.GetValue(name);
+                            }
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Settings, "Settings not loaded", new LogData { Stage = "Load" }, e);
+
                     return;
                 }
 
-                // Process Exclusion List
-                using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.ProcessExclusionList))
-                {
-                    if (key != null)
-                    {
-                        foreach (var name in key.GetValueNames())
-                        {
-                            ProcessExclusionList.Add(name.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture));
-                        }
-                    }
-                }
+                SetValues(values, exclusions);
 
-                // Settings
-                using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.Settings))
-                {
-                    if (key != null)
-                    {
-                        AlwaysOnTop = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => AlwaysOnTop), AlwaysOnTop), _culture);
-                        AutoOptimizationInterval = Convert.ToInt32(key.GetValue(Helper.NameOf(() => AutoOptimizationInterval), AutoOptimizationInterval), _culture);
-                        AutoOptimizationMemoryUsage = Convert.ToInt32(key.GetValue(Helper.NameOf(() => AutoOptimizationMemoryUsage), AutoOptimizationMemoryUsage), _culture);
-                        AutoUpdate = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => AutoUpdate), AutoUpdate), _culture);
-                        CloseAfterOptimization = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => CloseAfterOptimization), CloseAfterOptimization), _culture);
-                        CloseToTheNotificationArea = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => CloseToTheNotificationArea), CloseToTheNotificationArea), _culture);
-                        CompactMode = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => CompactMode), CompactMode), _culture);
-                        CreateStartMenuShortcut = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut), _culture);
-                        FontSize = Convert.ToDouble(key.GetValue(Helper.NameOf(() => FontSize), FontSize), _culture);
-                        Language = Convert.ToString(key.GetValue(Helper.NameOf(() => Language), Language), CultureInfo.InvariantCulture);
-
-                        Enums.Memory.Areas memoryAreas;
-
-                        if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => MemoryAreas), MemoryAreas), _culture), out memoryAreas) && memoryAreas.IsValid())
-                        {
-                            if ((memoryAreas & Enums.Memory.Areas.StandbyList) != 0 && (memoryAreas & Enums.Memory.Areas.StandbyListLowPriority) != 0)
-                            {
-                                memoryAreas &= ~Enums.Memory.Areas.StandbyListLowPriority;
-                            }
-
-                            MemoryAreas = memoryAreas;
-                        }
-
-                        Key optimizationKey;
-
-                        if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => OptimizationKey), OptimizationKey), _culture), out optimizationKey) && optimizationKey.IsValid())
-                        {
-                            OptimizationKey = optimizationKey;
-                        }
-
-                        ModifierKeys optimizationModifiers;
-
-                        if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => OptimizationModifiers), OptimizationModifiers), _culture), out optimizationModifiers) && optimizationModifiers.IsValid())
-                        {
-                            OptimizationModifiers = optimizationModifiers;
-                        }
-
-                        PositionLeft = Convert.ToDouble(key.GetValue(Helper.NameOf(() => PositionLeft), PositionLeft), _culture);
-                        PositionTop = Convert.ToDouble(key.GetValue(Helper.NameOf(() => PositionTop), PositionTop), _culture);
-
-                        Enums.Priority runOnPriority;
-
-                        if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => RunOnPriority), RunOnPriority), _culture), out runOnPriority) && runOnPriority.IsValid())
-                        {
-                            RunOnPriority = runOnPriority;
-                        }
-
-                        RunOnStartup = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => RunOnStartup), RunOnStartup), _culture);
-                        ShowOptimizationNotifications = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => ShowOptimizationNotifications), ShowOptimizationNotifications), _culture);
-                        ShowVirtualMemory = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => ShowVirtualMemory), ShowVirtualMemory), _culture);
-                        StartMinimized = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => StartMinimized), StartMinimized), _culture);
-                        TrayIconBackgroundColor = Convert.ToString(key.GetValue(Helper.NameOf(() => TrayIconBackgroundColor), TrayIconBackgroundColor), _culture).ToBrush(TrayIconBackgroundColor);
-                        TrayIconDangerColor = Convert.ToString(key.GetValue(Helper.NameOf(() => TrayIconDangerColor), TrayIconDangerColor), _culture).ToBrush(TrayIconDangerColor);
-                        TrayIconDangerLevel = Convert.ToByte(key.GetValue(Helper.NameOf(() => TrayIconDangerLevel), TrayIconDangerLevel), _culture);
-                        TrayIconOptimizeOnMiddleMouseClick = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => TrayIconOptimizeOnMiddleMouseClick), TrayIconOptimizeOnMiddleMouseClick), _culture);
-                        TrayIconOptimizingColor = Convert.ToString(key.GetValue(Helper.NameOf(() => TrayIconOptimizingColor), TrayIconOptimizingColor), _culture).ToBrush(TrayIconOptimizingColor);
-                        TrayIconShowMemoryUsage = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => TrayIconShowMemoryUsage), TrayIconShowMemoryUsage), _culture);
-                        TrayIconTextColor = Convert.ToString(key.GetValue(Helper.NameOf(() => TrayIconTextColor), TrayIconTextColor), _culture).ToBrush(TrayIconTextColor);
-                        TrayIconUseTransparentBackground = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => TrayIconUseTransparentBackground), TrayIconUseTransparentBackground), _culture);
-                        TrayIconWarningColor = Convert.ToString(key.GetValue(Helper.NameOf(() => TrayIconWarningColor), TrayIconWarningColor), _culture).ToBrush(TrayIconWarningColor);
-                        TrayIconWarningLevel = Convert.ToByte(key.GetValue(Helper.NameOf(() => TrayIconWarningLevel), TrayIconWarningLevel), _culture);
-                        UseHotkey = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => UseHotkey), UseHotkey), _culture);
-                    }
-                    else
-                    {
-                        // Smart language setter for the first run
-                        var culture = CultureInfo.CurrentCulture;
-                        var languages = Localizer.Languages.Select(language => language.Name).ToList();
-
-                        do
-                        {
-                            if (languages.Contains(culture.Name, StringComparer.OrdinalIgnoreCase))
-                            {
-                                Localizer.Language = new Language(culture);
-                                Language = culture.Name;
-                                break;
-                            }
-
-                            culture = culture.Parent;
-                        }
-                        while (culture.LCID != CultureInfo.InvariantCulture.LCID);
-                    }
-                }
+                _savedExclusions = exclusions;
+                _savedValues = values;
             }
-            catch (Exception e)
+        }
+
+        /// <summary>Returns the name of a process as the exclusion list keeps it.</summary>
+        private static string Normalize(string name)
+        {
+            return name.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture);
+        }
+
+        /// <summary>Converts a saved value to the type of its setting. Throws if the value is damaged.</summary>
+        private static object Parse(object value, Type type)
+        {
+            var text = Convert.ToString(value, _culture);
+            object result;
+
+            if (type == typeof(Brush))
             {
-                Logger.Error(e);
+                // Empty text would become an empty color
+                result = !string.IsNullOrWhiteSpace(text) ? text.ToBrush(null) : null;
             }
+            else if (type == typeof(double))
+            {
+                double number;
+
+                result = TryParse(value, out number) ? number : (object)null;
+            }
+            else if (type == typeof(string))
+            {
+                result = value is string && !string.IsNullOrWhiteSpace(text) ? text : null;
+            }
+            else if (type.IsEnum)
+            {
+                var item = (Enum)Enum.Parse(type, text);
+
+                result = item.IsValid() ? item : null;
+            }
+            else
+            {
+                result = Convert.ChangeType(value, type, _culture);
+            }
+
+            if (result == null)
+            {
+                throw new FormatException();
+            }
+
+            return result;
         }
 
         public static void Reset(bool keepLanguage = false)
         {
             var language = Language;
 
-            Load(false);
+            SetValues(new Dictionary<string, object>(), new List<string>());
 
             if (keepLanguage)
             {
@@ -251,70 +275,131 @@ namespace WinMemoryCleaner
             Save();
         }
 
+        /// <summary>Writes only what changed since the last Load or Save, so that two WMC processes do not undo each other's changes.</summary>
         public static void Save()
         {
-            try
+            lock (_lock)
             {
-                // Process Exclusion List
-                Registry.LocalMachine.DeleteSubKey(Constants.App.Registry.Key.ProcessExclusionList, false);
-
-                if (ProcessExclusionList.Any())
+                if (_savedValues == null)
                 {
-                    using (var key = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.ProcessExclusionList))
-                    {
-                        if (key != null)
-                        {
-                            foreach (var process in ProcessExclusionList)
-                            {
-                                key.SetValue(process.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture), string.Empty, RegistryValueKind.String);
-                            }
-                        }
-                    }
+                    return;
                 }
 
-                // Settings
-                using (var key = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.Settings))
+                try
                 {
-                    if (key != null)
-                    {
-                        key.SetValue(Helper.NameOf(() => AlwaysOnTop), AlwaysOnTop ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => AutoOptimizationInterval), AutoOptimizationInterval);
-                        key.SetValue(Helper.NameOf(() => AutoOptimizationMemoryUsage), AutoOptimizationMemoryUsage);
-                        key.SetValue(Helper.NameOf(() => AutoUpdate), AutoUpdate ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => CloseAfterOptimization), CloseAfterOptimization ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => CloseToTheNotificationArea), CloseToTheNotificationArea ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => CompactMode), CompactMode ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => FontSize), FontSize);
-                        key.SetValue(Helper.NameOf(() => Language), Language);
-                        key.SetValue(Helper.NameOf(() => MemoryAreas), (int)MemoryAreas);
-                        key.SetValue(Helper.NameOf(() => OptimizationKey), (int)OptimizationKey);
-                        key.SetValue(Helper.NameOf(() => OptimizationModifiers), (int)OptimizationModifiers);
-                        key.SetValue(Helper.NameOf(() => PositionLeft), PositionLeft);
-                        key.SetValue(Helper.NameOf(() => PositionTop), PositionTop);
-                        key.SetValue(Helper.NameOf(() => RunOnPriority), (int)RunOnPriority);
-                        key.SetValue(Helper.NameOf(() => RunOnStartup), RunOnStartup ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => ShowOptimizationNotifications), ShowOptimizationNotifications ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => ShowVirtualMemory), ShowVirtualMemory ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => StartMinimized), StartMinimized ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => TrayIconBackgroundColor), TrayIconBackgroundColor.GetHex(true));
-                        key.SetValue(Helper.NameOf(() => TrayIconDangerColor), TrayIconDangerColor.GetHex(true));
-                        key.SetValue(Helper.NameOf(() => TrayIconDangerLevel), TrayIconDangerLevel);
-                        key.SetValue(Helper.NameOf(() => TrayIconOptimizeOnMiddleMouseClick), TrayIconOptimizeOnMiddleMouseClick ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => TrayIconOptimizingColor), TrayIconOptimizingColor.GetHex(true));
-                        key.SetValue(Helper.NameOf(() => TrayIconShowMemoryUsage), TrayIconShowMemoryUsage ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => TrayIconTextColor), TrayIconTextColor.GetHex(true));
-                        key.SetValue(Helper.NameOf(() => TrayIconUseTransparentBackground), TrayIconUseTransparentBackground ? 1 : 0);
-                        key.SetValue(Helper.NameOf(() => TrayIconWarningColor), TrayIconWarningColor.GetHex(true));
-                        key.SetValue(Helper.NameOf(() => TrayIconWarningLevel), TrayIconWarningLevel);
-                        key.SetValue(Helper.NameOf(() => UseHotkey), UseHotkey ? 1 : 0);
-                    }
+                    SaveExclusions();
+                    SaveValues();
+                }
+                catch (Exception e)
+                {
+                    Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Settings, "Settings not saved", new LogData { Stage = "Save" }, e);
                 }
             }
-            catch (Exception e)
+        }
+
+        private static void SaveExclusions()
+        {
+            var names = ProcessExclusionList.Select(Normalize).ToList();
+            var added = names.Except(_savedExclusions.Select(Normalize)).ToList();
+            var removed = _savedExclusions.Where(name => !names.Contains(Normalize(name))).ToList();
+
+            if (added.Count == 0 && removed.Count == 0)
             {
-                Logger.Error(e);
+                return;
             }
+
+            using (var key = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.ProcessExclusionList))
+            {
+                foreach (var name in added)
+                {
+                    key.SetValue(name, string.Empty);
+                    _savedExclusions.Add(name);
+                }
+
+                foreach (var name in removed)
+                {
+                    key.DeleteValue(name, false);
+                    _savedExclusions.Remove(name);
+                }
+            }
+        }
+
+        private static void SaveValues()
+        {
+            object saved;
+
+            var changes = GetValues().Where(value => !Equals(value.Value, _savedValues.TryGetValue(value.Key, out saved) ? saved : null)).ToList();
+
+            if (changes.Count == 0)
+            {
+                return;
+            }
+
+            using (var key = Registry.LocalMachine.CreateSubKey(Constants.App.Registry.Key.Settings))
+            {
+                foreach (var change in changes)
+                {
+                    if (change.Value != null)
+                    {
+                        key.SetValue(change.Key, change.Value);
+                    }
+                    else
+                    {
+                        key.DeleteValue(change.Key, false);
+                    }
+
+                    _savedValues[change.Key] = change.Value;
+                }
+            }
+        }
+
+        /// <summary>Sets every setting to its saved value, or to its default.</summary>
+        private static void SetValues(Dictionary<string, object> values, IEnumerable<string> exclusions)
+        {
+            var memoryAreas = Get(values, () => MemoryAreas, Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet);
+
+            if ((memoryAreas & Enums.Memory.Areas.StandbyList) != 0)
+            {
+                memoryAreas &= ~Enums.Memory.Areas.StandbyListLowPriority;
+            }
+
+            AlwaysOnTop = Get(values, () => AlwaysOnTop, false);
+            AutoOptimizationInterval = Get(values, () => AutoOptimizationInterval, 0);
+            AutoOptimizationMemoryUsage = Get(values, () => AutoOptimizationMemoryUsage, 0);
+            AutoUpdate = Get(values, () => AutoUpdate, true);
+            CloseAfterOptimization = Get(values, () => CloseAfterOptimization, false);
+            CloseToTheNotificationArea = Get(values, () => CloseToTheNotificationArea, false);
+            CompactMode = Get(values, () => CompactMode, false);
+            CreateStartMenuShortcut = Get(values, () => CreateStartMenuShortcut, true);
+            FontSize = Get(values, () => FontSize, 14);
+            Language = Get(values, () => Language, null);
+            MemoryAreas = memoryAreas;
+            OptimizationKey = Get(values, () => OptimizationKey, Key.M);
+            OptimizationModifiers = Get(values, () => OptimizationModifiers, ModifierKeys.Control | ModifierKeys.Shift);
+            PositionLeft = GetPosition(values, () => PositionLeft);
+            PositionTop = GetPosition(values, () => PositionTop);
+            ProcessExclusionList = new SortedSet<string>(exclusions.Select(Normalize), StringComparer.OrdinalIgnoreCase);
+            RunOnPriority = Get(values, () => RunOnPriority, Enums.Priority.Low);
+            RunOnStartup = Get(values, () => RunOnStartup, false);
+            ShowOptimizationNotifications = Get(values, () => ShowOptimizationNotifications, true);
+            ShowVirtualMemory = Get(values, () => ShowVirtualMemory, false);
+            StartMinimized = Get(values, () => StartMinimized, false);
+            TrayIconBackgroundColor = Get(values, () => TrayIconBackgroundColor, Brushes.DarkGreen);
+            TrayIconDangerColor = Get(values, () => TrayIconDangerColor, Brushes.DarkRed);
+            TrayIconDangerLevel = Get(values, () => TrayIconDangerLevel, (byte)90);
+            TrayIconOptimizeOnMiddleMouseClick = Get(values, () => TrayIconOptimizeOnMiddleMouseClick, false);
+            TrayIconOptimizingColor = Get(values, () => TrayIconOptimizingColor, Brushes.DimGray);
+            TrayIconShowMemoryUsage = Get(values, () => TrayIconShowMemoryUsage, false);
+            TrayIconTextColor = Get(values, () => TrayIconTextColor, Brushes.White);
+            TrayIconUseTransparentBackground = Get(values, () => TrayIconUseTransparentBackground, false);
+            TrayIconWarningColor = Get(values, () => TrayIconWarningColor, Brushes.DarkGoldenrod);
+            TrayIconWarningLevel = Get(values, () => TrayIconWarningLevel, (byte)80);
+            UseHotkey = Get(values, () => UseHotkey, false);
+        }
+
+        private static bool TryParse(object value, out double number)
+        {
+            return double.TryParse(Convert.ToString(value, _culture), NumberStyles.Float, _culture, out number) && !double.IsNaN(number) && !double.IsInfinity(number);
         }
     }
 }
