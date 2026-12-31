@@ -9,6 +9,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace WinMemoryCleaner.Test
 {
@@ -18,7 +19,7 @@ namespace WinMemoryCleaner.Test
         [Test]
         public void EmbeddedLocalizationResources_AreUtf8AndDoNotContainMojibakeMarkers()
         {
-            var mojibakeMarkers = new[] { "\u00C3", "\u00C2", "\u00C4", "\u00C5", "\u00D0", "\u00D1", "\u00D8" };
+            var mojibake = new Regex("[\u00C2-\u00EF][\u0080-\u009F\u00A1-\u00AA\u00AC-\u00B6\u00B8-\u00BA\u00BC-\u00BF\u0192\u02C6\u02DC\u2020\u2021\u2030\u20AC\u2122]");
             var resourceNames = Assembly.GetExecutingAssembly()
                 .GetManifestResourceNames()
                 .Where(file => file.StartsWith(Constants.App.LocalizationResourcePath, StringComparison.OrdinalIgnoreCase)
@@ -45,7 +46,7 @@ namespace WinMemoryCleaner.Test
                 }
 
                 Assert.IsFalse(text.Contains("\uFFFD"), resourceName);
-                Assert.IsFalse(mojibakeMarkers.Any(text.Contains), resourceName);
+                Assert.IsFalse(mojibake.IsMatch(text), resourceName);
 
                 using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
                 {
