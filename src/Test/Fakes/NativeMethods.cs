@@ -5,6 +5,8 @@
 using Microsoft.Win32.SafeHandles;
 using System;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using WinMemoryCleaner.Test;
 
 namespace WinMemoryCleaner
@@ -12,9 +14,17 @@ namespace WinMemoryCleaner
     /// <summary>Replaces Interop/NativeMethods.cs in the Test build. It has only the functions that WMC calls, and those that need administrator rights fail.</summary>
     internal static class NativeMethods
     {
+        /// <summary>The Win32 code that RegisterHotKey fails with on this thread, or 0. A test that changes it must restore it.</summary>
+        [ThreadStatic]
+        internal static int RegisterHotKeyError;
+
         /// <summary>What SetDefaultDllDirectories throws on this thread, if anything. A test that changes it must restore it.</summary>
         [ThreadStatic]
         internal static Exception SetDefaultDllDirectoriesError;
+
+        /// <summary>The Win32 code that UnregisterHotKey fails with on this thread, or 0. A test that changes it must restore it.</summary>
+        [ThreadStatic]
+        internal static int UnregisterHotKeyError;
 
         internal static bool AdjustTokenPrivileges(IntPtr tokenHandle, bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, out Structs.Win.TokenPrivileges previousState, out int returnLength)
         {
@@ -139,7 +149,7 @@ namespace WinMemoryCleaner
         {
             HostFakes.Record("NativeMethods.RegisterHotKey", hWnd, id, fsModifiers, vk);
 
-            return true;
+            return SetLastError(RegisterHotKeyError);
         }
 
         internal static int RtlNtStatusToDosError(int ntStatus)
@@ -168,6 +178,16 @@ namespace WinMemoryCleaner
             return true;
         }
 
+        /// <summary>Sets what Marshal.GetLastWin32Error returns on this thread, as the runtime does after a real call.</summary>
+        /// <returns><c>true</c> if the code stands for success.</returns>
+        private static bool SetLastError(int error)
+        {
+            // .NET Framework has this method, but does not make it public
+            typeof(Marshal).GetMethod("SetLastWin32Error", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { error });
+
+            return error == Constants.Win.SystemErrorCode.ErrorSuccess;
+        }
+
         internal static bool SetSystemFileCacheSize(IntPtr minimumFileCacheSize, IntPtr maximumFileCacheSize, int flags)
         {
             HostFakes.Record("NativeMethods.SetSystemFileCacheSize", minimumFileCacheSize, maximumFileCacheSize, flags);
@@ -186,7 +206,7 @@ namespace WinMemoryCleaner
         {
             HostFakes.Record("NativeMethods.UnregisterHotKey", hWnd, id);
 
-            return true;
+            return SetLastError(UnregisterHotKeyError);
         }
     }
 }

@@ -205,7 +205,7 @@ namespace WinMemoryCleaner
             Logger.Error(e.Exception);
         }
 
-        /// <summary>Handles power mode changes (suspend/resume from hibernation).</summary>
+        /// <summary>Refreshes the app after sleep or hibernation.</summary>
         private static void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
             try
@@ -217,50 +217,14 @@ namespace WinMemoryCleaner
                         {
                             try
                             {
-                                var operatingSystemService = DependencyInjection.Resolve<IOperatingSystem>();
+                                // Windows needs some time after it wakes up
+                                Thread.Sleep(5000);
 
-                                // XP/2003 need more stabilization time before reinitialization
-                                Thread.Sleep(operatingSystemService.OperatingSystem.IsWindowsXpOrLess ? 10000 : 5000);
-
-                                // Retry logic for handling transient failures during system resume
-                                const int maxRetries = 3;
-                                var retryCount = 0;
-                                Exception lastException = null;
-
-                                while (retryCount < maxRetries)
-                                {
-                                    try
-                                    {
-                                        var mainViewModel = DependencyInjection.Resolve<MainViewModel>();
-
-                                        if (mainViewModel == null)
-                                        {
-                                            throw new InvalidOperationException("MainViewModel could not be resolved from the DI container");
-                                        }
-
-                                        mainViewModel.ReinitializeAfterHibernation();
-                                        return;
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        lastException = ex;
-                                        retryCount++;
-
-                                        if (retryCount >= maxRetries)
-                                        {
-                                            var failureException = new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, "Failed to reinitialize after hibernation after {0} attempts", maxRetries), lastException);
-                                            Logger.Error(failureException.Message + ": " + failureException.GetMessage());
-                                            throw;
-                                        }
-
-                                        // Wait before retrying
-                                        Thread.Sleep(5000);
-                                    }
-                                }
+                                DependencyInjection.Resolve<MainViewModel>().ReinitializeAfterHibernation();
                             }
-                            catch (Exception threadEx)
+                            catch (Exception ex)
                             {
-                                Logger.Error("Critical error in power mode resume handling: " + threadEx.GetMessage());
+                                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Resume, "Recovery after sleep failed", new LogData { Stage = "Start" }, ex);
                             }
                         });
                         break;
@@ -268,7 +232,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception ex)
             {
-                Logger.Error("Error handling power mode change: " + ex.GetMessage());
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Resume, "Recovery after sleep not started", new LogData { Stage = "Queue" }, ex);
             }
         }
 

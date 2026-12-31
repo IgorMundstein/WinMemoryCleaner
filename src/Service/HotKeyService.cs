@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -13,15 +14,12 @@ namespace WinMemoryCleaner
 {
     public class HotkeyService : IHotkeyService
     {
-        private readonly bool _isSupported = Environment.OSVersion.Version.Major >= 6; // Minimum supported Windows Vista / Server 2003
+        private readonly IOperatingSystem _operatingSystemService;
         private readonly Dictionary<Hotkey, Action> _registered = new Dictionary<Hotkey, Action>();
 
-        public HotkeyService()
+        public HotkeyService(IOperatingSystem operatingSystemService)
         {
-            if (!_isSupported)
-            {
-                return;
-            }
+            _operatingSystemService = operatingSystemService;
 
             Keys = new List<Key>
             (
@@ -102,7 +100,7 @@ namespace WinMemoryCleaner
                 hotKey = new Hotkey
                 (
                     key: KeyInterop.KeyFromVirtualKey(((int)msg.lParam >> 16) & 0xFFFF),
-                    modifiers: (ModifierKeys)((int)msg.lParam & 0xFFFF)
+                    modifiers: (ModifierKeys)((int)msg.lParam & 0xF) // Only the modifier keys. With MOD_NOREPEAT, the lookup would fail
                 );
             }
             catch (Exception e)
@@ -116,53 +114,42 @@ namespace WinMemoryCleaner
             }
         }
 
-        public bool Register(Hotkey hotkey, Action action)
+        public int Register(Hotkey hotkey, Action action)
         {
-            var result = false;
-
-            try
+            if (hotkey == null || action == null)
             {
-                if (!_isSupported || hotkey == null || action == null)
-                {
-                    return false;
-                }
-
-                Unregister(hotkey);
-
-                result = NativeMethods.RegisterHotKey(IntPtr.Zero, hotkey.GetHashCode(), (uint)hotkey.Modifiers, (uint)KeyInterop.VirtualKeyFromKey(hotkey.Key));
-
-                if (result && !_registered.ContainsKey(hotkey))
-                {
-                    _registered.Add(hotkey, action);
-                }
-            }
-            catch
-            {
+                return Constants.Win.SystemErrorCode.ErrorInvalidParameter;
             }
 
-            return result;
+            Unregister(hotkey);
+
+            var modifiers = (uint)hotkey.Modifiers;
+
+            if (_operatingSystemService.OperatingSystem.IsWindows7OrGreater)
+            {
+                modifiers |= Constants.Win.Keyboard.ModNoRepeat;
+            }
+
+            if (!NativeMethods.RegisterHotKey(IntPtr.Zero, hotkey.GetHashCode(), modifiers, (uint)KeyInterop.VirtualKeyFromKey(hotkey.Key)))
+            {
+                return Marshal.GetLastWin32Error();
+            }
+
+            _registered[hotkey] = action;
+
+            return Constants.Win.SystemErrorCode.ErrorSuccess;
         }
 
         public bool Unregister(Hotkey hotkey)
         {
-            var result = false;
-
-            try
+            if (hotkey == null || !NativeMethods.UnregisterHotKey(IntPtr.Zero, hotkey.GetHashCode()))
             {
-                if (!_isSupported || hotkey == null)
-                {
-                    return false;
-                }
-
-                result = NativeMethods.UnregisterHotKey(IntPtr.Zero, hotkey.GetHashCode());
-
-                _registered.Remove(hotkey);
-            }
-            catch
-            {
+                return false;
             }
 
-            return result;
+            _registered.Remove(hotkey);
+
+            return true;
         }
     }
 }

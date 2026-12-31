@@ -835,7 +835,7 @@ namespace WinMemoryCleaner.Test
             {
                 Settings.Load();
 
-                using (var hotkeyService = new HotkeyService())
+                using (var hotkeyService = new HotkeyService(new OperatingSystemService()))
                 using (var notificationService = new NotificationService(new NotifyIcon()))
                 using (var viewModel = new MainViewModel(hotkeyService, new MemoryService(new OperatingSystemService()), notificationService, new OperatingSystemService()))
                 {

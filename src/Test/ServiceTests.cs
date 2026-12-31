@@ -14,6 +14,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Input;
+using System.Windows.Interop;
 
 namespace WinMemoryCleaner.Test
 {
@@ -926,7 +927,7 @@ namespace WinMemoryCleaner.Test
                 }
             }
 
-            private sealed class StubOperatingSystemService : IOperatingSystem
+            internal sealed class StubOperatingSystemService : IOperatingSystem
             {
                 private readonly OperatingSystem _os;
 
@@ -1004,17 +1005,23 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public sealed class HotkeyServiceTests : IDisposable
         {
+            private const int HotkeyAlreadyRegistered = 1409; // ERROR_HOTKEY_ALREADY_REGISTERED (winerror.h)
+            private const int HotkeyNotRegistered = 1419; // ERROR_HOTKEY_NOT_REGISTERED (winerror.h)
+
             private HotkeyService _hotkeyService;
 
             [SetUp]
             public void SetUp()
             {
-                _hotkeyService = new HotkeyService();
+                _hotkeyService = new HotkeyService(new OperatingSystemService());
             }
 
             [TearDown]
             public void TearDown()
             {
+                NativeMethods.RegisterHotKeyError = Constants.Win.SystemErrorCode.ErrorSuccess;
+                NativeMethods.UnregisterHotKeyError = Constants.Win.SystemErrorCode.ErrorSuccess;
+
                 if (_hotkeyService != null)
                 {
                     _hotkeyService.Dispose();
@@ -1034,6 +1041,24 @@ namespace WinMemoryCleaner.Test
             {
                 Assert.IsNotNull(_hotkeyService.Modifiers);
                 Assert.IsTrue(_hotkeyService.Modifiers.Count > 0);
+            }
+
+            [TestCase(0)]
+            [TestCase(0x4000)] // MOD_NOREPEAT (winuser.h). Windows documents only the modifier keys here, but another flag must not matter
+            public void HotkeyPress_RunsAction(int otherFlags)
+            {
+                var presses = 0;
+
+                _hotkeyService.Register(new Hotkey(ModifierKeys.Control | ModifierKeys.Shift, Key.M), () => presses++);
+
+                Press(new Hotkey(ModifierKeys.Control | ModifierKeys.Alt, Key.M), otherFlags);
+                Press(new Hotkey(ModifierKeys.Control | ModifierKeys.Shift, Key.O), otherFlags);
+
+                Assert.AreEqual(0, presses);
+
+                Press(new Hotkey(ModifierKeys.Control | ModifierKeys.Shift, Key.M), otherFlags);
+
+                Assert.AreEqual(1, presses);
             }
 
             [Test]
@@ -1067,20 +1092,98 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void Register_WithNullHotkey_ReturnsFalse()
+            public void Register_NativeFailure_KeepsAction()
             {
-                var result = _hotkeyService.Register(null, () => { });
+                var actions = new List<string>();
+                var hotkey = Mocker.CreateHotkey();
 
-                Assert.IsFalse(result);
+                Assert.AreEqual(Constants.Win.SystemErrorCode.ErrorSuccess, _hotkeyService.Register(hotkey, () => actions.Add("first")));
+
+                // This is what Windows returns to every thread except the one that registered the hotkey
+                NativeMethods.UnregisterHotKeyError = HotkeyNotRegistered;
+                NativeMethods.RegisterHotKeyError = HotkeyAlreadyRegistered;
+
+                Assert.AreEqual(HotkeyAlreadyRegistered, _hotkeyService.Register(hotkey, () => actions.Add("second")));
+
+                Press(hotkey);
+
+                CollectionAssert.AreEqual(new[] { "first" }, actions);
             }
 
             [Test]
-            public void Register_WithNullAction_ReturnsFalse()
+            public void Register_SameHotkeyAgain_ReplacesAction()
+            {
+                var actions = new List<string>();
+                var hotkey = Mocker.CreateHotkey();
+
+                _hotkeyService.Register(hotkey, () => actions.Add("first"));
+                _hotkeyService.Register(hotkey, () => actions.Add("second"));
+
+                Press(hotkey);
+
+                // Also if Windows does not release the old one
+                NativeMethods.UnregisterHotKeyError = HotkeyNotRegistered;
+
+                _hotkeyService.Register(hotkey, () => actions.Add("third"));
+
+                Press(hotkey);
+
+                CollectionAssert.AreEqual(new[] { "second", "third" }, actions);
+            }
+
+            [TestCase(true, 0x4003)] // MOD_NOREPEAT | MOD_CONTROL | MOD_ALT (winuser.h)
+            [TestCase(false, 0x0003)] // MOD_CONTROL | MOD_ALT. Windows Vista does not support the first flag
+            public void Register_Windows7OrGreater_IgnoresKeyRepeat(bool isWindows7OrGreater, int expectedFlags)
+            {
+                var operatingSystemService = new MemoryServiceTests.StubOperatingSystemService(new OperatingSystem { IsWindows7OrGreater = isWindows7OrGreater });
+
+                using (var hotkeyService = new HotkeyService(operatingSystemService))
+                {
+                    hotkeyService.Register(new Hotkey(ModifierKeys.Control | ModifierKeys.Alt, Key.M), () => { });
+                }
+
+                Assert.AreEqual(expectedFlags, HostFakes.GetCalls("NativeMethods.RegisterHotKey").Last()[2]);
+            }
+
+            [Test]
+            public void Register_WithNullHotkey_ReturnsInvalidParameter()
+            {
+                var error = _hotkeyService.Register(null, () => { });
+
+                Assert.AreEqual(Constants.Win.SystemErrorCode.ErrorInvalidParameter, error);
+            }
+
+            [Test]
+            public void Register_WithNullAction_ReturnsInvalidParameter()
             {
                 var hotkey = new Hotkey(ModifierKeys.Control | ModifierKeys.Alt, Key.A);
-                var result = _hotkeyService.Register(hotkey, null);
+                var error = _hotkeyService.Register(hotkey, null);
 
-                Assert.IsFalse(result);
+                Assert.AreEqual(Constants.Win.SystemErrorCode.ErrorInvalidParameter, error);
+            }
+
+            [Test]
+            public void Unregister_NativeFailure_KeepsAction()
+            {
+                var hotkey = Mocker.CreateHotkey();
+                var presses = 0;
+
+                _hotkeyService.Register(hotkey, () => presses++);
+                NativeMethods.UnregisterHotKeyError = HotkeyNotRegistered;
+
+                Assert.IsFalse(_hotkeyService.Unregister(hotkey));
+
+                Press(hotkey);
+
+                Assert.AreEqual(1, presses);
+
+                NativeMethods.UnregisterHotKeyError = Constants.Win.SystemErrorCode.ErrorSuccess;
+
+                Assert.IsTrue(_hotkeyService.Unregister(hotkey));
+
+                Press(hotkey);
+
+                Assert.AreEqual(1, presses);
             }
 
             [Test]
@@ -1121,6 +1224,18 @@ namespace WinMemoryCleaner.Test
                 {
                     _hotkeyService.Unregister(hotkey);
                 }
+            }
+
+            /// <summary>Sends this thread the message that Windows sends when a hotkey is pressed.</summary>
+            private static void Press(Hotkey hotkey, int otherFlags = 0)
+            {
+                var message = new MSG
+                {
+                    lParam = new IntPtr(KeyInterop.VirtualKeyFromKey(hotkey.Key) << 16 | (int)hotkey.Modifiers | otherFlags),
+                    message = 0x0312 // WM_HOTKEY (winuser.h)
+                };
+
+                ComponentDispatcher.RaiseThreadMessage(ref message);
             }
 
             public void Dispose()

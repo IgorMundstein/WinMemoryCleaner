@@ -4,10 +4,12 @@
 
 using NUnit.Framework;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -53,7 +55,7 @@ namespace WinMemoryCleaner.Test
                     typeof(App).GetProperty("Version").SetValue(null, version, null);
                 }
 
-                _hotkeyService = new HotkeyService();
+                _hotkeyService = new HotkeyService(new OperatingSystemService());
                 _memoryService = new MemoryService(new OperatingSystemService());
                 _notificationService = new NotificationService(new NotifyIcon());
                 _operatingSystemService = new OperatingSystemService();
@@ -813,15 +815,55 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class ViewModelBehaviorTests
         {
+            private const int HotkeyAlreadyRegistered = 1409; // ERROR_HOTKEY_ALREADY_REGISTERED (winerror.h)
+            private const int Timeout = 10000; // Milliseconds. Only a test that fails waits this long
+
+            [SetUp]
+            public void SetUp()
+            {
+                Settings.Reset(true);
+
+                // The logger only counts a failure that it has written before. An Information event with the same ID makes it forget that
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Hotkey, "Test starts");
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Localization, "Test starts");
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Monitor, "Test starts");
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Resume, "Test starts");
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                Settings.Reset(true);
+            }
+
+            /// <summary>Returns the only event with this message that an action writes.</summary>
+            private static CoreTests.WrittenEvent GetOnlyEvent(string message, Action action)
+            {
+                var count = CoreTests.GetEvents(message).Count;
+
+                action();
+
+                var events = CoreTests.GetEvents(message).Skip(count).ToList();
+
+                Assert.AreEqual(1, events.Count, message);
+
+                return events[0];
+            }
+
             private sealed class FakeHotkeyService : IHotkeyService
             {
-                public bool RegisterResult { get; set; }
+                /// <summary>Gets the hotkeys that are registered now, with their actions.</summary>
+                public Dictionary<Hotkey, Action> Registered { get; private set; }
+
+                /// <summary>Gets or sets the Win32 code that Register returns.</summary>
+                public int RegisterResult { get; set; }
+
                 public int RegisterCalls { get; private set; }
                 public int UnregisterCalls { get; private set; }
 
                 public FakeHotkeyService()
                 {
-                    RegisterResult = true;
+                    Registered = new Dictionary<Hotkey, Action>();
                     Keys = new List<Key> { Key.M, Key.O };
                     Modifiers = new Dictionary<ModifierKeys, string>
                     {
@@ -837,22 +879,40 @@ namespace WinMemoryCleaner.Test
                 {
                 }
 
-                public bool Register(Hotkey hotkey, Action action)
+                /// <summary>Presses the only hotkey that is registered.</summary>
+                public void Press()
+                {
+                    Registered.Values.Single()();
+                }
+
+                public int Register(Hotkey hotkey, Action action)
                 {
                     RegisterCalls++;
+
+                    if (RegisterResult == Constants.Win.SystemErrorCode.ErrorSuccess)
+                    {
+                        Registered.Add(hotkey, action);
+                    }
+
                     return RegisterResult;
                 }
 
                 public bool Unregister(Hotkey hotkey)
                 {
                     UnregisterCalls++;
-                    return true;
+
+                    return Registered.Remove(hotkey);
                 }
             }
 
             private sealed class FakeMemoryService : IMemoryService
             {
                 public Memory Memory { get; set; }
+
+                /// <summary>Gets or sets what else happens during an optimization.</summary>
+                public Action OptimizeAction { get; set; }
+
+                public int OptimizeCalls { get; private set; }
 
                 public FakeMemoryService()
                 {
@@ -863,7 +923,13 @@ namespace WinMemoryCleaner.Test
 
                 public bool Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
                 {
+                    OptimizeCalls++;
                     RaiseProgress(1, "Step 1");
+
+                    if (OptimizeAction != null)
+                    {
+                        OptimizeAction();
+                    }
 
                     return true;
                 }
@@ -879,10 +945,23 @@ namespace WinMemoryCleaner.Test
 
             private sealed class FakeNotificationService : INotificationService
             {
+                private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+
                 public bool ThrowOnLoading { get; set; }
                 public string LastNotificationMessage { get; private set; }
                 public int InitializeCalls { get; private set; }
                 public int UpdateCalls { get; private set; }
+
+                /// <summary>Gets or sets what Update throws, if anything.</summary>
+                public Exception UpdateError { get; set; }
+
+                /// <summary>Gets when Update was called, in milliseconds.</summary>
+                public ConcurrentQueue<long> UpdateTimes { get; private set; }
+
+                public FakeNotificationService()
+                {
+                    UpdateTimes = new ConcurrentQueue<long>();
+                }
 
                 public void Dispose()
                 {
@@ -909,6 +988,12 @@ namespace WinMemoryCleaner.Test
                 public void Update(Memory memory, bool isOptimizing = false)
                 {
                     UpdateCalls++;
+                    UpdateTimes.Enqueue(_stopwatch.ElapsedMilliseconds);
+
+                    if (UpdateError != null)
+                    {
+                        throw UpdateError;
+                    }
                 }
             }
 
@@ -965,6 +1050,24 @@ namespace WinMemoryCleaner.Test
 
                     vm.InvokeNotify("Hello");
                     Assert.AreEqual("Hello", notification.LastNotificationMessage);
+                }
+            }
+
+            [Test]
+            public void Language_NotAvailable_KeepsOldAndWritesWarning()
+            {
+                var original = Localizer.Language;
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    var written = GetOnlyEvent("Language change failed", () => vm.Language = new Language(new CultureInfo("zu")));
+
+                    Assert.AreSame(original, vm.Language);
+                    Assert.IsNotNull(notification.LastNotificationMessage);
+                    Assert.AreEqual(Constants.App.EventId.Localization, written.Id);
+                    Assert.AreEqual(EventLogEntryType.Warning, written.Type);
                 }
             }
 
@@ -1043,12 +1146,12 @@ namespace WinMemoryCleaner.Test
                             Assert.IsFalse(vm.ProcessExclusionList.Contains("FakeAuditProc"));
 
                             vm.UseHotkey = true;
-                            hotkey.RegisterResult = false;
+                            hotkey.RegisterResult = HotkeyAlreadyRegistered;
                             vm.OptimizationKey = Key.O;
                             Assert.IsFalse(vm.IsOptimizationKeyValid);
                             Assert.IsFalse(string.IsNullOrEmpty(notification.LastNotificationMessage));
 
-                            hotkey.RegisterResult = true;
+                            hotkey.RegisterResult = Constants.Win.SystemErrorCode.ErrorSuccess;
                             vm.OptimizationModifiers = ModifierKeys.Control | ModifierKeys.Alt;
                             vm.OptimizationKey = Key.M;
                             Assert.IsTrue(vm.IsOptimizationKeyValid);
@@ -1183,6 +1286,305 @@ namespace WinMemoryCleaner.Test
                     Localizer.Language = origLang;
                     Settings.Language = origLang.Name;
                     Settings.Save();
+                }
+            }
+
+            [Test]
+            public void Monitor_RepeatedFailure_WaitsBetweenTries()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService { UpdateError = new InvalidOperationException("tray error") })
+                {
+                    var written = GetOnlyEvent("Monitor failed", () =>
+                    {
+                        using (new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                        {
+                            Assert.IsTrue(SpinWait.SpinUntil(() => notification.UpdateTimes.Count > 1, Timeout), "No second try");
+                        }
+                    });
+
+                    var times = notification.UpdateTimes.ToArray();
+
+                    Assert.GreaterOrEqual(times[1] - times[0], 4900);
+                    Assert.AreEqual(Constants.App.EventId.Monitor, written.Id);
+                    Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                    Assert.AreEqual("InvalidOperationException", written.Data["ErrorType"]);
+                }
+            }
+
+            [Test]
+            public void OptimizationKey_HotkeyOff_OnlySavesIt()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    vm.OptimizationKey = Key.O;
+                    vm.OptimizationModifiers = ModifierKeys.Control | ModifierKeys.Alt;
+
+                    Assert.AreEqual(0, hotkey.RegisterCalls);
+                }
+
+                Settings.Load();
+
+                Assert.AreEqual(Key.O, Settings.OptimizationKey);
+                Assert.AreEqual(ModifierKeys.Control | ModifierKeys.Alt, Settings.OptimizationModifiers);
+            }
+
+            [Test]
+            public void OptimizationKey_InUse_WritesWarningWithCode()
+            {
+                Settings.UseHotkey = true;
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    hotkey.RegisterResult = HotkeyAlreadyRegistered;
+
+                    var written = GetOnlyEvent("Hotkey not registered", () => vm.OptimizationKey = Key.O);
+
+                    Assert.IsFalse(vm.IsOptimizationKeyValid);
+                    StringAssert.Contains(new Hotkey(Settings.OptimizationModifiers, Key.O).ToString(), notification.LastNotificationMessage);
+                    Assert.AreEqual(Constants.App.EventId.Hotkey, written.Id);
+                    Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                    Assert.AreEqual(HotkeyAlreadyRegistered, written.Data["Win32Error"]);
+                }
+            }
+
+            [Test]
+            public void Optimize_LessFreeMemoryThanBefore_ShowsMinusSign()
+            {
+                Settings.ShowVirtualMemory = true;
+                Settings.UseHotkey = true;
+
+                var memory = new FakeMemoryService
+                {
+                    Memory = new Memory(Mocker.CreateMemoryStatusEx(availPhysical: 4294967296, availPageFile: 8589934592)) // 4 GB and 8 GB
+                };
+
+                memory.OptimizeAction = () => memory.Memory = new Memory(Mocker.CreateMemoryStatusEx(availPhysical: 2684354560, availPageFile: 9126805504)); // 2.5 GB and 8.5 GB
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    var before = memory.Memory;
+
+                    // The monitor reads the free memory first
+                    Assert.IsTrue(SpinWait.SpinUntil(() => vm.Computer.Memory == before, Timeout));
+
+                    hotkey.Press();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => notification.LastNotificationMessage != null, Timeout));
+
+                    var lines = notification.LastNotificationMessage.Split(new[] { Environment.NewLine }, StringSplitOptions.None);
+
+                    CollectionAssert.AreEqual(new[] { Localizer.String.PhysicalMemory + ": -1.5 GB", Localizer.String.VirtualMemory + ": 512 MB" }, lines.Skip(lines.Length - 2));
+                }
+            }
+
+            [Test]
+            public void Optimize_NoAreas_ShowsNoMessage()
+            {
+                Settings.MemoryAreas = Enums.Memory.Areas.None;
+                Settings.UseHotkey = true;
+
+                var memory = new FakeMemoryService();
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    hotkey.Press();
+
+                    // Time for a message that must not come
+                    SpinWait.SpinUntil(() => notification.LastNotificationMessage != null, 200);
+
+                    Assert.IsNull(notification.LastNotificationMessage);
+                    Assert.AreEqual(0, memory.OptimizeCalls);
+                    Assert.IsFalse(vm.IsOptimizationRunning);
+                }
+            }
+
+            [Test]
+            public void Optimize_Request_ShowsStartAndEnd()
+            {
+                Settings.UseHotkey = true;
+
+                var states = new ConcurrentQueue<bool>();
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    vm.PropertyChanged += (sender, args) =>
+                    {
+                        if (args.PropertyName == "IsOptimizationRunning")
+                        {
+                            states.Enqueue(vm.IsOptimizationRunning);
+                        }
+                    };
+
+                    hotkey.Press();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => states.Count > 1, Timeout));
+                    CollectionAssert.AreEqual(new[] { true, false }, states);
+                }
+            }
+
+            [Test]
+            public void Optimize_RequestFails_CanBeRepeated()
+            {
+                Settings.UseHotkey = true;
+
+                var isFailing = true;
+                var memory = new FakeMemoryService();
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    vm.PropertyChanged += (sender, args) =>
+                    {
+                        if (isFailing && args.PropertyName == "OptimizationProgressStep")
+                        {
+                            throw new InvalidOperationException("request error");
+                        }
+                    };
+
+                    var written = GetOnlyEvent("Optimization not started", hotkey.Press);
+
+                    Assert.IsFalse(vm.IsOptimizationRunning);
+                    Assert.AreEqual(Constants.App.EventId.Optimize, written.Id);
+                    Assert.AreEqual(EventLogEntryType.Error, written.Type);
+
+                    isFailing = false;
+                    hotkey.Press();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls == 1, Timeout));
+                }
+            }
+
+            [Test]
+            public void Optimize_ServiceFails_WritesErrorAndCanBeRepeated()
+            {
+                const string message = "Optimization not completed";
+
+                Settings.UseHotkey = true;
+
+                var memory = new FakeMemoryService { OptimizeAction = () => { throw new InvalidOperationException("service error"); } };
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    var count = CoreTests.GetEvents(message).Count;
+
+                    var written = GetOnlyEvent(message, () =>
+                    {
+                        hotkey.Press();
+                        SpinWait.SpinUntil(() => CoreTests.GetEvents(message).Count > count, Timeout);
+                    });
+
+                    Assert.IsFalse(vm.IsBusy);
+                    Assert.IsFalse(vm.IsOptimizationRunning);
+                    Assert.AreEqual(Constants.App.EventId.Optimize, written.Id);
+                    Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                    Assert.AreEqual("Manual", written.Data["Reason"]);
+
+                    memory.OptimizeAction = null;
+                    hotkey.Press();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => notification.LastNotificationMessage != null, Timeout));
+                }
+            }
+
+            [Test]
+            public void Optimize_ThreeRequests_RunsOnce()
+            {
+                Settings.UseHotkey = true;
+
+                var memory = new FakeMemoryService();
+
+                using (var gate = new ManualResetEvent(false))
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    memory.OptimizeAction = () => gate.WaitOne(Timeout);
+
+                    hotkey.Press();
+                    hotkey.Press();
+                    hotkey.Press();
+                    gate.Set();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls > 0 && !vm.IsOptimizationRunning, Timeout));
+
+                    // Time for a second run that must not come
+                    SpinWait.SpinUntil(() => memory.OptimizeCalls > 1, 200);
+
+                    Assert.AreEqual(1, memory.OptimizeCalls);
+
+                    hotkey.Press();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls > 1 && !vm.IsOptimizationRunning, Timeout));
+                }
+            }
+
+            [Test]
+            public void ResetSettings_RemovesOldHotkey()
+            {
+                Settings.OptimizationKey = Key.O;
+                Settings.UseHotkey = true;
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    CollectionAssert.AreEqual(new[] { new Hotkey(ModifierKeys.Control | ModifierKeys.Shift, Key.O) }, hotkey.Registered.Keys);
+
+                    vm.ResetSettingsToDefaultConfigurationCommand.Execute(null);
+
+                    CollectionAssert.IsEmpty(hotkey.Registered.Keys);
+                    Assert.IsFalse(vm.UseHotkey);
+                }
+            }
+
+            [Test]
+            public void Resume_DoesNotTouchHotkey()
+            {
+                Settings.UseHotkey = true;
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    var registerCalls = hotkey.RegisterCalls;
+                    var unregisterCalls = hotkey.UnregisterCalls;
+
+                    vm.ReinitializeAfterHibernation();
+
+                    Assert.AreEqual(1, hotkey.Registered.Count);
+                    Assert.AreEqual(registerCalls, hotkey.RegisterCalls);
+                    Assert.AreEqual(unregisterCalls, hotkey.UnregisterCalls);
+                }
+            }
+
+            [Test]
+            public void Resume_TrayFails_WritesOneError()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    notification.UpdateError = new InvalidOperationException("tray error");
+
+                    var written = GetOnlyEvent("Recovery after sleep failed", vm.ReinitializeAfterHibernation);
+
+                    Assert.AreEqual(Constants.App.EventId.Resume, written.Id);
+                    Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                    Assert.AreEqual("InvalidOperationException", written.Data["ErrorType"]);
                 }
             }
 

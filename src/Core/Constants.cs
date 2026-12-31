@@ -133,6 +133,7 @@ namespace WinMemoryCleaner
 
             public static class Keyboard
             {
+                public const int ModNoRepeat = 16384; // 0x4000 - MOD_NOREPEAT (winuser.h)
                 public const int WmHotkey = 786; // 0x312
             }
 

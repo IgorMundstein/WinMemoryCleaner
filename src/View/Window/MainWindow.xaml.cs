@@ -14,6 +14,7 @@ namespace WinMemoryCleaner
 {
     public partial class MainWindow : View
     {
+        private bool _isDragging;
         private bool _isPositionInitialized;
         private readonly MainViewModel _viewModel;
 
@@ -71,7 +72,18 @@ namespace WinMemoryCleaner
         {
             base.OnMouseLeftButtonDown(e);
 
-            DragMove();
+            _isDragging = true;
+
+            try
+            {
+                DragMove();
+            }
+            finally
+            {
+                _isDragging = false;
+            }
+
+            SaveWindowPosition();
         }
 
         private void CenterWindowOnScreen()
@@ -156,7 +168,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Saves the current window position to settings.</summary>
+        /// <summary>Saves the current window position. While the window is being dragged, only the settings in memory change.</summary>
         private void SaveWindowPosition()
         {
             if (WindowState != WindowState.Normal)
@@ -167,7 +179,11 @@ namespace WinMemoryCleaner
             // Round to prevent fractional pixel drift
             Settings.PositionLeft = Math.Round(Left);
             Settings.PositionTop = Math.Round(Top);
-            Settings.Save();
+
+            if (!_isDragging)
+            {
+                Settings.Save();
+            }
         }
 
         private void SetFocusTo(object element, bool force = false)

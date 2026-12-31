@@ -23,8 +23,7 @@ namespace WinMemoryCleaner
         private Computer _computer;
         private readonly IHotkeyService _hotKeyService;
         private bool _isOptimizationKeyValid;
-        private bool _isOptimizationRunning;
-        private bool _isReiniziliating;
+        private int _isOptimizationRunning; // 0 or 1, because Interlocked has no overload for bool
         private DateTimeOffset _lastAutoOptimizationByInterval = DateTimeOffset.Now;
         private DateTimeOffset _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
         private readonly object _lockObject = new object();
@@ -58,7 +57,7 @@ namespace WinMemoryCleaner
 
             if (App.IsInDesignMode)
             {
-                _hotKeyService = new HotkeyService();
+                _hotKeyService = new HotkeyService(new OperatingSystemService());
 
                 Settings.AutoUpdate = true;
 
@@ -345,11 +344,6 @@ namespace WinMemoryCleaner
             get { return _isOptimizationKeyValid; }
             set
             {
-                if (_isReiniziliating)
-                {
-                    return;
-                }
-
                 _isOptimizationKeyValid = value;
                 RaisePropertyChanged();
             }
@@ -357,10 +351,10 @@ namespace WinMemoryCleaner
 
         public bool IsOptimizationRunning
         {
-            get { return _isOptimizationRunning; }
-            set
+            get { return _isOptimizationRunning != 0; }
+            private set
             {
-                _isOptimizationRunning = value;
+                Interlocked.Exchange(ref _isOptimizationRunning, value ? 1 : 0);
                 RaisePropertyChanged();
             }
         }
@@ -428,7 +422,7 @@ namespace WinMemoryCleaner
                 catch (Exception e)
                 {
                     NotificationService.Notify(e.GetMessage());
-                    Logger.Error(e);
+                    Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Localization, "Language change failed", new LogData { Stage = "Change" }, e);
                 }
                 finally
                 {
@@ -1318,6 +1312,14 @@ namespace WinMemoryCleaner
             }
         }
 
+        /// <summary>Returns how much memory was released. The size is negative if less memory is free than before.</summary>
+        private static KeyValuePair<double, Enums.Memory.Unit> GetReleasedMemory(long freeBefore, long freeAfter)
+        {
+            var released = Math.Abs(freeAfter - freeBefore).ToMemoryUnit();
+
+            return freeAfter < freeBefore ? new KeyValuePair<double, Enums.Memory.Unit>(-released.Key, released.Value) : released;
+        }
+
         private void MonitorApp(CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -1381,7 +1383,7 @@ namespace WinMemoryCleaner
                 }
                 catch (Exception e)
                 {
-                    Logger.Debug(e);
+                    WaitAfterFailure("App", e, cancellationToken);
                 }
             }
         }
@@ -1397,7 +1399,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Logger.Error(e);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Monitor, "Monitor not started", new LogData { Stage = "App" }, e);
             }
 
             // Monitor Computer Resources
@@ -1407,7 +1409,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Logger.Error(e);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Monitor, "Monitor not started", new LogData { Stage = "Computer" }, e);
             }
         }
 
@@ -1454,7 +1456,7 @@ namespace WinMemoryCleaner
                 }
                 catch (Exception e)
                 {
-                    Logger.Debug(e);
+                    WaitAfterFailure("Computer", e, cancellationToken);
                 }
             }
         }
@@ -1485,7 +1487,6 @@ namespace WinMemoryCleaner
                 try
                 {
                     IsBusy = true;
-                    IsOptimizationRunning = true;
 
                     NotificationService.Update(Computer.Memory, IsOptimizationRunning);
 
@@ -1505,8 +1506,8 @@ namespace WinMemoryCleaner
                     // Notification
                     if (Settings.ShowOptimizationNotifications)
                     {
-                        var physicalReleased = (Computer.Memory.Physical.Free.Bytes > tempPhysicalAvailable ? Computer.Memory.Physical.Free.Bytes - tempPhysicalAvailable : tempPhysicalAvailable - Computer.Memory.Physical.Free.Bytes).ToMemoryUnit();
-                        var virtualReleased = (Computer.Memory.Virtual.Free.Bytes > tempVirtualAvailable ? Computer.Memory.Virtual.Free.Bytes - tempVirtualAvailable : tempVirtualAvailable - Computer.Memory.Virtual.Free.Bytes).ToMemoryUnit();
+                        var physicalReleased = GetReleasedMemory(tempPhysicalAvailable, Computer.Memory.Physical.Free.Bytes);
+                        var virtualReleased = GetReleasedMemory(tempVirtualAvailable, Computer.Memory.Virtual.Free.Bytes);
 
                         var message = Settings.ShowVirtualMemory
                             ? string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}{0}{7}: {8:0.#} {9}", Environment.NewLine, Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value, Localizer.String.VirtualMemory, virtualReleased.Key, virtualReleased.Value)
@@ -1540,24 +1541,39 @@ namespace WinMemoryCleaner
             }
         }
 
+        /// <summary>Starts an optimization, unless one is already running or no memory area is selected.</summary>
         private void OptimizeAsync(Enums.Memory.Optimization.Reason reason)
         {
+            if (!CanOptimize || Interlocked.CompareExchange(ref _isOptimizationRunning, 1, 0) != 0)
+            {
+                return;
+            }
+
             try
             {
-                if (IsOptimizationRunning)
-                {
-                    return;
-                }
-
                 OptimizationProgressStep = Localizer.String.Optimize;
                 OptimizationProgressValue = 0;
                 OptimizationProgressTotal = (byte)(new BitArray(new[] { (int)Settings.MemoryAreas }).OfType<bool>().Count(x => x) + 1);
 
-                ThreadPool.QueueUserWorkItem(_ => Optimize(reason));
+                RaisePropertyChanged(() => IsOptimizationRunning);
+
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        Optimize(reason);
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Optimize, "Optimization not completed", new LogData { Reason = reason, Stage = "Run" }, e);
+                    }
+                });
             }
             catch (Exception e)
             {
-                Logger.Error(e);
+                IsOptimizationRunning = false;
+
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Optimize, "Optimization not started", new LogData { Reason = reason, Stage = "Start" }, e);
             }
         }
 
@@ -1568,18 +1584,20 @@ namespace WinMemoryCleaner
             Settings.OptimizationKey = key;
             Settings.OptimizationModifiers = modifiers;
 
-            var hotKey = new Hotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
-
-            IsOptimizationKeyValid = _hotKeyService.Register(hotKey, () => OptimizeAsync(Enums.Memory.Optimization.Reason.Manual));
-
-            if (!_isReiniziliating && !IsOptimizationKeyValid)
+            if (Settings.UseHotkey)
             {
-                var message = string.Format(Localizer.Culture, Localizer.String.HotkeyIsInUseByOperatingSystem, hotKey);
+                var hotKey = new Hotkey(modifiers, key);
+                var error = _hotKeyService.Register(hotKey, () => OptimizeAsync(Enums.Memory.Optimization.Reason.Manual));
 
-                Logger.Warning(message);
-                NotificationService.Notify(message);
+                if (error != Constants.Win.SystemErrorCode.ErrorSuccess)
+                {
+                    IsOptimizationKeyValid = false;
 
-                return;
+                    Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Hotkey, "Hotkey not registered", new LogData { Stage = "Register", Win32Error = error });
+                    NotificationService.Notify(string.Format(Localizer.Culture, Localizer.String.HotkeyIsInUseByOperatingSystem, hotKey));
+
+                    return;
+                }
             }
 
             Settings.Save();
@@ -1588,20 +1606,13 @@ namespace WinMemoryCleaner
             RaisePropertyChanged(() => OptimizationModifiers);
         }
 
-        /// <summary>Reinitializes app after system resume from hibernation.</summary>
+        /// <summary>Updates the memory status, the tray icon, and the window after sleep or hibernation.</summary>
         public void ReinitializeAfterHibernation()
         {
             try
             {
                 lock (_lockObject)
                 {
-                    _isReiniziliating = true;
-
-                    if (UseHotkey)
-                    {
-                        RegisterOptimizationHotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
-                    }
-
                     Computer.Memory = _memoryService.Memory;
 
                     NotificationService.Update(Computer.Memory, IsOptimizationRunning);
@@ -1613,11 +1624,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Logger.Error("Error after system resume from hibernation: " + e.GetMessage());
-            }
-            finally
-            {
-                _isReiniziliating = false;
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Resume, "Recovery after sleep failed", new LogData { Stage = "Refresh" }, e);
             }
         }
 
@@ -1654,6 +1661,9 @@ namespace WinMemoryCleaner
             try
             {
                 IsBusy = true;
+
+                // After the reset, the settings no longer say which hotkey to release
+                UnregisterOptimizationHotkey();
 
                 Settings.Reset(true);
                 Themer.Theme = Enums.Theme.Dark;
@@ -1768,6 +1778,21 @@ namespace WinMemoryCleaner
             finally
             {
                 IsBusy = false;
+            }
+        }
+
+        /// <summary>Logs that a monitor failed, and waits. Without the wait, a lasting error would repeat thousands of times a second.</summary>
+        private static void WaitAfterFailure(string monitor, Exception exception, CancellationToken cancellationToken)
+        {
+            Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Monitor, "Monitor failed", new LogData { Stage = monitor }, exception);
+
+            try
+            {
+                cancellationToken.WaitHandle.WaitOne(5000);
+            }
+            catch (ObjectDisposedException)
+            {
+                // The app is closing, so the monitor ends anyway
             }
         }
     }
