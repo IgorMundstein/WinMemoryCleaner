@@ -82,17 +82,28 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Submit to SignPath (CI Signing)
+      - name: Submit to SignPath (Release Signing)
         id: signpath
         uses: signpath/github-action-submit-signing-request@v1.1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           project-slug: WinMemoryCleaner
-          signing-policy-slug: ci-signing
+          signing-policy-slug: release-signing
           github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
           wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
           output-artifact-directory: ./beta_release
+
+      - name: Verify SignPath Foundation signature
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath beta_release/WinMemoryCleaner.exe
+          $signer = if ($signature.SignerCertificate) { $signature.SignerCertificate.GetNameInfo('SimpleName', $false) }
+          if ($signature.Status -ne 'Valid' -or $signer -cne 'SignPath Foundation') {
+            throw "WinMemoryCleaner.exe must have a valid signature from SignPath Foundation. Status: $($signature.Status). Signer: '$signer'."
+          }
+          Write-Host "WinMemoryCleaner.exe has a valid signature from $signer."
 
       - name: Generate and verify SHA-256 checksums
         shell: pwsh

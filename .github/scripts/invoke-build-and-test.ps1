@@ -154,10 +154,25 @@ if (-not $SkipTests) {
         throw 'vstest.console.exe not found.'
     }
 
+    $trxPath = Join-Path $ResultsDirectory $TrxFileName
+    if (Test-Path -LiteralPath $trxPath) {
+        Remove-Item -LiteralPath $trxPath
+    }
+
     Write-Host "Running unit tests on $testAssembly with $vstestPath..."
     & $vstestPath $testAssembly "/TestAdapterPath:$TestAdapterPath" "/Logger:trx;LogFileName=$TrxFileName" "/ResultsDirectory:$ResultsDirectory"
     if ($LASTEXITCODE -ne 0) {
         throw "Unit tests failed with exit code $LASTEXITCODE."
+    }
+
+    # The tests run inside vstest.console.exe, so its exit code is 0 if a test calls Environment.Exit(0). Only a complete run writes the results
+    if (-not (Test-Path -LiteralPath $trxPath)) {
+        throw 'The test run ended early, so there are no results.'
+    }
+
+    $summary = ([xml](Get-Content -LiteralPath $trxPath -Raw -Encoding UTF8)).TestRun.ResultSummary
+    if ($summary.outcome -ne 'Completed' -or [int]$summary.Counters.passed -eq 0) {
+        throw "The test run is not complete: outcome $($summary.outcome), $($summary.Counters.passed) test(s) passed."
     }
 }
 

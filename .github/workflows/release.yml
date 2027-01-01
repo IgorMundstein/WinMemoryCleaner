@@ -103,6 +103,7 @@ jobs:
           signing-policy-slug: release-signing
           github-artifact-id: ${{ steps.upload-for-signing.outputs.artifact-id }}
           wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
           output-artifact-directory: ./
 
       - name: Create ZIP archive from SIGNED exe
@@ -135,6 +136,18 @@ jobs:
         with:
           name: winmemorycleaner-release-${{ needs.build.outputs.new_tag }}
           path: release_artifacts
+      - name: Verify SignPath Foundation signature
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath release_artifacts/WinMemoryCleaner.zip -DestinationPath zip_contents
+          foreach ($path in 'release_artifacts/WinMemoryCleaner.exe', 'zip_contents/WinMemoryCleaner.exe') {
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            $signer = if ($signature.SignerCertificate) { $signature.SignerCertificate.GetNameInfo('SimpleName', $false) }
+            if ($signature.Status -ne 'Valid' -or $signer -cne 'SignPath Foundation') {
+              throw "$path must have a valid signature from SignPath Foundation. Status: $($signature.Status). Signer: '$signer'."
+            }
+            Write-Host "$path has a valid signature from $signer."
+          }
       - name: Create and verify checksums
         shell: pwsh
         run: |
