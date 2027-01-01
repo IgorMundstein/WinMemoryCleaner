@@ -1,7 +1,8 @@
+- Added a saved window position: the window reopens where you left it ([#146](https://github.com/IgorMundstein/WinMemoryCleaner/issues/146))
 - Added BETA indicator to the window title for pre-release builds
 - Added embedded Dark and Light JSON theme resources with safe fallback loading
 - Added exit codes and a printed result for optimizations, `/Install`, and `/Uninstall`, so that scripts can check them
-- Added fixed event IDs by topic, one event per optimization with its finished and failed memory areas, and the `/Debug` argument for more details
+- Added fixed event IDs by topic, one event per optimization with its finished and failed memory areas, and the `/Debug` argument for more details ([#198](https://github.com/IgorMundstein/WinMemoryCleaner/issues/198))
 - Added fork-safe localization validation in CI and updated translation request rules
 - Added localized two-paragraph hover tooltips for memory areas across all languages
 - Added separate Serbian (Cyrillic) and Serbian (Latin) localizations with fallback for legacy settings
@@ -33,6 +34,7 @@
 - Improved security: Windows DLLs load only from System32 (Windows 7 and older need update KB2533623 for this), and Windows programs start by their full path
 - Removed support for Windows XP and Server 2003 (Windows Vista, Server 2008, or later is required)
 - Replaced Donation dialog with Support window across all localizations (most translations still use their word for "donate")
+- Thanks to @anderlli0053, @bajixx-19, @guimlherme, @gycsisz, @lavanyadeepak, @MataM15, @omrzgit, @rammba, @ricred, @shabhui, @VenusGirl, @WeberRess, and @Y-ASLant for their code, translations, and reports
 - UI & Code enhancements
 - Updated documentation, CI/CD workflows, and Korean, Serbian, and Slovenian translations ([#182](https://github.com/IgorMundstein/WinMemoryCleaner/issues/182))
 - Updated README and website with transparent Windows memory guidance and official source/signature verification
