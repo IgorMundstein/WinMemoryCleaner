@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       beta_tag:
-        description: 'Beta pre-release tag (e.g., 3.0.9-beta.1)'
+        description: 'Beta pre-release tag (e.g., 3.1.0-beta.1)'
         required: true
         type: string
-        default: '3.0.9-beta.1'
+        default: '3.1.0-beta.1'
 
 permissions:
   contents: write
@@ -42,7 +42,7 @@ jobs:
           }
 
           if ($betaTag -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
-            Write-Host "::error::Invalid beta tag '$betaTag'. Expected format: X.Y.Z-beta.N (e.g., 3.0.9-beta.1)."
+            Write-Host "::error::Invalid beta tag '$betaTag'. Expected format: X.Y.Z-beta.N (e.g., 3.1.0-beta.1)."
             exit 1
           }
 

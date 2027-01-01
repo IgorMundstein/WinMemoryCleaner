@@ -16,7 +16,7 @@ The scripts in `.github/scripts/` read the table below. Keep its four columns, o
 
 **State**
 - `Allowed`: passes.
-- `Remove in Track 1`: passes until Track 1, the updater rebuild after 3.0.9, deletes the code and then the row.
+- `Remove in Track 1`: passes until Track 1, the updater rebuild, deletes the code and then the row.
 - `Staged for Track 1`: fails until Track 1 changes the row to `Allowed`.
 
 **Allowed only for** is for reviewers. If it names a file under `src/` in backticks, the scripts also limit the entry to that file.
