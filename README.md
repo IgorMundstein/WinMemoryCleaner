@@ -96,7 +96,7 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Font&nbsp;Size&nbsp;Adjustment** | Adjusts UI font size for different screen sizes and DPI settings. |
 | **Global&nbsp;Hotkey** | Triggers a manual optimization from anywhere with a customizable hotkey (default `CTRL+SHIFT+M`, disabled by default). |
 | **Hotkey&nbsp;Toggle** | Enables or disables the global optimization hotkey independently. |
-| **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian (Cyrillic), Serbian (Latin), Slovenian, Spanish, Tamil, Thai, Turkish, and Ukrainian. |
+| **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian (Cyrillic), Serbian (Latin), Slovenian, Spanish, Tamil, Thai, Turkish, and Ukrainian. |
 | **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). |
 | **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Lowers WMC's process priority during optimization to reduce UI/system contention. |
 | **Run&nbsp;on&nbsp;Startup** | Optional Windows Task Scheduler integration to launch at logon (disabled by default). |
@@ -503,21 +503,21 @@ When new versions require translation updates, we may use AI tools to provide a 
 
 | Language | Contributor(s) | Language | Contributor(s) |
 |:---|:---|:---|:---|
-| 🇦🇱&nbsp;Albanian | [Omer Rustemi](https://github.com/omerrustemicode) | 🇰🇷&nbsp;Korean | [VenusGirl](https://github.com/VenusGirl) |
-| 🇸🇦&nbsp;Arabic | [Abderraouf FELLAHI](https://github.com/flh-raouf), [Abdulmajeed Al-Rajhi](https://github.com/Abdulmajeed-Alrajhi) | 🇲🇰&nbsp;Macedonian | [Dimitrij Gjorgji](https://github.com/Cathadox) |
-| 🇧🇬&nbsp;Bulgarian | [Konstantin](https://github.com/rollrkostr) | 🇳🇴&nbsp;Norwegian | [Dan](https://github.com/danorse) |
-| 🇨🇳&nbsp;Chinese&nbsp;(Simplified) | [KaiHuaDou](https://github.com/KaiHuaDou), [Kun Zhao](https://github.com/kzhdev), [Rayden](https://github.com/raydenake22) | 🇮🇷&nbsp;Persian | [Kavian](https://github.com/KavianK) |
-| 🇨🇳&nbsp;Chinese&nbsp;(Traditional) | [Rayden](https://github.com/raydenake22), [rtyrtyrtyqw](https://github.com/rtyrtyrtyqw) | 🇵🇱&nbsp;Polish | [Patryk](https://github.com/Fresta56) |
-| 🇳🇱&nbsp;Dutch | [Jesse](https://github.com/dragonhuntermc), [hax4dazy](https://github.com/hax4dazy) | 🇵🇹&nbsp;Portuguese&nbsp;(Portugal) | AI |
-| 🇫🇷&nbsp;French | [William VINCENT](https://github.com/wixaw) | 🇷🇺&nbsp;Russian | [Ruslan](https://github.com/ruslooob) |
-| 🇩🇪&nbsp;German | [Calvin](https://github.com/Slluxx), [Niklas Englmeier](https://github.com/iamniklas), [Steve](https://github.com/uDEV2019) | 🇷🇸&nbsp;Serbian&nbsp;(Cyrillic&nbsp;&amp;&nbsp;Latin) | [Dragoš Milošević](https://github.com/DragorMilos), [Radoš Milićev](https://github.com/rammba) |
-| 🇬🇷&nbsp;Greek | [Theodoros Katsageorgis](https://github.com/tkatsageorgis) | 🇸🇮&nbsp;Slovenian | [Jadran Rudec](https://github.com/JadranR), [Andrew Poženel](https://github.com/anderlli0053) |
-| 🇮🇱&nbsp;Hebrew | [Eliezer Bloy](https://github.com/eliezerbloy) | 🇪🇸&nbsp;Spanish | [Ajneb Al Revés](https://github.com/AjnebAlReves), [Fran](https://github.com/FrannDzs) |
+| 🇦🇱&nbsp;Albanian | [Omer Rustemi](https://github.com/omerrustemicode) | 🇯🇵&nbsp;Japanese | [dai](https://github.com/dai) |
+| 🇸🇦&nbsp;Arabic | [Abderraouf FELLAHI](https://github.com/flh-raouf), [Abdulmajeed Al-Rajhi](https://github.com/Abdulmajeed-Alrajhi) | 🇰🇷&nbsp;Korean | [VenusGirl](https://github.com/VenusGirl) |
+| 🇧🇬&nbsp;Bulgarian | [Konstantin](https://github.com/rollrkostr) | 🇲🇰&nbsp;Macedonian | [Dimitrij Gjorgji](https://github.com/Cathadox) |
+| 🇨🇳&nbsp;Chinese&nbsp;(Simplified) | [KaiHuaDou](https://github.com/KaiHuaDou), [Kun Zhao](https://github.com/kzhdev), [Rayden](https://github.com/raydenake22) | 🇳🇴&nbsp;Norwegian | [Dan](https://github.com/danorse) |
+| 🇨🇳&nbsp;Chinese&nbsp;(Traditional) | [Rayden](https://github.com/raydenake22), [rtyrtyrtyqw](https://github.com/rtyrtyrtyqw) | 🇮🇷&nbsp;Persian | [Kavian](https://github.com/KavianK) |
+| 🇳🇱&nbsp;Dutch | [Jesse](https://github.com/dragonhuntermc), [hax4dazy](https://github.com/hax4dazy) | 🇵🇱&nbsp;Polish | [Patryk](https://github.com/Fresta56) |
+| 🇫🇷&nbsp;French | [William VINCENT](https://github.com/wixaw) | 🇵🇹&nbsp;Portuguese&nbsp;(Portugal) | AI |
+| 🇩🇪&nbsp;German | [Calvin](https://github.com/Slluxx), [Niklas Englmeier](https://github.com/iamniklas), [Steve](https://github.com/uDEV2019) | 🇷🇺&nbsp;Russian | [Ruslan](https://github.com/ruslooob) |
+| 🇬🇷&nbsp;Greek | [Theodoros Katsageorgis](https://github.com/tkatsageorgis) | 🇷🇸&nbsp;Serbian&nbsp;(Cyrillic&nbsp;&amp;&nbsp;Latin) | [Dragoš Milošević](https://github.com/DragorMilos), [Radoš Milićev](https://github.com/rammba) |
+| 🇮🇱&nbsp;Hebrew | [Eliezer Bloy](https://github.com/eliezerbloy) | 🇸🇮&nbsp;Slovenian | [Jadran Rudec](https://github.com/JadranR), [Andrew Poženel](https://github.com/anderlli0053) |
+| 🇮🇳&nbsp;Hindi | [Parth](https://github.com/ParthProLegend) | 🇪🇸&nbsp;Spanish | [Ajneb Al Revés](https://github.com/AjnebAlReves), [Fran](https://github.com/FrannDzs) |
 | 🇭🇺&nbsp;Hungarian | [gycsisz](https://github.com/gycsisz) | 🇮🇳&nbsp;Tamil | [Deepak Kumar Vasudevan](https://github.com/lavanyadeepak) |
 | 🇮🇩&nbsp;Indonesian | Mochammad Misbahus Surur, [Minids](https://github.com/tdnphantom) | 🇹🇭&nbsp;Thai | [nongice](https://github.com/yotsakxnn) |
 | 🇮🇪&nbsp;Irish | [Happygolucky254](https://github.com/Happygolucky254) | 🇹🇷&nbsp;Turkish | [Rıza Emet](https://github.com/rizaemet), Viollje |
 | 🇮🇹&nbsp;Italian | [Michele](https://github.com/wintrymichi) | 🇺🇦&nbsp;Ukrainian | [Riebi](https://github.com/RieBi), [Oleksandr](https://github.com/Mariachi1231) |
-| 🇯🇵&nbsp;Japanese | [dai](https://github.com/dai) | | |
 
 ## 🤖 AI-Assisted Development
 
