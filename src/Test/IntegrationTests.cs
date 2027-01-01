@@ -556,8 +556,12 @@ namespace WinMemoryCleaner.Test
 
                 foreach (var level in levels)
                 {
-                    var log = new Log(level, string.Format(CultureInfo.InvariantCulture, "Test {0} message", level), null, "TestMethod");
-                    try { Logger.Log(log); } catch { }
+                    var message = string.Format(CultureInfo.InvariantCulture, "Test {0} message", level);
+
+                    Logger.Write(level, Constants.App.EventId.Update, message, new LogData { Stage = message });
+
+                    // Debug lines never go to the event log
+                    Assert.AreEqual(level == Enums.Log.Levels.Debug ? 0 : 1, CoreTests.GetEvents(message).Count);
                 }
             }
 

@@ -22,7 +22,7 @@ namespace WinMemoryCleaner
     /// <summary>Writes events to the Windows event log. It never throws, and it does not use App, Localizer, or Settings, because all three log.</summary>
     public static class Logger
     {
-        private const int NoEventId = 0; // Calls that do not use Write yet
+        private const int NoEventId = 0; // Only for Debug, which never reaches the event log
 
         private static string _appVersion;
         private static SafeFileHandle _consoleHandle;
@@ -208,7 +208,10 @@ namespace WinMemoryCleaner
 
         public static void Debug(Exception exception, string message = null, [CallerMemberName] string method = null)
         {
-            Exception(Enums.Log.Levels.Debug, exception, message, method);
+            if (Enums.Log.Levels.Debug >= _level)
+            {
+                Write(Enums.Log.Levels.Debug, NoEventId, string.IsNullOrWhiteSpace(message) ? exception.GetMessage() : message, null, exception, method);
+            }
         }
 
         public static void Debug(string message, [CallerMemberName] string method = null)
@@ -245,24 +248,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        public static void Error(Exception exception, string message = null, [CallerMemberName] string method = null)
-        {
-            Exception(Enums.Log.Levels.Error, exception, message, method);
-        }
-
-        public static void Error(string message, [CallerMemberName] string method = null)
-        {
-            Write(Enums.Log.Levels.Error, NoEventId, message, null, null, method);
-        }
-
-        private static void Exception(Enums.Log.Levels level, Exception exception, string message, string method)
-        {
-            if (level >= _level)
-            {
-                Write(level, NoEventId, string.IsNullOrWhiteSpace(message) ? exception.GetMessage() : message, null, exception, method);
-            }
-        }
-
         private static EventLogEntryType GetEntryType(Enums.Log.Levels level)
         {
             switch (level)
@@ -294,11 +279,6 @@ namespace WinMemoryCleaner
             return stacks.Count > 0 ? string.Join(Environment.NewLine, stacks) : null;
         }
 
-        public static void Information(string message, [CallerMemberName] string method = null)
-        {
-            Write(Enums.Log.Levels.Information, NoEventId, message, null, null, method);
-        }
-
         /// <summary>Sets the values that every event has, and creates the event source, which needs administrator rights.</summary>
         internal static void Initialize(Version version, string mode)
         {
@@ -319,11 +299,6 @@ namespace WinMemoryCleaner
                     CountLostEvent(e);
                 }
             }
-        }
-
-        public static void Log(Log log)
-        {
-            Write(log, NoEventId);
         }
 
         /// <summary>Replaces user folders, server names, and account SIDs.</summary>
@@ -368,11 +343,6 @@ namespace WinMemoryCleaner
             }
 
             return text;
-        }
-
-        public static void Warning(string message, [CallerMemberName] string method = null)
-        {
-            Write(Enums.Log.Levels.Warning, NoEventId, message, null, null, method);
         }
 
         /// <summary>Writes an event. The ID gives the operation, and the message is short, fixed English. A failure with the same operation, stage, error type, code, and value name as an earlier one is only counted. Pass another stage if it must be written, as for the last crash before the app exits.</summary>
@@ -430,8 +400,8 @@ namespace WinMemoryCleaner
         /// <summary>Writes the event, or only counts it if the same failure was written less than an hour ago.</summary>
         private static void WriteOnce(Log log, LogData data, int eventId)
         {
-            // Every cycle has its event, and calls without an ID cannot be told apart
-            var isFailure = data != null && log.Level != Enums.Log.Levels.Information && eventId != Constants.App.EventId.Optimize && eventId != NoEventId;
+            // Every optimization cycle has its own event
+            var isFailure = data != null && log.Level != Enums.Log.Levels.Information && eventId != Constants.App.EventId.Optimize;
             var key = isFailure ? string.Join("|", eventId, data.Stage, data.ErrorType, data.HResult, data.NtStatus, data.Win32Error, data.ValueName) : null;
             var failure = _failures.Find(item => item.Key == key);
 

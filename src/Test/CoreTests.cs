@@ -1859,6 +1859,33 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Debug_SameTextTwice_IsWrittenTwice()
+            {
+                const string message = "Debug without an ID";
+
+                try
+                {
+                    Logger.Level = Enums.Log.Levels.Debug;
+
+                    var trace = CaptureTrace(() =>
+                    {
+                        Logger.Debug(message);
+                        Logger.Debug(message);
+                    });
+
+                    var lines = trace.Split('\n').Where(line => line.Contains(message)).ToList();
+
+                    Assert.AreEqual(2, lines.Count);
+                    StringAssert.Contains("\"method\":\"Debug_SameTextTwice_IsWrittenTwice\"", lines[0]);
+                    Assert.IsFalse(lines[0].Contains("\"Operation\""));
+                }
+                finally
+                {
+                    Logger.Level = Enums.Log.Levels.Information;
+                }
+            }
+
+            [Test]
             public void Debug_WithEmptyMessage_DoesNotThrow()
             {
                 Assert.DoesNotThrow(() => Logger.Debug(string.Empty));
@@ -1870,6 +1897,29 @@ namespace WinMemoryCleaner.Test
                 var testException = new InvalidOperationException("Test exception");
 
                 Assert.DoesNotThrow(() => Logger.Debug(testException, "Test message"));
+            }
+
+            [TestCase(null, "Cause of the debug line")]
+            [TestCase(" ", "Cause of the debug line")]
+            [TestCase("Debug with its own text", "Debug with its own text")]
+            public void Debug_WithException_HasTextTypeAndCaller(string message, string expected)
+            {
+                try
+                {
+                    Logger.Level = Enums.Log.Levels.Debug;
+
+                    var trace = CaptureTrace(() => Logger.Debug(new InvalidOperationException("Cause of the debug line"), message));
+                    var written = trace.Split('\n').Single(line => line.Contains("\"message\":\"" + expected + "\""));
+
+                    StringAssert.Contains("\"method\":\"Debug_WithException_HasTextTypeAndCaller\"", written);
+                    StringAssert.Contains("\"ErrorMessage\":\"Cause of the debug line\"", written);
+                    StringAssert.Contains("\"ErrorType\":\"InvalidOperationException\"", written);
+                    Assert.IsFalse(written.Contains("\"Operation\""));
+                }
+                finally
+                {
+                    Logger.Level = Enums.Log.Levels.Information;
+                }
             }
 
             [Test]
@@ -1910,6 +1960,21 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Dispose_WithConsole_KeepsEventLog()
+            {
+                const string message = "After the console was closed";
+
+                var console = CaptureConsole(() =>
+                {
+                    Logger.Dispose();
+                    Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, message);
+                });
+
+                Assert.IsFalse(console.Contains(message));
+                Assert.AreEqual(1, GetEvents(message).Count);
+            }
+
+            [Test]
             public void EnableConsoleOutput_KeepsEventLog()
             {
                 const string message = "Console and event log";
@@ -1946,81 +2011,29 @@ namespace WinMemoryCleaner.Test
                 }
             }
 
-            [Test]
-            public void Error_SameTextTwice_IsLoggedTwice()
+            [TestCase(Enums.Log.Levels.Debug, 3)]
+            [TestCase(Enums.Log.Levels.Information, 3)]
+            [TestCase(Enums.Log.Levels.Warning, 2)]
+            [TestCase(Enums.Log.Levels.Error, 1)]
+            public void Level_Set_DropsLowerLevels(Enums.Log.Levels lowestLevel, int expected)
             {
-                const string message = "Old call without an ID";
+                var message = "Lowest level " + lowestLevel;
 
-                Logger.Error(message);
-                Logger.Error(message);
-
-                var events = GetEvents(message);
-
-                Assert.AreEqual(2, events.Count);
-                Assert.AreEqual(0, events[0].Id);
-                Assert.AreEqual("Error_SameTextTwice_IsLoggedTwice", events[0].Log["method"]);
-                Assert.IsFalse(events[0].Data.ContainsKey("Operation"));
-            }
-
-            [Test]
-            public void Error_WithException_DoesNotThrow()
-            {
-                var testException = new InvalidOperationException("Test error");
-
-                Assert.DoesNotThrow(() => Logger.Error(testException));
-            }
-
-            [Test]
-            public void Error_WithException_LogsMessageAndType()
-            {
-                const string message = "Old call with an exception";
-
-                Logger.Error(new InvalidOperationException(message));
-
-                var written = GetEvents(message).Single();
-
-                Assert.AreEqual(message, written.Message);
-                Assert.AreEqual("InvalidOperationException", written.Data["ErrorType"]);
-            }
-
-            [Test]
-            public void Error_WithMessage_DoesNotThrow()
-            {
-                Assert.DoesNotThrow(() => Logger.Error("Test error message"));
-            }
-
-            [Test]
-            public void Information_WithMessage_DoesNotThrow()
-            {
-                Assert.DoesNotThrow(() => Logger.Information("Test information message"));
-            }
-
-            [Test]
-            public void Level_CanBeSet()
-            {
-                var originalLevel = Logger.Level;
                 try
                 {
-                    Logger.Level = Enums.Log.Levels.Debug;
+                    Logger.Level = lowestLevel;
 
-                    Assert.DoesNotThrow(() => Logger.Debug("Debug message"));
-
-                    Logger.Level = Enums.Log.Levels.Information;
-
-                    Assert.DoesNotThrow(() => Logger.Information("Info message"));
-
-                    Logger.Level = Enums.Log.Levels.Warning;
-
-                    Assert.DoesNotThrow(() => Logger.Warning("Warning message"));
-
-                    Logger.Level = Enums.Log.Levels.Error;
-
-                    Assert.DoesNotThrow(() => Logger.Error("Error message"));
+                    foreach (var level in new[] { Enums.Log.Levels.Debug, Enums.Log.Levels.Information, Enums.Log.Levels.Warning, Enums.Log.Levels.Error })
+                    {
+                        Logger.Write(level, Constants.App.EventId.Update, message, new LogData { Stage = message + level });
+                    }
                 }
                 finally
                 {
-                    Logger.Level = originalLevel;
+                    Logger.Level = Enums.Log.Levels.Information;
                 }
+
+                Assert.AreEqual(expected, GetEvents(message).Count);
             }
 
             [Test]
@@ -2032,26 +2045,6 @@ namespace WinMemoryCleaner.Test
                 Logger.Level = originalLevel;
 
                 Assert.AreEqual(originalLevel, Logger.Level);
-            }
-
-            [Test]
-            public void Log_WithNullLog_DoesNotThrow()
-            {
-                Assert.DoesNotThrow(() => Logger.Log(null));
-            }
-
-            [Test]
-            public void Log_WithValidLog_DoesNotThrow()
-            {
-                var log = new Log(Enums.Log.Levels.Debug, "Test message", null, "TestMethod");
-
-                Assert.DoesNotThrow(() => Logger.Log(log));
-            }
-
-            [Test]
-            public void Warning_WithMessage_DoesNotThrow()
-            {
-                Assert.DoesNotThrow(() => Logger.Warning("Test warning message"));
             }
 
             [Test]
@@ -2070,7 +2063,7 @@ namespace WinMemoryCleaner.Test
                     catch (InvalidOperationException ex)
                     {
                         Assert.DoesNotThrow(() => Logger.Debug(ex));
-                        Assert.DoesNotThrow(() => Logger.Error(ex));
+                        Assert.DoesNotThrow(() => Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, "Thrown for stack trace", null, ex));
                     }
 
                     Assert.DoesNotThrow(() => Logger.Dispose());
@@ -2263,6 +2256,19 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Write_LogWithoutData_IsWritten()
+            {
+                const string message = "Log without data";
+
+                Logger.Write(new Log(Enums.Log.Levels.Warning, message, null, "Caller"), Constants.App.EventId.Update);
+
+                var written = GetEvents(message).Single();
+
+                Assert.AreEqual("Caller", written.Log["method"]);
+                Assert.IsNull(written.Data);
+            }
+
+            [Test]
             public void Write_LongList_KeepsTwentyItemsAndCount()
             {
                 const string message = "Long list";
@@ -2388,6 +2394,12 @@ namespace WinMemoryCleaner.Test
                         Trace.Listeners.Remove(listener);
                     }
                 }
+            }
+
+            [Test]
+            public void Write_NullLog_DoesNotThrow()
+            {
+                Assert.DoesNotThrow(() => Logger.Write(null, Constants.App.EventId.Update));
             }
 
             [Test]
