@@ -71,6 +71,8 @@ namespace WinMemoryCleaner.Test
             ServiceController.IsRemoved = false;
             ServiceController.ListingsAfterRemoval = 0;
             ServiceController.State = null;
+            WebClient.Error = null;
+            WebClient.Response = null;
             WinServiceInstaller.GetProcessesByName = GetProcessesByName;
         }
     }
@@ -465,8 +467,14 @@ namespace WinMemoryCleaner
         }
     }
 
-    internal sealed class WebClient : IDisposable
+    internal class WebClient : IDisposable
     {
+        /// <summary>What DownloadFileAsync and DownloadStringAsync throw, if anything. A test that changes it must restore it.</summary>
+        internal static Exception Error;
+
+        /// <summary>What GetWebResponse returns. A test that changes it must restore it.</summary>
+        internal static WebResponse Response;
+
         internal event AsyncCompletedEventHandler DownloadFileCompleted
         {
             add { HostFakes.Record("WebClient.add_DownloadFileCompleted", value); }
@@ -479,18 +487,48 @@ namespace WinMemoryCleaner
             remove { HostFakes.Record("WebClient.remove_DownloadStringCompleted", value); }
         }
 
+        internal void CancelAsync()
+        {
+            HostFakes.Record("WebClient.CancelAsync", this);
+        }
+
         public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool disposing)
         {
         }
 
         internal void DownloadFileAsync(Uri address, string fileName, object userToken)
         {
-            HostFakes.Record("WebClient.DownloadFileAsync", address, fileName, userToken);
+            HostFakes.Record("WebClient.DownloadFileAsync", this, address, fileName, userToken);
+            ThrowError();
         }
 
         internal void DownloadStringAsync(Uri address, object userToken)
         {
-            HostFakes.Record("WebClient.DownloadStringAsync", address, userToken);
+            HostFakes.Record("WebClient.DownloadStringAsync", this, address, userToken);
+            ThrowError();
+        }
+
+        protected virtual WebResponse GetWebResponse(WebRequest request, IAsyncResult result)
+        {
+            return Response;
+        }
+
+        protected virtual void OnDownloadProgressChanged(DownloadProgressChangedEventArgs e)
+        {
+        }
+
+        private static void ThrowError()
+        {
+            if (Error != null)
+            {
+                throw Error;
+            }
         }
     }
 }

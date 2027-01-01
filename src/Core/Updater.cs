@@ -10,43 +10,27 @@ using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Timers;
 
 namespace WinMemoryCleaner
 {
     public static class Updater
     {
+        private const string LimitMessage = "The request took too long, or its answer was too large.";
         private const long MinDownloadedFileSizeBytes = 10240;
         private const long MaxDownloadedFileSizeBytes = 52428800;
+        private const int MaxDownloadSeconds = 600;
+        private const int MaxVersionCheckSeconds = 30;
 
         private static readonly object _syncLock = new object();
-        private static readonly System.OperatingSystem _operatingSystem = Environment.OSVersion;
+        private static readonly Lazy<bool> _isTls12Enabled = new Lazy<bool>(() => EnableProtocol(Constants.Win.Protocol.Tls12));
         private static WebClient _client;
         private static DateTimeOffset _lastCheck = DateTimeOffset.MinValue;
 
-        /// <summary>Determines if the current Windows version supports updates via GitHub TLS/SNI. Returns false for legacy Windows versions (XP/2003) that cannot reach GitHub.</summary>
-        /// <returns>True if updates are supported; otherwise, false.</returns>
+        /// <summary>Gets whether this PC supports TLS 1.2, which GitHub requires. Only tried once, because the answer cannot change while WMC runs.</summary>
         internal static bool IsAutoUpdateSupported
         {
-            get
-            {
-                // Windows Vista/Server 2008+ required for TLS 1.2 support. Vista/2008 require KB4019276 or later patches
-                if (_operatingSystem.Version.Major < 6)
-                {
-                    return false;
-                }
-
-                // Try to enable TLS 1.2 and verify it's supported
-                try
-                {
-                    ServicePointManager.SecurityProtocol |= Constants.Win.Protocol.Tls12;
-
-                    return true;
-                }
-                catch
-                {
-                    return false;
-                }
-            }
+            get { return _isTls12Enabled.Value; }
         }
 
         /// <summary>Provides the process start information used to configure and launch the update process.</summary>
@@ -57,6 +41,30 @@ namespace WinMemoryCleaner
             return isSupported
                 && autoUpdateEnabled
                 && now.Subtract(lastCheck).TotalHours >= Constants.App.AutoUpdateInterval;
+        }
+
+        /// <summary>Allows only this protocol, and returns false if .NET does not support it.</summary>
+        internal static bool EnableProtocol(SecurityProtocolType protocol)
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = protocol;
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, "TLS 1.2 not available, no automatic updates", new LogData { Stage = "Tls" }, ex);
+
+                return false;
+            }
+        }
+
+        private static bool IsOffline(Exception error)
+        {
+            var webException = error as WebException;
+
+            return webException != null && (webException.Status == WebExceptionStatus.ConnectFailure || webException.Status == WebExceptionStatus.NameResolutionFailure);
         }
 
         internal static bool TryParseAssemblyVersion(string assemblyInfo, out Version version)
@@ -198,6 +206,7 @@ namespace WinMemoryCleaner
 
         internal static bool ProcessFileDownload(object userState, Exception error, bool cancelled, Action shutdownAction = null, Func<string, Version> assemblyVersionReader = null)
         {
+            var stage = "Download";
             string temp = null;
 
             try
@@ -209,20 +218,15 @@ namespace WinMemoryCleaner
                     temp = updateInfo.Item1;
                 }
 
-                if (error != null)
-                {
-                    throw new InvalidOperationException("File download failed.", error);
-                }
-
+                // Checked first, because .NET also reports a canceled request as an error
                 if (cancelled)
                 {
-                    if (temp != null)
-                    {
-                        Helper.DeleteFile(temp);
-                    }
+                    throw new OperationCanceledException(LimitMessage);
+                }
 
-                    Reset();
-                    return false;
+                if (error != null)
+                {
+                    throw new InvalidOperationException("File download failed", error);
                 }
 
                 if (updateInfo == null)
@@ -235,20 +239,24 @@ namespace WinMemoryCleaner
                 var newestVersion = updateInfo.Item4;
                 var args = updateInfo.Item5;
 
+                stage = "Validate";
                 ValidateDownloadedAssembly(temp, newestVersion, assemblyVersionReader);
 
+                stage = "Launch";
                 var arguments = BuildUpdateArguments(exe, temp, path, newestVersion, args);
 
                 Process = new ProcessStartInfo
                 {
                     Arguments = arguments,
                     CreateNoWindow = true,
-                    FileName = "cmd",
+                    FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                     RedirectStandardError = false,
                     RedirectStandardInput = false,
                     RedirectStandardOutput = false,
                     UseShellExecute = false,
-                    WindowStyle = ProcessWindowStyle.Hidden
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    // The programs in the command have no path, and cmd.exe looks for them here first
+                    WorkingDirectory = Environment.SystemDirectory
                 };
 
                 if (shutdownAction != null)
@@ -264,7 +272,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception ex)
             {
-                Logger.Error(ex);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update not installed", new LogData { Stage = stage }, ex);
 
                 if (temp != null)
                 {
@@ -280,20 +288,20 @@ namespace WinMemoryCleaner
         {
             try
             {
-                if (error != null)
-                {
-                    throw new InvalidOperationException("Version check failed.", error);
-                }
-
                 if (cancelled)
                 {
-                    Reset();
-                    return false;
+                    throw new OperationCanceledException(LimitMessage);
+                }
+
+                if (error != null)
+                {
+                    throw new InvalidOperationException("Version check failed", error);
                 }
 
                 Version newestVersion;
                 if (!TryParseAssemblyVersion(assemblyInfo, out newestVersion))
                 {
+                    Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, "Latest version not readable", new LogData { Stage = "Version" });
                     Reset();
                     return false;
                 }
@@ -332,11 +340,21 @@ namespace WinMemoryCleaner
             }
             catch (Exception ex)
             {
-                Logger.Error(ex);
+                Logger.Write(cancelled || IsOffline(error) ? Enums.Log.Levels.Warning : Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update check failed", new LogData { Stage = "Check" }, ex);
 
                 Reset();
                 return false;
             }
+        }
+
+        /// <summary>Every request needs its own client, because the time limit starts with the client.</summary>
+        private static void ReplaceClient(int maxSeconds)
+        {
+            Reset();
+
+            _client = new GitHubClient(maxSeconds);
+            _client.DownloadFileCompleted += new AsyncCompletedEventHandler(OnFileDownloadCompleted);
+            _client.DownloadStringCompleted += new DownloadStringCompletedEventHandler(OnVersionCheckCompleted);
         }
 
         private static void OnFileDownloadCompleted(object sender, AsyncCompletedEventArgs e)
@@ -357,10 +375,7 @@ namespace WinMemoryCleaner
                 {
                     lock (_syncLock)
                     {
-                        if (_client == null)
-                        {
-                            throw new InvalidOperationException("Update client is not initialized.");
-                        }
+                        ReplaceClient(MaxDownloadSeconds);
 
                         _client.DownloadFileAsync(uri, tempPath, state);
                     }
@@ -412,24 +427,72 @@ namespace WinMemoryCleaner
 
                     _lastCheck = now;
 
-                    Reset();
-
-                    _client = new WebClient();
-                    _client.DownloadFileCompleted += new AsyncCompletedEventHandler(OnFileDownloadCompleted);
-                    _client.DownloadStringCompleted += new DownloadStringCompletedEventHandler(OnVersionCheckCompleted);
-
                     ServicePointManager.DefaultConnectionLimit = 10;
                     ServicePointManager.Expect100Continue = true;
-                    ServicePointManager.SecurityProtocol |= Constants.Win.Protocol.Tls12;
+                    ServicePointManager.SecurityProtocol = Constants.Win.Protocol.Tls12;
+
+                    ReplaceClient(MaxVersionCheckSeconds);
 
                     _client.DownloadStringAsync(Constants.App.Repository.AssemblyInfoUri, args);
                 }
             }
             catch (Exception ex)
             {
-                Logger.Error(ex);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update check failed", new LogData { Stage = "Check" }, ex);
 
                 Reset();
+            }
+        }
+
+        /// <summary>Sends one request. Cancels it if it takes too long or its answer gets too large, and refuses an answer that does not come from GitHub over HTTPS.</summary>
+        private sealed class GitHubClient : WebClient
+        {
+            private readonly Timer _timer;
+
+            public GitHubClient(int maxSeconds)
+            {
+                _timer = new Timer(maxSeconds * 1000) { AutoReset = false };
+                _timer.Elapsed += (sender, e) => CancelAsync();
+                _timer.Start();
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _timer.Dispose();
+                }
+
+                base.Dispose(disposing);
+            }
+
+            /// <summary>Runs before the content is read. .NET follows a redirect to any host, and even from HTTPS to HTTP.</summary>
+            protected override WebResponse GetWebResponse(WebRequest request, IAsyncResult result)
+            {
+                var response = base.GetWebResponse(request, result);
+                var address = response.ResponseUri;
+                var isGitHub = address.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) || address.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+
+                if (address.Scheme != Uri.UriSchemeHttps || !isGitHub)
+                {
+                    // Otherwise, Close still reads up to 64 KB of the content
+                    request.Abort();
+                    response.Close();
+
+                    throw new WebException(string.Format(CultureInfo.InvariantCulture, "The answer came from {0}://{1}, but only GitHub over HTTPS is allowed.", address.Scheme, address.Host));
+                }
+
+                return response;
+            }
+
+            protected override void OnDownloadProgressChanged(DownloadProgressChangedEventArgs e)
+            {
+                if (e.BytesReceived > MaxDownloadedFileSizeBytes || e.TotalBytesToReceive > MaxDownloadedFileSizeBytes)
+                {
+                    CancelAsync();
+                }
+
+                base.OnDownloadProgressChanged(e);
             }
         }
     }

@@ -13,6 +13,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Security.AccessControl;
@@ -1815,7 +1816,7 @@ namespace WinMemoryCleaner.Test
                     Assert.IsTrue(downloaded);
                     Assert.IsTrue(shutdownCalled);
                     Assert.IsNotNull(Updater.Process);
-                    Assert.AreEqual("cmd", Updater.Process.FileName);
+                    Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Updater.Process.FileName);
                     Assert.IsTrue(Updater.Process.CreateNoWindow);
                     Assert.IsFalse(Updater.Process.UseShellExecute);
                 }
@@ -3913,6 +3914,332 @@ namespace WinMemoryCleaner.Test
             }
         }
 
+        [TestFixture]
+        public class UpdaterTests
+        {
+            private const long MaxSize = 50 * 1024 * 1024;
+            private const string NewerVersion = "[assembly: AssemblyVersion(\"99.0.0.0\")]";
+
+            private bool _originalAutoUpdate;
+            private string _originalPath;
+            private SecurityProtocolType _originalProtocol;
+            private Version _originalVersion;
+
+            [SetUp]
+            public void SetUp()
+            {
+                _originalAutoUpdate = Settings.AutoUpdate;
+                _originalPath = App.Path;
+                _originalProtocol = ServicePointManager.SecurityProtocol;
+                _originalVersion = App.Version;
+
+                // The logger only counts a failure that it wrote before. An Information event with the same ID makes it forget
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Test starts");
+
+                HostFakes.Reset();
+                SetPath(@"C:\Program Files\WinMemoryCleaner\WinMemoryCleaner.exe");
+                SetVersion(new Version(3, 0, 8, 0));
+                Settings.AutoUpdate = true;
+                Updater.ResetState();
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                Updater.ResetState();
+                HostFakes.Reset();
+                ServicePointManager.SecurityProtocol = _originalProtocol;
+                SetPath(_originalPath);
+                SetVersion(_originalVersion);
+                Settings.AutoUpdate = _originalAutoUpdate;
+            }
+
+            [TestCase(WebExceptionStatus.ConnectFailure, false, EventLogEntryType.Warning, TestName = "Check_NoConnection_WritesWarning")]
+            [TestCase(WebExceptionStatus.NameResolutionFailure, false, EventLogEntryType.Warning, TestName = "Check_NameNotResolved_WritesWarning")]
+            [TestCase(WebExceptionStatus.ProtocolError, false, EventLogEntryType.Error, TestName = "Check_ServerError_WritesError")]
+            [TestCase(WebExceptionStatus.RequestCanceled, true, EventLogEntryType.Warning, TestName = "Check_Canceled_WritesWarning")]
+            [TestCase(WebExceptionStatus.TrustFailure, false, EventLogEntryType.Error, TestName = "Check_UntrustedCertificate_WritesError")]
+            public void Check_Failure_WritesEvent(WebExceptionStatus status, bool isCanceled, EventLogEntryType type)
+            {
+                FinishCheck(null, new WebException("Status " + status, status), isCanceled);
+
+                var written = AssertEvent(type, "Update check failed", "Check");
+
+                Assert.AreEqual(isCanceled ? "The request took too long, or its answer was too large." : "Version check failed. Status " + status, written.Data["ErrorMessage"]);
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.DownloadFileAsync"));
+            }
+
+            [Test]
+            public void Check_NewerVersion_StartsDownload()
+            {
+                FinishCheck(NewerVersion);
+
+                var download = HostFakes.GetCalls("WebClient.DownloadFileAsync").Single();
+
+                Assert.AreEqual(Constants.App.Repository.LatestExeUri, download[1]);
+                Assert.AreEqual(Path.Combine(Path.GetTempPath(), "WinMemoryCleaner.exe"), download[2]);
+                CollectionAssert.AreEqual(new[] { "/Test" }, ((Tuple<string, string, string, Version, string[]>)download[3]).Item5);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Check_SameVersion_DoesNothing()
+            {
+                FinishCheck(NewerVersion.Replace("99.0.0.0", "3.0.8.0"));
+
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.DownloadFileAsync"));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Check_StartFails_WritesError()
+            {
+                WebClient.Error = new NotSupportedException("Not started");
+
+                Updater.Update();
+
+                Assert.AreEqual("Not started", AssertEvent(EventLogEntryType.Error, "Update check failed", "Check").Data["ErrorMessage"]);
+            }
+
+            [Test]
+            public void Check_UnreadableVersion_WritesWarning()
+            {
+                FinishCheck("<html></html>");
+
+                AssertEvent(EventLogEntryType.Warning, "Latest version not readable", "Version");
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.DownloadFileAsync"));
+            }
+
+            [Test]
+            public void Download_Ends_IsReportedToUpdater()
+            {
+                var client = StartDownload();
+                var completed = (AsyncCompletedEventHandler)HostFakes.GetCalls("WebClient.add_DownloadFileCompleted").Last()[0];
+
+                completed(client, new AsyncCompletedEventArgs(new WebException("Refused"), false, HostFakes.GetCalls("WebClient.DownloadFileAsync").Single()[3]));
+
+                AssertEvent(EventLogEntryType.Error, "Update not installed", "Download");
+            }
+
+            [TestCase("Download", false, "File download failed. Refused", TestName = "Download_Refused_WritesError")]
+            [TestCase("Download", true, "The request took too long, or its answer was too large.", TestName = "Download_Canceled_WritesError")]
+            [TestCase("Validate", false, "Downloaded file size is invalid.", TestName = "Download_WrongSize_WritesError")]
+            [TestCase("Launch", false, "No shutdown", TestName = "Download_ShutdownFails_WritesError")]
+            public void Download_Failure_WritesEvent(string stage, bool isCanceled, string errorMessage)
+            {
+                var file = CreateDownload(stage == "Launch" ? 10240 : 10239);
+                var update = Tuple.Create(file, App.Path, "WinMemoryCleaner.exe", new Version(99, 0), new string[0]);
+
+                // After a cancel, .NET reports both
+                var error = isCanceled ? new WebException("Canceled", WebExceptionStatus.RequestCanceled) : stage == "Download" ? new WebException("Refused") : null;
+
+                Assert.IsFalse(Updater.ProcessFileDownload(update, error, isCanceled, () => { throw new InvalidOperationException("No shutdown"); }, path => new Version(99, 0)));
+
+                Assert.AreEqual(errorMessage, AssertEvent(EventLogEntryType.Error, "Update not installed", stage).Data["ErrorMessage"]);
+                Assert.IsFalse(File.Exists(file));
+                Assert.IsNull(Updater.Process);
+            }
+
+            [TestCase("https://github.com/WinMemoryCleaner.exe")]
+            [TestCase("https://GitHub.com/WinMemoryCleaner.exe")]
+            [TestCase("https://release-assets.githubusercontent.com/WinMemoryCleaner.exe")]
+            public void Download_GitHubWithinLimits_IsAccepted(string address)
+            {
+                var client = StartDownload();
+
+                using (var response = new StubResponse(address))
+                {
+                    Assert.AreSame(response, Receive(client, response));
+                    CollectionAssert.IsEmpty(GetAnswerCalls());
+                }
+
+                ReportProgress(client, MaxSize, MaxSize);
+                ReportProgress(client, MaxSize, -1);
+
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.CancelAsync"));
+            }
+
+            [Test]
+            public void Download_OtherHostOrTooLarge_IsStopped()
+            {
+                var client = StartDownload();
+
+                foreach (var address in new[] { "http://github.com", "https://example.com", "https://github.com.example.com", "https://other-githubusercontent.com", "https://othergithub.com" })
+                {
+                    HostFakes.Reset();
+
+                    using (var response = new StubResponse(address + "/WinMemoryCleaner.exe?token=secret"))
+                    {
+                        var error = Assert.Throws<WebException>(() => Receive(client, response));
+
+                        Assert.AreEqual("The answer came from " + address + ", but only GitHub over HTTPS is allowed.", error.Message);
+
+                        // In this order, because closing alone still reads up to 64 KB of the content
+                        CollectionAssert.AreEqual(new[] { "WebRequest.Abort", "WebResponse.Close" }, GetAnswerCalls());
+                    }
+                }
+
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.CancelAsync"));
+
+                ReportProgress(client, 1, MaxSize + 1);
+                Assert.AreSame(client, HostFakes.GetCalls("WebClient.CancelAsync").Single()[0]);
+
+                // Without a length in the headers, .NET reports -1
+                ReportProgress(client, MaxSize + 1, -1);
+                Assert.AreEqual(2, HostFakes.GetCalls("WebClient.CancelAsync").Count);
+            }
+
+            [Test]
+            public void Update_Cmd_UsesFullPath()
+            {
+                var update = Tuple.Create(CreateDownload(10240), App.Path, "WinMemoryCleaner.exe", new Version(99, 0), new string[0]);
+
+                Assert.IsTrue(Updater.ProcessFileDownload(update, null, false, () => { }, path => new Version(99, 0)));
+
+                Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Updater.Process.FileName);
+                Assert.AreEqual(Environment.SystemDirectory, Updater.Process.WorkingDirectory);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            // SSL 3.0 and TLS 1.0, the default of .NET 4.0
+            [TestCase(240)]
+            public void Update_OldProtocols_AreDisabled(int protocols)
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)protocols;
+
+                Updater.Update();
+
+                Assert.AreEqual((SecurityProtocolType)3072, ServicePointManager.SecurityProtocol);
+                Assert.AreEqual(1, HostFakes.GetCalls("WebClient.DownloadStringAsync").Count);
+            }
+
+            [Test]
+            public void Update_ProtocolNotSupported_WritesWarning()
+            {
+                // .NET refuses SSL 2.0, as .NET 4.0 without updates refuses TLS 1.2
+                Assert.IsFalse(Updater.EnableProtocol((SecurityProtocolType)12));
+
+                Assert.AreEqual("NotSupportedException", AssertEvent(EventLogEntryType.Warning, "TLS 1.2 not available, no automatic updates", "Tls").Data["ErrorType"]);
+            }
+
+            [Test]
+            public void Update_Requests_HaveTimeLimits()
+            {
+                Updater.Update();
+
+                var check = HostFakes.GetCalls("WebClient.DownloadStringAsync").Single()[0];
+
+                AssertTimeLimit(check, TimeSpan.FromSeconds(30));
+
+                HostFakes.Reset();
+                Updater.ResetState();
+
+                var download = StartDownload();
+
+                // The time limit of the version check must not end the download
+                Assert.IsFalse(GetTimer(HostFakes.GetCalls("WebClient.DownloadStringAsync").Single()[0]).Enabled);
+                AssertTimeLimit(download, TimeSpan.FromMinutes(10));
+            }
+
+            private static WrittenEvent AssertEvent(EventLogEntryType type, string message, string stage)
+            {
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Update, written.Id);
+                Assert.AreEqual(type, written.Type);
+                Assert.AreEqual(message, written.Message);
+                Assert.AreEqual(stage, written.Data["Stage"]);
+
+                return written;
+            }
+
+            private static void AssertTimeLimit(object client, TimeSpan limit)
+            {
+                var timer = GetTimer(client);
+
+                Assert.IsTrue(timer.Enabled);
+                Assert.IsFalse(timer.AutoReset);
+                Assert.AreEqual(limit.TotalMilliseconds, timer.Interval);
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.CancelAsync"));
+
+                // A test should not wait that long
+                timer.Interval = 1;
+
+                Assert.IsTrue(SpinWait.SpinUntil(() => HostFakes.GetCalls("WebClient.CancelAsync").Count > 0, TimeSpan.FromSeconds(10)));
+                Assert.AreSame(client, HostFakes.GetCalls("WebClient.CancelAsync").Single()[0]);
+            }
+
+            private static string CreateDownload(int size)
+            {
+                var path = Path.Combine(Path.GetTempPath(), "update_" + Guid.NewGuid() + ".exe");
+
+                File.WriteAllBytes(path, new byte[size]);
+
+                return path;
+            }
+
+            /// <summary>Creates event data whose constructor .NET keeps internal.</summary>
+            private static T CreateEventArgs<T>(params object[] arguments)
+            {
+                return (T)Activator.CreateInstance(typeof(T), BindingFlags.Instance | BindingFlags.NonPublic, null, arguments, null);
+            }
+
+            /// <summary>Starts a version check, and then reports this result to the updater.</summary>
+            private static void FinishCheck(string answer, Exception error = null, bool isCanceled = false)
+            {
+                Updater.Update("/Test");
+
+                var request = HostFakes.GetCalls("WebClient.DownloadStringAsync").Single();
+                var completed = (DownloadStringCompletedEventHandler)HostFakes.GetCalls("WebClient.add_DownloadStringCompleted").Single()[0];
+
+                completed(request[0], CreateEventArgs<DownloadStringCompletedEventArgs>(answer, error, isCanceled, request[2]));
+            }
+
+            /// <summary>Returns how the updater ended a request and its answer, oldest first.</summary>
+            private static IEnumerable<string> GetAnswerCalls()
+            {
+                return HostFakes.GetCallNames().Where(name => name == "WebRequest.Abort" || name == "WebResponse.Close");
+            }
+
+            private static System.Timers.Timer GetTimer(object client)
+            {
+                return (System.Timers.Timer)client.GetType().GetField("_timer", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(client);
+            }
+
+            /// <summary>Calls a protected method of the client, as .NET does during a request.</summary>
+            private static object Invoke(object client, string method, params object[] arguments)
+            {
+                try
+                {
+                    return client.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(client, arguments);
+                }
+                catch (TargetInvocationException e)
+                {
+                    throw e.InnerException;
+                }
+            }
+
+            private static object Receive(object client, WebResponse response)
+            {
+                WebClient.Response = response;
+
+                return Invoke(client, "GetWebResponse", new StubRequest(), null);
+            }
+
+            private static void ReportProgress(object client, long received, long total)
+            {
+                Invoke(client, "OnDownloadProgressChanged", CreateEventArgs<DownloadProgressChangedEventArgs>(0, null, received, total));
+            }
+
+            /// <summary>Lets the updater find a newer version, and returns the client that downloads it.</summary>
+            private static object StartDownload()
+            {
+                FinishCheck(NewerVersion);
+
+                return HostFakes.GetCalls("WebClient.DownloadFileAsync").Single()[0];
+            }
+        }
+
         private static int CountRegistryWrites()
         {
             return new[] { "RegistryKey.CreateSubKey", "RegistryKey.DeleteSubKey", "RegistryKey.DeleteValue", "RegistryKey.SetValue" }.Sum(name => HostFakes.GetCalls(name).Count);
@@ -3953,6 +4280,11 @@ namespace WinMemoryCleaner.Test
             HostFakes.Reset();
             Settings.Load();
             Localizer.Initialize();
+        }
+
+        private static void SetPath(string path)
+        {
+            typeof(App).GetProperty("Path").SetValue(null, path, null);
         }
 
         private static void SetRegistryValues(RegistryKey hive, string path, params object[] namesAndValues)
@@ -3999,6 +4331,44 @@ namespace WinMemoryCleaner.Test
             public override string ToString()
             {
                 return "ThrowingMessageException fallback";
+            }
+        }
+
+        private sealed class StubRequest : WebRequest
+        {
+            public override void Abort()
+            {
+                HostFakes.Record("WebRequest.Abort");
+            }
+        }
+
+        private sealed class StubResponse : WebResponse
+        {
+            private bool _isClosed;
+            private readonly Uri _responseUri;
+
+            public StubResponse(string address)
+            {
+                _responseUri = new Uri(address);
+            }
+
+            public override Uri ResponseUri
+            {
+                get
+                {
+                    if (_isClosed)
+                    {
+                        throw new ObjectDisposedException("StubResponse");
+                    }
+
+                    return _responseUri;
+                }
+            }
+
+            public override void Close()
+            {
+                HostFakes.Record("WebResponse.Close");
+                _isClosed = true;
             }
         }
 
