@@ -5,6 +5,7 @@ on:
     branches: [ "main", "develop" ]
     paths: [ "src/**" ]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [ "main", "develop" ]
   workflow_dispatch:
 
@@ -12,9 +13,14 @@ permissions:
   contents: read
   security-events: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze (CodeQL)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
 
     strategy:
