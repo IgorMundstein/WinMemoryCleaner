@@ -213,6 +213,7 @@
     <EmbeddedResource Include="Resources\Localization\German.json" />
     <EmbeddedResource Include="Resources\Localization\Greek.json" />
     <EmbeddedResource Include="Resources\Localization\Hebrew.json" />
+    <EmbeddedResource Include="Resources\Localization\Hindi.json" />
     <EmbeddedResource Include="Resources\Localization\Hungarian.json" />
     <EmbeddedResource Include="Resources\Localization\Indonesian.json" />
     <EmbeddedResource Include="Resources\Localization\Irish.json" />
