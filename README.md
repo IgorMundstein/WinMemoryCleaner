@@ -100,10 +100,10 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). |
 | **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Lowers WMC's process priority during optimization to reduce UI/system contention. |
 | **Run&nbsp;on&nbsp;Startup** | Optional Windows Task Scheduler integration to launch at logon (disabled by default). |
-| **Show&nbsp;Optimization&nbsp;Notifications** | Displays system tray notifications after each optimization showing the trigger reason and freed memory. |
+| **Show&nbsp;Optimization&nbsp;Notifications** | Shows the result of each optimization in the system tray. |
 | **Show&nbsp;Virtual&nbsp;Memory** | Displays virtual memory (system commit charge / pagefile limit) usage in the main window and tray tooltip. |
 | **Start&nbsp;Menu&nbsp;Shortcut** | Creates a Start Menu shortcut for quick access to the executable. |
-| **Start&nbsp;Minimized** | Starts minimized directly to the system tray. A single left-click restores the window. |
+| **Start&nbsp;Minimized** | Starts in the system tray. Click the tray icon or launch WMC again to open the window. |
 | **Tray&nbsp;Icon&nbsp;Customization** | Customizes tray icon colors (background, text, warning, danger, optimizing), optional live memory percentage icon, thresholds, and middle-click trigger. |
 
 ### ↕️ Compact Mode
@@ -121,7 +121,7 @@ The application provides quick access and information directly from the system t
   - Optimize
   - Exit
 
-- **Notification**: After an optimization, a notification appears showing the reason and the approximate amount of memory that was freed.
+- **Notification**: If enabled, a successful optimization shows what triggered it and how much available memory changed between the start and end of the run. A negative value means less memory was available afterward. If WMC could not optimize all selected memory areas, it shows a warning instead.
 
   [![](./docs/assets/images/notification.png)](#-system-tray-notification-area)
 

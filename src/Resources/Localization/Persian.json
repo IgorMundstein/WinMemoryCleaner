@@ -29,6 +29,7 @@
   "LowMemory": "حافظه کم",
   "Manual": "دستی",
   "MemoryAreas": "مناطق حافظه",
+  "MemoryOptimizationIncomplete": "بهینه‌سازی همه مناطق حافظه انتخاب‌شده ممکن نشد",
   "MemoryOptimized": "حافظه بهینه شد",
   "Minimize": "کوچک‌سازی",
   "ModifiedFileCache": "کش فایل‌های تغییر یافته",

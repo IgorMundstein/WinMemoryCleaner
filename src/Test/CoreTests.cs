@@ -611,6 +611,18 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(25, result.B);
             }
 
+            [TestCase(1023L, Enums.Memory.Unit.B)]
+            [TestCase(1024L, Enums.Memory.Unit.KB)]
+            [TestCase(1099511627775L, Enums.Memory.Unit.GB)]
+            [TestCase(1099511627776L, Enums.Memory.Unit.TB)]
+            [TestCase(1152921504606846975L, Enums.Memory.Unit.PB)]
+            [TestCase(1152921504606846976L, Enums.Memory.Unit.EB)]
+            [TestCase(long.MaxValue, Enums.Memory.Unit.EB)]
+            public void ToMemoryUnit_ChoosesUnitAtExactByteBoundary(long bytes, Enums.Memory.Unit expected)
+            {
+                Assert.AreEqual(expected, bytes.ToMemoryUnit().Value);
+            }
+
             [Test]
             public void ToMemoryUnit_WithBytesValue_ConvertsCorrectly()
             {
@@ -929,6 +941,7 @@ namespace WinMemoryCleaner.Test
 
             [TestCase(null, "")]
             [TestCase(null, "no json")]
+            [TestCase(null, "null")]
             [TestCase(null, "{ \"About\": \"lokal\" }")]
             [TestCase("About", "")]
             [TestCase("About", "lokal {0}")]
@@ -936,6 +949,9 @@ namespace WinMemoryCleaner.Test
             [TestCase("ErrorResetCommand", "lokal {0} {")]
             [TestCase("ErrorResetCommand", "lokal {0:X}")]
             [TestCase("ErrorResetCommand", "lokal {1}")]
+            [TestCase("MemoryOptimizationIncomplete", null)]
+            [TestCase("MemoryOptimizationIncomplete", "")]
+            [TestCase("MemoryOptimizationIncomplete", "lokal {0}")]
             public void Load_InvalidLocalFile_UsesEmbeddedTextAndLogsOneWarning(string key, string text)
             {
                 File.WriteAllText(_localFile, key != null ? GetGermanFile(key, text) : text);
@@ -949,6 +965,35 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(Constants.App.EventId.Localization, written.Id);
                 Assert.AreEqual(EventLogEntryType.Warning, written.Type);
                 StringAssert.Contains("German", (string)written.Data["ErrorMessage"]);
+            }
+
+            [TestCase("de", "de")]
+            [TestCase("zu", "en")]
+            public void Load_OlderLocalFile_KeepsTranslationsAndUsesBuiltInOptimizationWarning(string name, string fallback)
+            {
+                var language = new Language(new CultureInfo(name));
+                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, language.EnglishName + ".json");
+                Localizer.Language = new Language(new CultureInfo(fallback));
+                var warning = Localizer.String.MemoryOptimizationIncomplete;
+                Localizer.Language = new Language(new CultureInfo("en"));
+
+                try
+                {
+                    var original = GetGermanFile("About", "lokal");
+                    var older = Regex.Replace(original, "\"MemoryOptimizationIncomplete\": \"[^\"]*\",", string.Empty);
+                    Assert.AreNotEqual(original, older);
+                    File.WriteAllText(path, older);
+
+                    Localizer.Language = language;
+
+                    Assert.AreEqual("Lokal", Localizer.String.About);
+                    Assert.AreEqual(warning, Localizer.String.MemoryOptimizationIncomplete);
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
+                }
+                finally
+                {
+                    File.Delete(path);
+                }
             }
 
             [TestCase(64 * 1024, "Lokal", 0)]
@@ -1069,7 +1114,7 @@ namespace WinMemoryCleaner.Test
             {
                 using (var reader = new StreamReader(typeof(Localizer).Assembly.GetManifestResourceStream(Constants.App.LocalizationResourcePath + "German.json")))
                 {
-                    return Regex.Replace(reader.ReadToEnd(), "(?<=\"" + key + "\": \")[^\"]*", text);
+                    return Regex.Replace(reader.ReadToEnd(), "(?<=\"" + key + "\": )\"[^\"]*\"", text == null ? "null" : "\"" + text + "\"");
                 }
             }
         }

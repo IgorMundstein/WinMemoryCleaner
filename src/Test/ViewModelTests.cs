@@ -913,6 +913,8 @@ namespace WinMemoryCleaner.Test
                 /// <summary>Gets or sets what else happens during an optimization.</summary>
                 public Action OptimizeAction { get; set; }
 
+                public bool Incomplete { get; set; }
+
                 public int OptimizeCalls { get; private set; }
 
                 public FakeMemoryService()
@@ -932,7 +934,7 @@ namespace WinMemoryCleaner.Test
                         OptimizeAction();
                     }
 
-                    return true;
+                    return !Incomplete;
                 }
 
                 public void RaiseProgress(byte value, string step)
@@ -950,6 +952,7 @@ namespace WinMemoryCleaner.Test
 
                 public bool ThrowOnLoading { get; set; }
                 public string LastNotificationMessage { get; private set; }
+                public Enums.Icon.Notification LastNotificationIcon { get; private set; }
                 public int InitializeCalls { get; private set; }
                 public int UpdateCalls { get; private set; }
 
@@ -983,6 +986,7 @@ namespace WinMemoryCleaner.Test
 
                 public void Notify(string message, string title = null, int timeout = 5, Enums.Icon.Notification icon = Enums.Icon.Notification.None)
                 {
+                    LastNotificationIcon = icon;
                     LastNotificationMessage = message;
                 }
 
@@ -1393,6 +1397,63 @@ namespace WinMemoryCleaner.Test
                     Assert.AreEqual(Constants.App.EventId.Hotkey, written.Id);
                     Assert.AreEqual(EventLogEntryType.Warning, written.Type);
                     Assert.AreEqual(HotkeyAlreadyRegistered, written.Data["Win32Error"]);
+                }
+            }
+
+            [Test]
+            public void Optimize_StaleMonitorReading_UsesFreeMemoryAtStartOfRun()
+            {
+                Settings.ShowVirtualMemory = true;
+                Settings.UseHotkey = true;
+
+                var displayed = new Memory(Mocker.CreateMemoryStatusEx(availPhysical: 4294967296, availPageFile: 8589934592));
+                var memory = new FakeMemoryService { Memory = displayed };
+                memory.OptimizeAction = () => memory.Memory = new Memory(Mocker.CreateMemoryStatusEx(availPhysical: 3758096384, availPageFile: 9663676416));
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    Assert.IsTrue(SpinWait.SpinUntil(() => vm.Computer.Memory == displayed, Timeout));
+                    memory.Memory = new Memory(Mocker.CreateMemoryStatusEx(availPhysical: 3221225472, availPageFile: 9663676416));
+                    hotkey.Press();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => notification.LastNotificationMessage != null && !vm.IsOptimizationRunning, Timeout));
+                    StringAssert.Contains(Localizer.String.PhysicalMemory + ": 512 MB", notification.LastNotificationMessage);
+                    StringAssert.Contains(Localizer.String.VirtualMemory + ": 0 B", notification.LastNotificationMessage);
+                    StringAssert.StartsWith(Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), notification.LastNotificationMessage);
+                }
+            }
+
+            [TestCase(true)]
+            [TestCase(false)]
+            public void Optimize_Incomplete_RefreshesMemoryWithoutClaimingSuccess(bool notificationsEnabled)
+            {
+                Settings.ShowOptimizationNotifications = notificationsEnabled;
+                Settings.UseHotkey = true;
+
+                var memory = new FakeMemoryService { Incomplete = true };
+                var after = Mocker.CreateHighMemoryUsage();
+                memory.OptimizeAction = () => memory.Memory = after;
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    hotkey.Press();
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls == 1 && !vm.IsOptimizationRunning, Timeout));
+                    Assert.AreSame(after, vm.Computer.Memory);
+
+                    if (notificationsEnabled)
+                    {
+                        Assert.AreEqual(Enums.Icon.Notification.Warning, notification.LastNotificationIcon, notification.LastNotificationMessage);
+                        Assert.AreEqual(Localizer.String.MemoryOptimizationIncomplete, notification.LastNotificationMessage);
+                    }
+                    else
+                    {
+                        Assert.IsNull(notification.LastNotificationMessage);
+                    }
                 }
             }
 

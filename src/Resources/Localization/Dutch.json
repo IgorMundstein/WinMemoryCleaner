@@ -29,6 +29,7 @@
   "LowMemory": "weinig geheugen",
   "Manual": "handmatig",
   "MemoryAreas": "geheugen gebieden",
+  "MemoryOptimizationIncomplete": "niet alle geselecteerde geheugengebieden konden worden geoptimaliseerd",
   "MemoryOptimized": "geheugen geoptimaliseerd",
   "Minimize": "minimaliseren",
   "ModifiedFileCache": "gewijzigde bestands-cache",

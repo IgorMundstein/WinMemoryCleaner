@@ -29,6 +29,7 @@
   "LowMemory": "χαμηλή μνήμη",
   "Manual": "χειροκίνητη",
   "MemoryAreas": "περιοχές μνήμης",
+  "MemoryOptimizationIncomplete": "δεν ήταν δυνατή η βελτιστοποίηση όλων των επιλεγμένων περιοχών μνήμης",
   "MemoryOptimized": "βελτιστοποίηση μνήμης",
   "Minimize": "ελαχιστοποίηση",
   "ModifiedFileCache": "μνήμη τροποποιημένης αρχείου",

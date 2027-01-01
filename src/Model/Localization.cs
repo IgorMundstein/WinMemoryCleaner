@@ -19,7 +19,7 @@ namespace WinMemoryCleaner
         private string _help, _hotkeyIsInUseByOperatingSystem;
         private string _invalid;
         private string _lowMemory;
-        private string _manual, _memoryAreas, _memoryOptimized, _minimize, _modifiedFileCache, _modifiedFileCacheDescription, _modifiedPageList, _modifiedPageListDescription;
+        private string _manual, _memoryAreas, _memoryOptimizationIncomplete, _memoryOptimized, _minimize, _modifiedFileCache, _modifiedFileCacheDescription, _modifiedPageList, _modifiedPageListDescription;
         private string _no;
         private string _ok, _optimizationHotkey, _optimize, _optimizeOnMiddleMouseClick, _optimizing;
         private string _physicalMemory, _processExclusionList;
@@ -239,6 +239,14 @@ namespace WinMemoryCleaner
         {
             get { return _memoryAreas; }
             private set { _memoryAreas = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string MemoryOptimizationIncomplete
+        {
+            get { return _memoryOptimizationIncomplete; }
+            // Only an absent key in an older file may use the fallback. An explicit null is invalid.
+            internal set { _memoryOptimizationIncomplete = value.Capitalize() ?? string.Empty; }
         }
 
         [DataMember]

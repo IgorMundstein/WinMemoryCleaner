@@ -29,6 +29,7 @@
   "LowMemory": "זיכרון נמוך",
   "Manual": "ידני",
   "MemoryAreas": "אזורי זיכרון",
+  "MemoryOptimizationIncomplete": "לא ניתן היה למטב את כל אזורי הזיכרון שנבחרו",
   "MemoryOptimized": "מיטוב זיכרון",
   "Minimize": "מזער",
   "ModifiedFileCache": "מטמון קבצים ששונו",

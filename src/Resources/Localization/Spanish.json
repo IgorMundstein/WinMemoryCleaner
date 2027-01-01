@@ -29,6 +29,7 @@
   "LowMemory": "memoria baja",
   "Manual": "manual",
   "MemoryAreas": "áreas de memoria",
+  "MemoryOptimizationIncomplete": "no se pudieron optimizar todas las áreas de memoria seleccionadas",
   "MemoryOptimized": "memoria optimizada",
   "Minimize": "minimizar",
   "ModifiedFileCache": "caché de archivos modificados",

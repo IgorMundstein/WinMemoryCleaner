@@ -29,6 +29,7 @@
   "LowMemory": "малко памет",
   "Manual": "ръчно",
   "MemoryAreas": "зони на паметта",
+  "MemoryOptimizationIncomplete": "не всички избрани области на паметта бяха оптимизирани",
   "MemoryOptimized": "паметта е оптимизирана",
   "Minimize": "минимизирай",
   "ModifiedFileCache": "кеш на модифицирани файлове",

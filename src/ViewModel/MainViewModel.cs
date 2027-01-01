@@ -1492,28 +1492,35 @@ namespace WinMemoryCleaner
                     // App priority
                     App.SetPriority(Settings.RunOnPriority);
 
-                    // Memory optimize
-                    var tempPhysicalAvailable = Computer.Memory.Physical.Free.Bytes;
-                    var tempVirtualAvailable = Computer.Memory.Virtual.Free.Bytes;
+                    // The last monitor reading can predate this run by several seconds.
+                    var before = Settings.ShowOptimizationNotifications ? _memoryService.Memory : null;
+                    var completed = _memoryService.Optimize(reason, Settings.MemoryAreas);
+                    var after = _memoryService.Memory;
 
-                    _memoryService.Optimize(reason, Settings.MemoryAreas);
-
-                    // Update memory info
-                    Computer.Memory = _memoryService.Memory;
+                    Computer.Memory = after;
                     RaisePropertyChanged(() => Computer);
 
-                    // Notification
-                    if (Settings.ShowOptimizationNotifications)
+                    if (before == null || !Settings.ShowOptimizationNotifications)
                     {
-                        var physicalReleased = GetReleasedMemory(tempPhysicalAvailable, Computer.Memory.Physical.Free.Bytes);
-                        var virtualReleased = GetReleasedMemory(tempVirtualAvailable, Computer.Memory.Virtual.Free.Bytes);
-
-                        var message = Settings.ShowVirtualMemory
-                            ? string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}{0}{7}: {8:0.#} {9}", Environment.NewLine, Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value, Localizer.String.VirtualMemory, virtualReleased.Key, virtualReleased.Value)
-                            : string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}", Environment.NewLine, Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value);
-
-                        Notify(message);
+                        return;
                     }
+
+                    if (!completed)
+                    {
+                        Notify(Localizer.String.MemoryOptimizationIncomplete, icon: Enums.Icon.Notification.Warning);
+                        return;
+                    }
+
+                    var physicalReleased = GetReleasedMemory(before.Physical.Free.Bytes, after.Physical.Free.Bytes);
+                    var message = string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}", Environment.NewLine, Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value);
+
+                    if (Settings.ShowVirtualMemory)
+                    {
+                        var virtualReleased = GetReleasedMemory(before.Virtual.Free.Bytes, after.Virtual.Free.Bytes);
+                        message += string.Format(Localizer.Culture, "{0}{1}: {2:0.#} {3}", Environment.NewLine, Localizer.String.VirtualMemory, virtualReleased.Key, virtualReleased.Value);
+                    }
+
+                    Notify(message);
                 }
                 finally
                 {

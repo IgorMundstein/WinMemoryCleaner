@@ -29,6 +29,7 @@
   "LowMemory": "ذاكرة منخفضة",
   "Manual": "يدوي",
   "MemoryAreas": "مناطق الذاكرة",
+  "MemoryOptimizationIncomplete": "تعذر تحسين جميع مناطق الذاكرة المحددة",
   "MemoryOptimized": "تم تحسين الذاكرة",
   "Minimize": "تصغير",
   "ModifiedFileCache": "ذاكرة التخزين المؤقت للملفات المعدلة",

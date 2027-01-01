@@ -16,6 +16,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace WinMemoryCleaner.Test
@@ -222,6 +223,54 @@ namespace WinMemoryCleaner.Test
 
             // The first error is too old by now, but the other two still count
             Assert.IsTrue(App.IsErrorLimitReached(errors, start.AddSeconds(89)));
+        }
+
+        [Test, RequiresSTA]
+        public void MainWindow_StartMinimized_HasAHandleBeforeTheFirstShow()
+        {
+            var window = new Window();
+
+            try
+            {
+                MainWindow.EnableTrayRestore(window, true);
+
+                Assert.IsFalse(window.IsVisible);
+                Assert.AreNotEqual(IntPtr.Zero, new WindowInteropHelper(window).Handle);
+
+                MainWindow.OnNativeShow(window, new IntPtr(1), IntPtr.Zero);
+
+                Assert.AreEqual(Visibility.Visible, window.Visibility);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [Test, RequiresSTA]
+        public void MainWindow_NativeShowAfterHide_RestoresTheTaskbarButton()
+        {
+            var window = new Window { Visibility = Visibility.Hidden, ShowInTaskbar = false };
+
+            try
+            {
+                MainWindow.EnableTrayRestore(window, false);
+                Assert.AreEqual(IntPtr.Zero, new WindowInteropHelper(window).Handle);
+
+                MainWindow.OnNativeShow(window, IntPtr.Zero, IntPtr.Zero);
+                MainWindow.OnNativeShow(window, new IntPtr(1), new IntPtr(3)); // SW_PARENTOPENING (winuser.h)
+                Assert.AreEqual(Visibility.Hidden, window.Visibility);
+                Assert.IsFalse(window.ShowInTaskbar);
+
+                MainWindow.OnNativeShow(window, new IntPtr(1), IntPtr.Zero);
+
+                Assert.AreEqual(Visibility.Visible, window.Visibility);
+                Assert.IsTrue(window.ShowInTaskbar);
+            }
+            finally
+            {
+                window.Close();
+            }
         }
 
         [TestCase(false)]
