@@ -26,6 +26,9 @@ namespace WinMemoryCleaner
         [ThreadStatic]
         internal static int UnregisterHotKeyError;
 
+        /// <summary>What WinVerifyTrust returns for every file. A test that changes it must restore it.</summary>
+        internal static int WinVerifyTrustResult;
+
         internal static bool AdjustTokenPrivileges(IntPtr tokenHandle, bool disableAllPrivileges, ref Structs.Win.TokenPrivileges newState, int bufferLength, out Structs.Win.TokenPrivileges previousState, out int returnLength)
         {
             HostFakes.Record("NativeMethods.AdjustTokenPrivileges", tokenHandle, disableAllPrivileges, newState, bufferLength);
@@ -207,6 +210,18 @@ namespace WinMemoryCleaner
             HostFakes.Record("NativeMethods.UnregisterHotKey", hWnd, id);
 
             return SetLastError(UnregisterHotKeyError);
+        }
+
+        internal static int WinVerifyTrust(IntPtr hwnd, ref Guid pgActionID, ref Structs.Win.WinTrustData pWVTData)
+        {
+            // Read now, because the caller frees this memory after the call
+            HostFakes.Record("NativeMethods.WinVerifyTrust", hwnd, pgActionID, pWVTData, Marshal.PtrToStructure(pWVTData.FileInfo, typeof(Structs.Win.WinTrustFileInfo)));
+
+            var isVerification = pWVTData.StateAction == Constants.Win.Trust.StateActionVerify;
+
+            pWVTData.StateData = isVerification ? new IntPtr(1) : IntPtr.Zero;
+
+            return isVerification ? WinVerifyTrustResult : 0;
         }
     }
 }

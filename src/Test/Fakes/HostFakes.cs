@@ -11,6 +11,8 @@ using System.Drawing;
 using System.Linq;
 using System.Net;
 using System.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.ServiceProcess;
 using System.Windows.Forms;
 using WinMemoryCleaner.Test;
@@ -65,6 +67,7 @@ namespace WinMemoryCleaner.Test
 
             EventLog.Error = null;
             EventLog.HasSource = true;
+            NativeMethods.WinVerifyTrustResult = 0;
             ProcessRunner.Result = new ProcessResult();
             RegistryKey.DeleteAll();
             RegistryKey.DeniedPath = null;
@@ -74,6 +77,8 @@ namespace WinMemoryCleaner.Test
             WebClient.Error = null;
             WebClient.Response = null;
             WinServiceInstaller.GetProcessesByName = GetProcessesByName;
+            X509Certificate.Signer = "SignPath Foundation";
+            X509Chain.Status = X509ChainStatusFlags.NoError;
         }
     }
 }
@@ -475,6 +480,11 @@ namespace WinMemoryCleaner
         /// <summary>What GetWebResponse returns. A test that changes it must restore it.</summary>
         internal static WebResponse Response;
 
+        internal WebClient()
+        {
+            Headers = new WebHeaderCollection();
+        }
+
         internal event AsyncCompletedEventHandler DownloadFileCompleted
         {
             add { HostFakes.Record("WebClient.add_DownloadFileCompleted", value); }
@@ -486,6 +496,8 @@ namespace WinMemoryCleaner
             add { HostFakes.Record("WebClient.add_DownloadStringCompleted", value); }
             remove { HostFakes.Record("WebClient.remove_DownloadStringCompleted", value); }
         }
+
+        internal WebHeaderCollection Headers { get; private set; }
 
         internal void CancelAsync()
         {
@@ -529,6 +541,62 @@ namespace WinMemoryCleaner
             {
                 throw Error;
             }
+        }
+    }
+
+    internal class X509Certificate
+    {
+        /// <summary>The name of the signer of every file, or null if no file has a signature. A test that changes it must restore it.</summary>
+        internal static string Signer;
+
+        internal static X509Certificate CreateFromSignedFile(string filename)
+        {
+            HostFakes.Record("X509Certificate.CreateFromSignedFile", filename);
+
+            if (Signer == null)
+            {
+                throw new CryptographicException("Cannot find the requested object.");
+            }
+
+            return new X509Certificate();
+        }
+    }
+
+    internal sealed class X509Certificate2 : X509Certificate
+    {
+        internal X509Certificate2(X509Certificate certificate)
+        {
+            HostFakes.Record("X509Certificate2", certificate);
+        }
+
+        internal string GetNameInfo(X509NameType nameType, bool forIssuer)
+        {
+            HostFakes.Record("X509Certificate2.GetNameInfo", nameType, forIssuer);
+
+            return Signer;
+        }
+    }
+
+    internal sealed class X509Chain
+    {
+        /// <summary>What Windows finds wrong with every certificate chain. A test that changes it must restore it.</summary>
+        internal static X509ChainStatusFlags Status;
+
+        internal X509Chain()
+        {
+            ChainPolicy = new X509ChainPolicy();
+        }
+
+        internal X509ChainPolicy ChainPolicy { get; private set; }
+
+        internal X509ChainStatus[] ChainStatus { get; private set; }
+
+        internal bool Build(X509Certificate2 certificate)
+        {
+            HostFakes.Record("X509Chain.Build", certificate, ChainPolicy);
+            ChainStatus = Status != X509ChainStatusFlags.NoError ? new[] { new X509ChainStatus { Status = Status } } : new X509ChainStatus[0];
+
+            return ChainStatus.Length == 0;
         }
     }
 }

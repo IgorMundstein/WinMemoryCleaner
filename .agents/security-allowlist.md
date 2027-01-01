@@ -49,7 +49,7 @@ The scripts in `.github/scripts/` read the table below. Keep its four columns, o
 | native | `user32!SetForegroundWindow` | Allowed | WMC's window |
 | native | `user32!ShowWindowAsync` | Allowed | WMC's window, value 9 |
 | native | `user32!UnregisterHotKey` | Allowed | The user's hotkey |
-| native | `wintrust!WinVerifyTrust` | Staged for Track 1 | The downloaded update, before it replaces the exe |
+| native | `wintrust!WinVerifyTrust` | Allowed | The downloaded update, before it replaces the exe |
 | privilege | `SeDebugPrivilege` | Allowed | Trimming processes one by one, when the exclusion list is not empty |
 | privilege | `SeIncreaseQuotaPrivilege` | Allowed | Trimming the file cache |
 | privilege | `SeProfileSingleProcessPrivilege` | Allowed | Classes 80 and 130 |
@@ -72,19 +72,21 @@ The scripts in `.github/scripts/` read the table below. Keep its four columns, o
 | url | `http://schemas.microsoft.com/windows/2004/02/mit/task` | Allowed | XML namespace. Never opened |
 | url | `http://schemas.microsoft.com/winfx/2006/xaml` | Allowed | XML namespace. Never opened |
 | url | `http://schemas.microsoft.com/winfx/2006/xaml/presentation` | Allowed | XML namespace. Never opened |
+| url | `https://api.github.com/repos/IgorMundstein/WinMemoryCleaner` | Allowed | Version check of beta builds only, which reads `/releases?per_page=10` |
 | url | `https://api.nuget.org/v3/index.json` | Allowed | Package restore during the build. Never opened by WMC |
-| url | `https://github.com/IgorMundstein/WinMemoryCleaner` | Allowed | Browser links to the repository and its README, and the download of `/releases/latest/download/WinMemoryCleaner.exe` |
+| url | `https://github.com/IgorMundstein/WinMemoryCleaner` | Allowed | Browser links to the repository and its README, and the download of `/releases/download/<version>/WinMemoryCleaner.exe` |
 | url | `https://github.com/sponsors/IgorMundstein` | Allowed | Browser link |
 | url | `https://ko-fi.com/igormundstein` | Allowed | Browser link |
-| url | `https://raw.githubusercontent.com/IgorMundstein/WinMemoryCleaner/main` | Allowed | Version check, which reads `/src/Properties/AssemblyInfo.cs` |
+| url | `https://raw.githubusercontent.com/IgorMundstein/WinMemoryCleaner/main` | Allowed | Version check of stable builds, which reads `/src/Properties/AssemblyInfo.cs` |
 
 ## Not Checked by the Scripts
 - **COM:** `IPersistFile`, `IShellLink`, and `ShellLink`, only for the Start Menu shortcut.
 - **Files:** WMC may read the file of its own startup task, `%SystemRoot%\System32\Tasks\Windows Memory Cleaner`.
 - **Persistence:** the task `Windows Memory Cleaner`, the service `WinMemoryCleaner`, and the shortcut `Windows Memory Cleaner.lnk`.
 - **Programs:** start Windows programs by their full path in `%SystemRoot%\System32`. Open links through the shell. End only other `WinMemoryCleaner` processes.
-- **Redirects:** HTTPS only, to `github.com` or `*.githubusercontent.com`.
+- **Redirects:** HTTPS only, to `api.github.com`, `github.com`, or `*.githubusercontent.com`.
 - **Registry keys that Windows writes for WMC,** under `HKLM\SYSTEM\CurrentControlSet\Services`: `EventLog\Application\Windows Memory Cleaner`, `EventLog\Application\WinMemoryCleaner`, and `WinMemoryCleaner`.
 - **Registry values** in `HKLM\SOFTWARE\WinMemoryCleaner`: `AlwaysOnTop`, `AutoOptimizationInterval`, `AutoOptimizationMemoryUsage`, `AutoUpdate`, `CloseAfterOptimization`, `CloseToTheNotificationArea`, `CompactMode`, `CreateStartMenuShortcut`, `FontSize`, `Language`, `MemoryAreas`, `OptimizationKey`, `OptimizationModifiers`, `PositionLeft`, `PositionTop`, `RunOnPriority`, `RunOnStartup`, `ShowOptimizationNotifications`, `ShowVirtualMemory`, `StartMinimized`, `TrayIconBackgroundColor`, `TrayIconDangerColor`, `TrayIconDangerLevel`, `TrayIconOptimizeOnMiddleMouseClick`, `TrayIconOptimizingColor`, `TrayIconShowMemoryUsage`, `TrayIconTextColor`, `TrayIconUseTransparentBackground`, `TrayIconWarningColor`, `TrayIconWarningLevel`, and `UseHotkey`.
 - **Reset script:** `docs/scripts/WMC-RESET-SETTINGS.reg` deletes `HKCU\SOFTWARE\WinMemoryCleaner` and `HKLM\SOFTWARE\WinMemoryCleaner`, and nothing else.
+- **Revocation check:** while WMC checks the signature of a downloaded update, Windows may ask the servers named in the certificates, often over HTTP. WMC sends nothing to them itself.
 - **Signer of official releases:** `CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US`, issued by `GlobalSign GCC R45 CodeSigning CA 2020`. The current thumbprint is `9D201FB199626ABE7DA32FBE47013FC023670F9B`, valid until 2027-09-07.

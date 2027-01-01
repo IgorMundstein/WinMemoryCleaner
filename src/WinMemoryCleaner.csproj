@@ -166,6 +166,7 @@
     <Compile Include="Model\ObservableItem.cs" />
     <Compile Include="Model\OperatingSystem.cs" />
     <Compile Include="Model\ProcessResult.cs" />
+    <Compile Include="Model\ReleaseVersion.cs" />
     <Compile Include="Model\Theme.cs" />
     <Compile Include="Service\HotkeyService.cs" />
     <Compile Include="Service\MemoryService.cs" />

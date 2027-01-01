@@ -187,6 +187,36 @@ namespace WinMemoryCleaner
             return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, AppDomain.CurrentDomain.FriendlyName);
         }
 
+        /// <summary>Returns the version tag that the beta workflow adds to an assembly, or null if it has none. Stable builds have none.</summary>
+        internal static string GetInformationalVersion(Assembly assembly)
+        {
+            if (assembly == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var attributes = assembly.GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute), false);
+
+                if (attributes != null && attributes.Length > 0)
+                {
+                    var attribute = attributes[0] as AssemblyInformationalVersionAttribute;
+
+                    if (attribute != null)
+                    {
+                        return attribute.InformationalVersion;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e);
+            }
+
+            return null;
+        }
+
         public static Version GetVersion()
         {
             try

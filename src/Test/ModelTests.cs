@@ -740,6 +740,86 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual("Tooltip content", itemWithToolTip.ToolTip);
             }
         }
+
+        [TestFixture]
+        public class ReleaseVersionTests
+        {
+            [TestCase("3.0.8", "3.0.9-beta.1")]
+            [TestCase("3.0.9", "3.1.0")]
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.2")]
+            [TestCase("3.1.0-beta.2", "3.1.0-beta.10")]
+            [TestCase("3.1.0-beta.10", "3.1.0")]
+            [TestCase("3.1.0", "3.1.1-beta.1")]
+            [TestCase("3.9.0", "3.10.0")]
+            public void CompareTo_TwoReleases_PutsNewerOneLast(string older, string newer)
+            {
+                Assert.Less(Parse(older).CompareTo(Parse(newer)), 0);
+                Assert.Greater(Parse(newer).CompareTo(Parse(older)), 0);
+            }
+
+            [Test]
+            public void CompareTo_NoRelease_IsNewer()
+            {
+                Assert.Greater(Parse("3.1.0-beta.1").CompareTo(null), 0);
+            }
+
+            [TestCase("3.1.0", "3.1.0.0")]
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            public void CompareTo_SameRelease_ReturnsZero(string text, string other)
+            {
+                Assert.AreEqual(0, Parse(text).CompareTo(Parse(other)));
+            }
+
+            [TestCase("3.1.0", "3.1.0", false)]
+            [TestCase("3.1.0.0", "3.1.0", false)]
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1", true)]
+            [TestCase("3.1.0-beta.12", "3.1.0-beta.12", true)]
+            public void TryParse_Release_ReturnsTagAndAssemblyVersion(string text, string tag, bool isBeta)
+            {
+                var release = Parse(text);
+
+                Assert.AreEqual(tag, release.ToString());
+                Assert.AreEqual(isBeta, release.IsBeta);
+
+                // Four parts, as in the assembly and in the argument that the updated WMC gets
+                Assert.AreEqual(new Version(3, 1, 0, 0), release.Version);
+            }
+
+            [TestCase((string)null)]
+            [TestCase("")]
+            [TestCase("3.1")]
+            [TestCase("3.1.0.1")]
+            [TestCase("3.1.0.0-beta.1")]
+            [TestCase("3.1.0-beta")]
+            [TestCase("3.1.0-beta.")]
+            [TestCase("3.1.0-beta.1.2")]
+            [TestCase("3.1.0-BETA.1")]
+            [TestCase("3.1.0-nightly.1")]
+            [TestCase("3.1.0-rc.1")]
+            [TestCase("3.1.0 ")]
+            [TestCase("3.1.0\n")]
+            [TestCase("v3.1.0")]
+            [TestCase("../3.1.0")]
+            [TestCase("3.1.0/../../other")]
+            [TestCase("\uFF13.1.0")] // Full-width digit, which \d would accept
+            [TestCase("3.1.999999")]
+            public void TryParse_OtherText_ReturnsFalse(string text)
+            {
+                ReleaseVersion release;
+
+                Assert.IsFalse(ReleaseVersion.TryParse(text, out release));
+                Assert.IsNull(release);
+            }
+
+            private static ReleaseVersion Parse(string text)
+            {
+                ReleaseVersion release;
+
+                Assert.IsTrue(ReleaseVersion.TryParse(text, out release), text);
+
+                return release;
+            }
+        }
     }
 }
 

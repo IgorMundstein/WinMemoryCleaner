@@ -8,6 +8,7 @@ on:
     paths:
       - 'src/**'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
       - develop
@@ -25,6 +26,7 @@ concurrency:
 jobs:
   build-and-test:
     name: Build and Test
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     outputs:
       app_version: ${{ steps.version.outputs.app_version }}
