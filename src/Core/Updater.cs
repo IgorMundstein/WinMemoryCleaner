@@ -3,14 +3,19 @@
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
-using System.Timers;
+using System.Threading;
+using Timer = System.Timers.Timer;
 
 namespace WinMemoryCleaner
 {
@@ -25,7 +30,10 @@ namespace WinMemoryCleaner
         private static readonly object _syncLock = new object();
         private static readonly Lazy<bool> _isTls12Enabled = new Lazy<bool>(() => EnableProtocol(Constants.Win.Protocol.Tls12));
         private static WebClient _client;
-        private static DateTimeOffset _lastCheck = DateTimeOffset.MinValue;
+        private static DateTimeOffset _nextCheck = DateTimeOffset.MinValue;
+
+        /// <summary>The version tag of this build, such as 3.1.0-beta.1. Stable builds have none.</summary>
+        internal static string InformationalVersion = Helper.GetInformationalVersion(Assembly.GetExecutingAssembly());
 
         /// <summary>Gets whether this PC supports TLS 1.2, which GitHub requires. Only tried once, because the answer cannot change while WMC runs.</summary>
         internal static bool IsAutoUpdateSupported
@@ -36,11 +44,11 @@ namespace WinMemoryCleaner
         /// <summary>Provides the process start information used to configure and launch the update process.</summary>
         internal static ProcessStartInfo Process;
 
-        internal static bool CanCheckForUpdates(bool isSupported, bool autoUpdateEnabled, DateTimeOffset lastCheck, DateTimeOffset now)
+        internal static bool CanCheckForUpdates(bool isSupported, bool autoUpdateEnabled, DateTimeOffset nextCheck, DateTimeOffset now)
         {
             return isSupported
                 && autoUpdateEnabled
-                && now.Subtract(lastCheck).TotalHours >= Constants.App.AutoUpdateInterval;
+                && now >= nextCheck;
         }
 
         /// <summary>Allows only this protocol, and returns false if .NET does not support it.</summary>
@@ -60,35 +68,77 @@ namespace WinMemoryCleaner
             }
         }
 
-        private static bool IsOffline(Exception error)
+        /// <summary>Returns the newest stable release if it is newer than this build, otherwise the newest beta that is, or null.</summary>
+        private static ReleaseVersion FindUpdate(IEnumerable<ReleaseVersion> releases, ReleaseVersion currentRelease)
+        {
+            return releases
+                .Where(release => release.CompareTo(currentRelease) > 0)
+                .OrderBy(release => release.IsBeta)
+                .ThenByDescending(release => release)
+                .FirstOrDefault();
+        }
+
+        /// <summary>Returns the release of this build. Without a beta tag, it counts as stable, so it never gets a beta.</summary>
+        private static ReleaseVersion GetCurrentRelease()
+        {
+            ReleaseVersion release;
+            var isRelease = ReleaseVersion.TryParse(InformationalVersion, out release) || ReleaseVersion.TryParse(Convert.ToString(App.Version, CultureInfo.InvariantCulture), out release);
+
+            return isRelease ? release : null;
+        }
+
+        private static bool HasStatus(Exception error, params WebExceptionStatus[] statuses)
         {
             var webException = error as WebException;
 
-            return webException != null && (webException.Status == WebExceptionStatus.ConnectFailure || webException.Status == WebExceptionStatus.NameResolutionFailure);
+            return webException != null && statuses.Contains(webException.Status);
         }
 
-        internal static bool TryParseAssemblyVersion(string assemblyInfo, out Version version)
+        /// <summary>Reads the releases in the answer of a version check. A beta build gets the release list of the GitHub API, and a stable build gets AssemblyInfo.cs of the main branch.</summary>
+        private static IList<ReleaseVersion> ReadReleases(string answer, bool isBeta)
         {
-            version = null;
+            var releases = new List<ReleaseVersion>();
+            ReleaseVersion release;
 
-            if (string.IsNullOrWhiteSpace(assemblyInfo))
+            if (!isBeta)
             {
-                return false;
+                if (ReleaseVersion.TryParse(Regex.Match(answer ?? string.Empty, @"AssemblyVersion\(""([0-9.]+)""\)").Groups[1].Value, out release))
+                {
+                    releases.Add(release);
+                }
+
+                return releases;
             }
 
-            var match = Regex.Match(assemblyInfo, @"AssemblyVersion\(""(\d+\.\d+\.\d+(?:\.\d+)?)""\)");
+            List<Dictionary<string, object>> items = null;
 
-            if (!match.Success)
+            try
             {
-                return false;
+                items = Helper.Deserialize<List<Dictionary<string, object>>>(answer);
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e);
             }
 
-            return Version.TryParse(match.Groups[1].Value, out version);
-        }
+            foreach (var item in (items ?? new List<Dictionary<string, object>>()).Where(item => item != null))
+            {
+                object draft;
+                object prerelease;
+                object tag;
 
-        internal static bool ShouldUpdate(Version currentVersion, Version newestVersion)
-        {
-            return currentVersion != null && newestVersion != null && newestVersion > currentVersion;
+                item.TryGetValue("draft", out draft);
+                item.TryGetValue("prerelease", out prerelease);
+                item.TryGetValue("tag_name", out tag);
+
+                // The tag and the flag must agree, so a mistake in one of them cannot pass a beta off as stable
+                if (ReleaseVersion.TryParse(tag as string, out release) && false.Equals(draft) && release.IsBeta.Equals(prerelease))
+                {
+                    releases.Add(release);
+                }
+            }
+
+            return releases;
         }
 
         internal static string BuildUpdateArguments(string exe, string temp, string path, Version newestVersion, string[] args)
@@ -173,16 +223,16 @@ namespace WinMemoryCleaner
             );
         }
 
-        internal static void ValidateDownloadedAssembly(string filePath, Version expectedVersion, Func<string, Version> assemblyVersionReader = null)
+        internal static void ValidateDownloadedAssembly(string filePath, ReleaseVersion expectedRelease)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
                 throw new FileNotFoundException("Downloaded file does not exist.", filePath);
             }
 
-            if (expectedVersion == null)
+            if (expectedRelease == null)
             {
-                throw new ArgumentNullException("expectedVersion");
+                throw new ArgumentNullException("expectedRelease");
             }
 
             // Verify file size is reasonable (> 10KB, < 50MB)
@@ -193,25 +243,107 @@ namespace WinMemoryCleaner
                 throw new InvalidDataException("Downloaded file size is invalid.");
             }
 
-            // Verify assembly version matches expected version
-            var actualVersion = assemblyVersionReader != null
-                ? assemblyVersionReader(filePath)
-                : AssemblyName.GetAssemblyName(filePath).Version;
+            ValidateSignature(filePath);
 
-            if (actualVersion == null || !actualVersion.Equals(expectedVersion))
+            // Verify assembly version matches expected version
+            if (!expectedRelease.Version.Equals(AssemblyName.GetAssemblyName(filePath).Version))
             {
                 throw new InvalidDataException("Downloaded assembly version mismatch.");
             }
+
+            ReleaseVersion actualRelease;
+
+            // All betas of a version have the same assembly version, so only the product version tells them apart
+            if (!ReleaseVersion.TryParse(FileVersionInfo.GetVersionInfo(filePath).ProductVersion, out actualRelease) || actualRelease.CompareTo(expectedRelease) != 0)
+            {
+                throw new InvalidDataException("Downloaded product version mismatch.");
+            }
         }
 
-        internal static bool ProcessFileDownload(object userState, Exception error, bool cancelled, Action shutdownAction = null, Func<string, Version> assemblyVersionReader = null)
+        /// <summary>Refuses a file unless Windows trusts its signature, the signer of official releases signed it, and no certificate in its chain is revoked.</summary>
+        private static void ValidateSignature(string filePath)
+        {
+            var result = VerifyTrust(filePath);
+
+            if (result != Constants.Win.SystemErrorCode.ErrorSuccess)
+            {
+                // With -1, .NET ignores any older COM error of this thread
+                throw new InvalidDataException("Downloaded file has no valid signature.", Marshal.GetExceptionForHR(result, new IntPtr(-1)));
+            }
+
+            var certificate = new X509Certificate2(X509Certificate.CreateFromSignedFile(filePath));
+
+            if (!string.Equals(certificate.GetNameInfo(X509NameType.SimpleName, false), Constants.App.Signer, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Downloaded file is not signed by " + Constants.App.Signer + ".");
+            }
+
+            var chain = new X509Chain();
+
+            chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+
+            // WinVerifyTrust has checked the time stamp, which keeps a signature valid after its certificate expires
+            chain.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreNotTimeValid;
+
+            // By default, WinVerifyTrust accepts a certificate if Windows cannot find out whether it is revoked. This check does not
+            if (!chain.Build(certificate))
+            {
+                throw new InvalidDataException("The certificate of the signer could not be confirmed: " + string.Join(", ", chain.ChainStatus.Select(status => status.Status)));
+            }
+        }
+
+        /// <summary>Returns the result of WinVerifyTrust for the signature of a file. Only 0 means that Windows trusts it.</summary>
+        private static int VerifyTrust(string filePath)
+        {
+            var action = Constants.Win.Trust.ActionGenericVerifyV2;
+            var fileInfo = new Structs.Win.WinTrustFileInfo
+            {
+                FilePath = filePath,
+                Size = Marshal.SizeOf(typeof(Structs.Win.WinTrustFileInfo))
+            };
+            var noWindow = new IntPtr(-1); // INVALID_HANDLE_VALUE, so Windows shows nothing
+            var data = new Structs.Win.WinTrustData
+            {
+                FileInfo = Marshal.AllocHGlobal(fileInfo.Size),
+                RevocationChecks = Constants.Win.Trust.RevokeWholeChain,
+                Size = Marshal.SizeOf(typeof(Structs.Win.WinTrustData)),
+                StateAction = Constants.Win.Trust.StateActionVerify,
+                UIChoice = Constants.Win.Trust.UINone,
+                UnionChoice = Constants.Win.Trust.ChoiceFile
+            };
+
+            try
+            {
+                Marshal.StructureToPtr(fileInfo, data.FileInfo, false);
+
+                try
+                {
+                    return NativeMethods.WinVerifyTrust(noWindow, ref action, ref data);
+                }
+                finally
+                {
+                    // Windows keeps the state of the check until this second call
+                    data.StateAction = Constants.Win.Trust.StateActionClose;
+                    Logger.Debug(string.Format(CultureInfo.InvariantCulture, "Signature check closed: 0x{0:X8}", NativeMethods.WinVerifyTrust(noWindow, ref action, ref data)));
+
+                    Marshal.DestroyStructure(data.FileInfo, typeof(Structs.Win.WinTrustFileInfo));
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(data.FileInfo);
+            }
+        }
+
+        internal static bool ProcessFileDownload(object userState, Exception error, bool cancelled, Action shutdownAction = null)
         {
             var stage = "Download";
             string temp = null;
 
             try
             {
-                var updateInfo = userState as Tuple<string, string, string, Version, string[]>;
+                var updateInfo = userState as Tuple<string, string, string, ReleaseVersion, string[]>;
 
                 if (updateInfo != null)
                 {
@@ -236,14 +368,14 @@ namespace WinMemoryCleaner
 
                 var path = updateInfo.Item2;
                 var exe = updateInfo.Item3;
-                var newestVersion = updateInfo.Item4;
+                var release = updateInfo.Item4;
                 var args = updateInfo.Item5;
 
                 stage = "Validate";
-                ValidateDownloadedAssembly(temp, newestVersion, assemblyVersionReader);
+                ValidateDownloadedAssembly(temp, release);
 
                 stage = "Launch";
-                var arguments = BuildUpdateArguments(exe, temp, path, newestVersion, args);
+                var arguments = BuildUpdateArguments(exe, temp, path, release.Version, args);
 
                 Process = new ProcessStartInfo
                 {
@@ -272,11 +404,18 @@ namespace WinMemoryCleaner
             }
             catch (Exception ex)
             {
-                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update not installed", new LogData { Stage = stage }, ex);
+                // The version on the main branch changes some minutes before the release is published. Until then, GitHub answers with an HTTP error
+                Logger.Write(HasStatus(error, WebExceptionStatus.ProtocolError) ? Enums.Log.Levels.Warning : Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update not installed", new LogData { Stage = stage }, ex);
 
                 if (temp != null)
                 {
                     Helper.DeleteFile(temp);
+                }
+
+                // A file that was refused stays the same, so it is not downloaded again every hour
+                if (stage == "Download")
+                {
+                    ScheduleRetry();
                 }
 
                 Reset();
@@ -284,7 +423,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        internal static bool ProcessVersionCheck(string assemblyInfo, Exception error, bool cancelled, Version currentVersion, string currentAppPath, string[] args, Action<Uri, string, object> startDownload)
+        internal static bool ProcessVersionCheck(string answer, Exception error, bool cancelled, ReleaseVersion currentRelease, string currentAppPath, string[] args, Action<Uri, string, object> startDownload)
         {
             try
             {
@@ -298,15 +437,24 @@ namespace WinMemoryCleaner
                     throw new InvalidOperationException("Version check failed", error);
                 }
 
-                Version newestVersion;
-                if (!TryParseAssemblyVersion(assemblyInfo, out newestVersion))
+                if (currentRelease == null)
+                {
+                    throw new InvalidOperationException("The current version is not a release version.");
+                }
+
+                var releases = ReadReleases(answer, currentRelease.IsBeta);
+
+                if (releases.Count == 0)
                 {
                     Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Update, "Latest version not readable", new LogData { Stage = "Version" });
+                    ScheduleRetry();
                     Reset();
                     return false;
                 }
 
-                if (!ShouldUpdate(currentVersion, newestVersion))
+                var update = FindUpdate(releases, currentRelease);
+
+                if (update == null)
                 {
                     Reset();
                     return false;
@@ -328,20 +476,24 @@ namespace WinMemoryCleaner
 
                 Helper.DeleteFile(temp);
 
-                var updateInfo = Tuple.Create(temp, currentAppPath, exe, newestVersion, args);
+                var updateInfo = Tuple.Create(temp, currentAppPath, exe, update, args);
 
                 if (startDownload == null)
                 {
                     throw new InvalidOperationException("Download handler is missing.");
                 }
 
-                startDownload(Constants.App.Repository.LatestExeUri, temp, updateInfo);
+                // Built from the checked version, because the address of the file in the release list could name any other file
+                startDownload(new Uri(string.Format(CultureInfo.InvariantCulture, Constants.App.Repository.ReleaseExeFormat, update)), temp, updateInfo);
                 return true;
             }
             catch (Exception ex)
             {
-                Logger.Write(cancelled || IsOffline(error) ? Enums.Log.Levels.Warning : Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update check failed", new LogData { Stage = "Check" }, ex);
+                var isOffline = HasStatus(error, WebExceptionStatus.ConnectFailure, WebExceptionStatus.NameResolutionFailure);
 
+                Logger.Write(cancelled || isOffline ? Enums.Log.Levels.Warning : Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update check failed", new LogData { Stage = "Check" }, ex);
+
+                ScheduleRetry();
                 Reset();
                 return false;
             }
@@ -359,7 +511,16 @@ namespace WinMemoryCleaner
 
         private static void OnFileDownloadCompleted(object sender, AsyncCompletedEventArgs e)
         {
-            ProcessFileDownload(e.UserState, e.Error, e.Cancelled);
+            var context = SynchronizationContext.Current;
+            Action shutdownAction = null;
+
+            if (context != null)
+            {
+                shutdownAction = () => context.Post(_ => App.Shutdown(), null);
+            }
+
+            // The signature check can wait for a server, which would freeze the window
+            ThreadPool.QueueUserWorkItem(_ => ProcessFileDownload(e.UserState, e.Error, e.Cancelled, shutdownAction));
         }
 
         private static void OnVersionCheckCompleted(object sender, DownloadStringCompletedEventArgs e)
@@ -368,7 +529,7 @@ namespace WinMemoryCleaner
                 e.Error == null && !e.Cancelled ? e.Result : null,
                 e.Error,
                 e.Cancelled,
-                App.Version,
+                GetCurrentRelease(),
                 App.Path,
                 e.UserState as string[],
                 (uri, tempPath, state) =>
@@ -386,10 +547,19 @@ namespace WinMemoryCleaner
         {
             lock (_syncLock)
             {
-                _lastCheck = DateTimeOffset.MinValue;
+                _nextCheck = DateTimeOffset.MinValue;
             }
 
             Reset();
+        }
+
+        /// <summary>After a failure, the next check comes sooner than after a finished one.</summary>
+        private static void ScheduleRetry()
+        {
+            lock (_syncLock)
+            {
+                _nextCheck = DateTimeOffset.Now.AddHours(Constants.App.AutoUpdateRetryInterval);
+            }
         }
 
         private static void Reset()
@@ -420,12 +590,12 @@ namespace WinMemoryCleaner
                 {
                     var now = DateTimeOffset.Now;
 
-                    if (!CanCheckForUpdates(IsAutoUpdateSupported, Settings.AutoUpdate, _lastCheck, now))
+                    if (!CanCheckForUpdates(IsAutoUpdateSupported, Settings.AutoUpdate, _nextCheck, now))
                     {
                         return;
                     }
 
-                    _lastCheck = now;
+                    _nextCheck = now.AddHours(Constants.App.AutoUpdateInterval);
 
                     ServicePointManager.DefaultConnectionLimit = 10;
                     ServicePointManager.Expect100Continue = true;
@@ -433,13 +603,23 @@ namespace WinMemoryCleaner
 
                     ReplaceClient(MaxVersionCheckSeconds);
 
-                    _client.DownloadStringAsync(Constants.App.Repository.AssemblyInfoUri, args);
+                    var release = GetCurrentRelease();
+                    var isBeta = release != null && release.IsBeta;
+
+                    if (isBeta)
+                    {
+                        // The GitHub API refuses requests without it
+                        _client.Headers[HttpRequestHeader.UserAgent] = Constants.App.Name;
+                    }
+
+                    _client.DownloadStringAsync(isBeta ? Constants.App.Repository.ReleasesUri : Constants.App.Repository.AssemblyInfoUri, args);
                 }
             }
             catch (Exception ex)
             {
                 Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update check failed", new LogData { Stage = "Check" }, ex);
 
+                ScheduleRetry();
                 Reset();
             }
         }
@@ -471,7 +651,7 @@ namespace WinMemoryCleaner
             {
                 var response = base.GetWebResponse(request, result);
                 var address = response.ResponseUri;
-                var isGitHub = address.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) || address.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+                var isGitHub = address.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) || address.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase) || address.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
 
                 if (address.Scheme != Uri.UriSchemeHttps || !isGitHub)
                 {

@@ -25,6 +25,9 @@ namespace WinMemoryCleaner.Test
             "System.Diagnostics.EventLogTraceListener",
             "System.Diagnostics.Process.Start",
             "System.Net.WebClient",
+            "System.Security.Cryptography.X509Certificates.X509Certificate",
+            "System.Security.Cryptography.X509Certificates.X509Certificate2",
+            "System.Security.Cryptography.X509Certificates.X509Chain",
             "System.ServiceProcess.ServiceController",
             "System.Windows.Forms.NotifyIcon"
         };

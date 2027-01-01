@@ -96,5 +96,9 @@ namespace WinMemoryCleaner
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        /// <summary>Checks the signature of a file (WinTrust.h). Only 0 means that Windows trusts it.</summary>
+        [DllImport("wintrust.dll")]
+        internal static extern int WinVerifyTrust(IntPtr hwnd, ref Guid pgActionID, ref Structs.Win.WinTrustData pWVTData);
     }
 }
