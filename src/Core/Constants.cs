@@ -13,6 +13,7 @@ namespace WinMemoryCleaner
         {
             public const int AutoOptimizationMemoryUsageInterval = 5; // Minute
             public const int AutoUpdateInterval = 24; // Hour
+            public const int AutoUpdateRetryInterval = 1; // Hour
             public const string EmbeddedResourcePath = "WinMemoryCleaner.Resources.";
             public const string EmbeddedResourcePathExtension = ".json";
             public const string Id = "C7F29A45-8B3E-4D2F-9A1C-5E7B2D4F8C6A";
@@ -23,6 +24,7 @@ namespace WinMemoryCleaner
             public const string Name = "WinMemoryCleaner";
             public const int ProcessTimeout = 30; // Second
             public const string Shortcut = "Windows Memory Cleaner.lnk";
+            public const string Signer = "SignPath Foundation";
             public const string ThemesResourcePath = EmbeddedResourcePath + "Themes.";
             public const string Title = "Windows Memory Cleaner";
             public const string VersionFormat = "{0}.{1}.{2}";
@@ -91,12 +93,14 @@ namespace WinMemoryCleaner
             public static class Repository
             {
                 private const string GitHub = "https://github.com/IgorMundstein/WinMemoryCleaner";
+                private const string GitHubApi = "https://api.github.com/repos/IgorMundstein/WinMemoryCleaner";
                 private const string GitHubRaw = "https://raw.githubusercontent.com/IgorMundstein/WinMemoryCleaner/main";
 
                 public static readonly Uri AboutUri = new Uri(GitHub + "?tab=readme-ov-file#windows-memory-cleaner");
                 public static readonly Uri AssemblyInfoUri = new Uri(GitHubRaw + "/src/Properties/AssemblyInfo.cs");
                 public static readonly Uri DownloadUri = new Uri(GitHub + "?tab=readme-ov-file#-download");
-                public static readonly Uri LatestExeUri = new Uri(GitHub + "/releases/latest/download/WinMemoryCleaner.exe");
+                public const string ReleaseExeFormat = GitHub + "/releases/download/{0}/WinMemoryCleaner.exe";
+                public static readonly Uri ReleasesUri = new Uri(GitHubApi + "/releases?per_page=10");
                 public static readonly Uri Uri = new Uri(GitHub);
             }
             public static class Support
@@ -220,6 +224,16 @@ namespace WinMemoryCleaner
                 public const int MemoryFlushModifiedList = 3;
                 public const int MemoryPurgeLowPriorityStandbyList = 5;
                 public const int MemoryPurgeStandbyList = 4;
+            }
+
+            public static class Trust
+            {
+                public static readonly Guid ActionGenericVerifyV2 = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2 (SoftPub.h)
+                public const int ChoiceFile = 1; // WTD_CHOICE_FILE (WinTrust.h)
+                public const int RevokeWholeChain = 1; // WTD_REVOKE_WHOLECHAIN (WinTrust.h)
+                public const int StateActionClose = 2; // WTD_STATEACTION_CLOSE (WinTrust.h)
+                public const int StateActionVerify = 1; // WTD_STATEACTION_VERIFY (WinTrust.h)
+                public const int UINone = 2; // WTD_UI_NONE (WinTrust.h)
             }
         }
     }

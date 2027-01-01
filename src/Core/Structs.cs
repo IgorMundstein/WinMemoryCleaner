@@ -63,6 +63,35 @@ namespace WinMemoryCleaner
                 public long Luid;   // The locally unique identifier of the privilege
                 public int Attr;    // The attributes of the privilege
             }
+
+            /// <summary>Tells WinVerifyTrust what to check and how (WINTRUST_DATA, WinTrust.h). The last member, pSignatureSettings, is missing here, because versions before Windows 8 do not have it.</summary>
+            [StructLayout(LayoutKind.Sequential)]
+            public struct WinTrustData
+            {
+                public int Size;                    // The size of the structure, in bytes
+                public IntPtr PolicyCallbackData;   // Not used
+                public IntPtr SipClientData;        // Not used
+                public int UIChoice;                // The kind of user interface to display
+                public int RevocationChecks;        // Whether to check if a certificate was revoked
+                public int UnionChoice;             // The kind of object that the next member points to
+                public IntPtr FileInfo;             // Pointer to a WinTrustFileInfo
+                public int StateAction;             // Whether to check the object, or to free the state of a check
+                public IntPtr StateData;            // The state of a check, set by Windows
+                public IntPtr UrlReference;         // Reserved
+                public int ProviderFlags;           // Options of the trust provider
+                public int UIContext;               // The text of the user interface
+            }
+
+            /// <summary>Names the file that WinVerifyTrust checks (WINTRUST_FILE_INFO, WinTrust.h).</summary>
+            [StructLayout(LayoutKind.Sequential)]
+            public struct WinTrustFileInfo
+            {
+                public int Size;                    // The size of the structure, in bytes
+                [MarshalAs(UnmanagedType.LPWStr)]
+                public string FilePath;             // The full path of the file
+                public IntPtr FileHandle;           // Optional handle to the open file
+                public IntPtr KnownSubject;         // Optional pointer to the GUID of the file type
+            }
         }
     }
 }

@@ -216,7 +216,7 @@ Run optimizations silently for scripting and automation. Use any combination of 
 
 #### Exit codes
 
-Since version 3.0.9, an optimization, `/Install`, and `/Uninstall` print their result and return an exit code that scripts can check:
+Since version 3.1.0, an optimization, `/Install`, and `/Uninstall` print their result and return an exit code that scripts can check:
 
 | Exit code | Meaning |
 | :---: | :--- |
@@ -241,7 +241,7 @@ $wmc.ExitCode
 
 #### Unknown arguments
 
-Since version 3.0.9, an unknown argument, such as a typo, is an error. WMC prints it, writes [event 900](#-view-application-logs), and returns `1` without doing anything else. Earlier versions ignored it and could open the app instead.
+Since version 3.1.0, an unknown argument, such as a typo, is an error. WMC prints it, writes [event 900](#-view-application-logs), and returns `1` without doing anything else. Earlier versions ignored it and could open the app instead.
 
 This also applies to two names from version 2.x. Replace them in your scripts:
 
@@ -405,7 +405,7 @@ All optimization activities and essential operations are logged to the Windows E
 
 [![](./docs/assets/images/windows-event-log.png)](#-view-application-logs)
 
-Since version 3.0.9, each event is one line of English JSON, and its ID shows the topic, so you can filter the log:
+Since version 3.1.0, each event is one line of English JSON, and its ID shows the topic, so you can filter the log:
 
 | Event ID | Topic |
 | :---: | :--- |
@@ -521,7 +521,7 @@ When new versions require translation updates, we may use AI tools to provide a 
 
 ## 🤖 AI-Assisted Development
 
-Since version 3.0.9, WinMemoryCleaner has adopted versioned AI governance ([AGENTS.md](/AGENTS.md) and [.agents/skills/](/.agents/skills/)) to standardize maintenance, issue triage, and community contributions.
+Since version 3.1.0, WinMemoryCleaner has adopted versioned AI governance ([AGENTS.md](/AGENTS.md) and [.agents/skills/](/.agents/skills/)) to standardize maintenance, issue triage, and community contributions.
 
 AI coding tools are now part of modern software engineering, and it is rarely practical to tell whether a contribution was written manually or with AI assistance. Rather than ignoring this reality, WMC defines explicit, tool-agnostic guardrails directly in the repository so both humans and AI agents follow the same engineering standards.
 

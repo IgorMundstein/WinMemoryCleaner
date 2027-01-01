@@ -819,9 +819,13 @@ namespace WinMemoryCleaner.Test
             private const int HotkeyAlreadyRegistered = 1409; // ERROR_HOTKEY_ALREADY_REGISTERED (winerror.h)
             private const int Timeout = 10000; // Milliseconds. Only a test that fails waits this long
 
+            private TimeSpan _originalMonitorFailureDelay;
+
             [SetUp]
             public void SetUp()
             {
+                _originalMonitorFailureDelay = MainViewModel.MonitorFailureDelay;
+
                 Settings.Reset(true);
 
                 // The logger only counts a failure that it has written before. An Information event with the same ID makes it forget that
@@ -834,6 +838,8 @@ namespace WinMemoryCleaner.Test
             [TearDown]
             public void TearDown()
             {
+                MainViewModel.MonitorFailureDelay = _originalMonitorFailureDelay;
+
                 Settings.Reset(true);
             }
 
@@ -1340,6 +1346,10 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void Monitor_RepeatedFailure_WaitsBetweenTries()
             {
+                Assert.AreEqual(TimeSpan.FromSeconds(5), MainViewModel.MonitorFailureDelay);
+
+                MainViewModel.MonitorFailureDelay = TimeSpan.FromMilliseconds(250);
+
                 using (var hotkey = new FakeHotkeyService())
                 using (var notification = new FakeNotificationService { UpdateError = new InvalidOperationException("tray error") })
                 {
@@ -1353,7 +1363,7 @@ namespace WinMemoryCleaner.Test
 
                     var times = notification.UpdateTimes.ToArray();
 
-                    Assert.GreaterOrEqual(times[1] - times[0], 4900);
+                    Assert.GreaterOrEqual(times[1] - times[0], 200); // Windows can end a wait a few milliseconds early
                     Assert.AreEqual(Constants.App.EventId.Monitor, written.Id);
                     Assert.AreEqual(EventLogEntryType.Error, written.Type);
                     Assert.AreEqual("InvalidOperationException", written.Data["ErrorType"]);

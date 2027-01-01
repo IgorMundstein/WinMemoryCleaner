@@ -17,10 +17,12 @@ using System.Net;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Security.AccessControl;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Input;
 
 namespace WinMemoryCleaner.Test
@@ -115,14 +117,6 @@ namespace WinMemoryCleaner.Test
             {
                 Assert.IsNotNull(Constants.App.Repository.DownloadUri);
                 Assert.IsTrue(Constants.App.Repository.DownloadUri.IsAbsoluteUri);
-            }
-
-            [Test]
-            public void App_Repository_LatestExeUri_IsValid()
-            {
-                Assert.IsNotNull(Constants.App.Repository.LatestExeUri);
-                Assert.IsTrue(Constants.App.Repository.LatestExeUri.IsAbsoluteUri);
-                Assert.IsTrue(Constants.App.Repository.LatestExeUri.ToString().Contains("releases/latest"));
             }
 
             [Test]
@@ -1422,6 +1416,21 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void GetInformationalVersion_ReturnsAttributeValue()
+            {
+                // .NET libraries have the attribute, and Windows shows its value as the product version
+                var library = typeof(object).Assembly;
+
+                Assert.AreEqual(FileVersionInfo.GetVersionInfo(library.Location).ProductVersion, Helper.GetInformationalVersion(library));
+            }
+
+            [Test]
+            public void GetInformationalVersion_WithoutAssembly_ReturnsNull()
+            {
+                Assert.IsNull(Helper.GetInformationalVersion(null));
+            }
+
+            [Test]
             public void GetVersion_ReturnsValidVersion()
             {
                 var version = Helper.GetVersion();
@@ -1706,34 +1715,33 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void OnFileDownloadCompleted_HandlesErrorsCancellationMissingInvalidSizeAndVersionMismatch()
+            public void ProcessFileDownload_HandlesErrorsCancellationMissingInvalidSizeAndVersionMismatch()
             {
-                var method = typeof(Updater).GetMethod("OnFileDownloadCompleted", BindingFlags.NonPublic | BindingFlags.Static);
                 var missingTemp = Path.Combine(Path.GetTempPath(), "wmc_missing_" + Guid.NewGuid() + ".exe");
                 var tinyTemp = Path.Combine(Path.GetTempPath(), "wmc_tiny_" + Guid.NewGuid() + ".exe");
                 var badExeTemp = Path.Combine(Path.GetTempPath(), "wmc_badexe_" + Guid.NewGuid() + ".exe");
 
                 try
                 {
-                    var missingState = Tuple.Create(missingTemp, App.Path, "WinMemoryCleaner.exe", new Version(9, 9, 9, 9), new string[0]);
-                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(new InvalidOperationException("net"), false, missingState) });
+                    var missingState = Tuple.Create(missingTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("9.9.9"), new string[0]);
+                    Assert.IsFalse(Updater.ProcessFileDownload(missingState, new InvalidOperationException("net"), false));
 
                     File.WriteAllText(tinyTemp, "cancelled");
-                    var cancelState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", new Version(9, 9, 9, 9), new string[0]);
-                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, true, cancelState) });
+                    var cancelState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("9.9.9"), new string[0]);
+                    Assert.IsFalse(Updater.ProcessFileDownload(cancelState, null, true));
                     Assert.IsFalse(File.Exists(tinyTemp));
 
-                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, null) });
-                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, missingState) });
+                    Assert.IsFalse(Updater.ProcessFileDownload(null, null, false));
+                    Assert.IsFalse(Updater.ProcessFileDownload(missingState, null, false));
 
                     File.WriteAllBytes(tinyTemp, new byte[128]);
-                    var tinyState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", new Version(9, 9, 9, 9), new string[0]);
-                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, tinyState) });
+                    var tinyState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("9.9.9"), new string[0]);
+                    Assert.IsFalse(Updater.ProcessFileDownload(tinyState, null, false));
                     Assert.IsFalse(File.Exists(tinyTemp));
 
                     File.Copy(typeof(Updater).Assembly.Location, badExeTemp, true);
-                    var mismatchState = Tuple.Create(badExeTemp, App.Path, "WinMemoryCleaner.exe", new Version(99, 0, 0, 0), new string[0]);
-                    method.Invoke(null, new object[] { null, new AsyncCompletedEventArgs(null, false, mismatchState) });
+                    var mismatchState = Tuple.Create(badExeTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("99.0.0"), new string[0]);
+                    Assert.IsFalse(Updater.ProcessFileDownload(mismatchState, null, false));
                     Assert.IsFalse(File.Exists(badExeTemp));
                     Assert.IsNull(Updater.Process);
                 }
@@ -1747,31 +1755,14 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void Updater_VersionParsingCooldownAndArgumentValidation_HandleAllEdgeCases()
+            public void Updater_CooldownAndArgumentValidation_HandleAllEdgeCases()
             {
                 var now = DateTimeOffset.UtcNow;
 
                 Assert.IsFalse(Updater.CanCheckForUpdates(false, true, DateTimeOffset.MinValue, now));
                 Assert.IsFalse(Updater.CanCheckForUpdates(true, false, DateTimeOffset.MinValue, now));
-                Assert.IsFalse(Updater.CanCheckForUpdates(true, true, now.AddHours(-1), now));
-                Assert.IsTrue(Updater.CanCheckForUpdates(true, true, now.AddHours(-24), now));
-
-                Version parsed;
-                Assert.IsTrue(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.9.0\")]", out parsed));
-                Assert.AreEqual(new Version(3, 0, 9, 0), parsed);
-                Assert.IsTrue(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.9\")]", out parsed));
-                Assert.AreEqual(new Version(3, 0, 9), parsed);
-                Assert.IsFalse(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.9-beta.1\")]", out parsed));
-                Assert.IsFalse(Updater.TryParseAssemblyVersion("[assembly: AssemblyVersion(\"3.0.*\")]", out parsed));
-                Assert.IsFalse(Updater.TryParseAssemblyVersion(string.Empty, out parsed));
-                Assert.IsFalse(Updater.TryParseAssemblyVersion(null, out parsed));
-
-                Assert.IsTrue(Updater.ShouldUpdate(new Version(3, 0, 8, 0), new Version(3, 0, 9, 0)));
-                Assert.IsTrue(Updater.ShouldUpdate(new Version(3, 0, 9, 0), new Version(3, 0, 9, 1)));
-                Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), new Version(3, 0, 9, 0)));
-                Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), new Version(3, 0, 8, 0)));
-                Assert.IsFalse(Updater.ShouldUpdate(null, new Version(3, 0, 9, 0)));
-                Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), null));
+                Assert.IsFalse(Updater.CanCheckForUpdates(true, true, now.AddMinutes(1), now));
+                Assert.IsTrue(Updater.CanCheckForUpdates(true, true, now, now));
 
                 Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("", @"C:\t.exe", @"C:\p.exe", new Version(3, 0, 9, 0), null));
                 Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", "", @"C:\p.exe", new Version(3, 0, 9, 0), null));
@@ -1792,7 +1783,7 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void Updater_ProcessVersionCheckAndFileDownload_CoverSuccessAndFailurePaths()
             {
-                var currentVersion = new Version(3, 0, 8, 0);
+                var currentVersion = ParseRelease("3.0.8");
                 var newerInfo = "[assembly: AssemblyVersion(\"3.0.9.0\")]";
                 var sameInfo = "[assembly: AssemblyVersion(\"3.0.8.0\")]";
                 var betaInfo = "[assembly: AssemblyVersion(\"3.0.9-beta.1\")]";
@@ -1807,6 +1798,7 @@ namespace WinMemoryCleaner.Test
                     Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, string.Empty, null, (u, t, s) => { }));
                     Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, @"C:\App\", null, (u, t, s) => { }));
                     Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, null));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, null, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
 
                     Uri capturedUri = null;
                     string capturedTemp = null;
@@ -1827,20 +1819,20 @@ namespace WinMemoryCleaner.Test
                         });
 
                     Assert.IsTrue(started);
-                    Assert.AreEqual(Constants.App.Repository.LatestExeUri, capturedUri);
+                    Assert.AreEqual("https://github.com/IgorMundstein/WinMemoryCleaner/releases/download/3.0.9/WinMemoryCleaner.exe", capturedUri.AbsoluteUri);
                     Assert.IsTrue(capturedTemp.EndsWith("WinMemoryCleaner.exe", StringComparison.OrdinalIgnoreCase));
                     Assert.IsNotNull(capturedState);
 
-                    Assert.Throws<FileNotFoundException>(() => Updater.ValidateDownloadedAssembly(tempExe, new Version(3, 0, 9, 0)));
+                    Assert.Throws<FileNotFoundException>(() => Updater.ValidateDownloadedAssembly(tempExe, ParseRelease("3.0.9")));
 
                     File.Copy(typeof(Updater).Assembly.Location, tempExe, true);
-                    var actualVersion = AssemblyName.GetAssemblyName(tempExe).Version;
+                    var actualRelease = ParseRelease(FileVersionInfo.GetVersionInfo(tempExe).ProductVersion);
 
                     Assert.Throws<ArgumentNullException>(() => Updater.ValidateDownloadedAssembly(tempExe, null));
-                    Assert.Throws<InvalidDataException>(() => Updater.ValidateDownloadedAssembly(tempExe, actualVersion, _ => null));
+                    Assert.DoesNotThrow(() => Updater.ValidateDownloadedAssembly(tempExe, actualRelease));
 
                     var shutdownCalled = false;
-                    var successState = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", actualVersion, new[] { "/WorkingSet" });
+                    var successState = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", actualRelease, new[] { "/WorkingSet" });
                     var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true);
 
                     Assert.IsTrue(downloaded);
@@ -3963,6 +3955,7 @@ namespace WinMemoryCleaner.Test
             private const string NewerVersion = "[assembly: AssemblyVersion(\"99.0.0.0\")]";
 
             private bool _originalAutoUpdate;
+            private string _originalInformationalVersion;
             private string _originalPath;
             private SecurityProtocolType _originalProtocol;
             private Version _originalVersion;
@@ -3971,6 +3964,7 @@ namespace WinMemoryCleaner.Test
             public void SetUp()
             {
                 _originalAutoUpdate = Settings.AutoUpdate;
+                _originalInformationalVersion = Updater.InformationalVersion;
                 _originalPath = App.Path;
                 _originalProtocol = ServicePointManager.SecurityProtocol;
                 _originalVersion = App.Version;
@@ -3982,18 +3976,90 @@ namespace WinMemoryCleaner.Test
                 SetPath(@"C:\Program Files\WinMemoryCleaner\WinMemoryCleaner.exe");
                 SetVersion(new Version(3, 0, 8, 0));
                 Settings.AutoUpdate = true;
+                Updater.InformationalVersion = null;
                 Updater.ResetState();
             }
 
             [TearDown]
             public void TearDown()
             {
+                Updater.InformationalVersion = _originalInformationalVersion;
                 Updater.ResetState();
                 HostFakes.Reset();
                 ServicePointManager.SecurityProtocol = _originalProtocol;
                 SetPath(_originalPath);
                 SetVersion(_originalVersion);
                 Settings.AutoUpdate = _originalAutoUpdate;
+            }
+
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.2 3.1.0-beta.1 3.0.8", "3.1.0-beta.2", TestName = "Check_BetaBuildNewerBeta_IsDownloaded")]
+            [TestCase("3.1.0-beta.2", "3.1.0-beta.9 3.1.0-beta.10 3.1.0-beta.2", "3.1.0-beta.10", TestName = "Check_BetaBuildTwoDigitBeta_IsDownloaded")]
+            [TestCase("3.1.0-beta.2", "3.2.0-beta.1 3.1.0-beta.3 3.0.8", "3.2.0-beta.1", TestName = "Check_BetaBuildBetaOfNextVersion_IsDownloaded")]
+            [TestCase("3.1.0-beta.2", "3.1.0 3.1.0-beta.2", "3.1.0", TestName = "Check_BetaBuildStableRelease_IsDownloaded")]
+            [TestCase("3.1.0-beta.2", "3.2.0-beta.1 3.1.0 3.1.1 3.0.8", "3.1.1", TestName = "Check_BetaBuildStableAndNewerBeta_DownloadsStable")]
+            [TestCase("3.1.0-beta.2", "3.1.0-beta.2 3.1.0-beta.1 3.0.8", null, TestName = "Check_BetaBuildNewestBeta_DoesNothing")]
+            public void Check_BetaBuild_ChoosesRelease(string current, string tags, string expected)
+            {
+                Updater.InformationalVersion = current;
+
+                FinishCheck(CreateReleaseList(tags));
+
+                AssertDownload(expected);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Check_BetaBuild_IgnoresUnsuitableReleases()
+            {
+                Updater.InformationalVersion = "3.1.0-beta.1";
+
+                FinishCheck("[" + string.Join(",", new[]
+                {
+                    CreateReleaseJson("9.0.0", false, isDraft: true),
+                    CreateReleaseJson("9.0.1", true),
+                    CreateReleaseJson("9.0.2-beta.1", false),
+                    CreateReleaseJson("9.0.3-rc.1", true),
+                    CreateReleaseJson("9.0.4/../../../other", false),
+                    "{\"tag_name\":\"9.0.5\"}",
+                    "{\"tag_name\":9,\"draft\":false,\"prerelease\":false}",
+                    "{\"tag_name\":\"9.0.6\",\"draft\":\"false\",\"prerelease\":\"false\"}",
+                    "null",
+                    CreateReleaseJson("3.1.0-beta.2", true)
+                }) + "]");
+
+                AssertDownload("3.1.0-beta.2");
+            }
+
+            [Test]
+            public void Check_BetaBuild_ReadsReleaseList()
+            {
+                Updater.InformationalVersion = "3.1.0-beta.1";
+
+                Updater.Update();
+
+                var request = HostFakes.GetCalls("WebClient.DownloadStringAsync").Single();
+
+                Assert.AreEqual("https://api.github.com/repos/IgorMundstein/WinMemoryCleaner/releases?per_page=10", ((Uri)request[1]).AbsoluteUri);
+
+                // GitHub refuses the request without it
+                Assert.AreEqual("WinMemoryCleaner", ((WebClient)request[0]).Headers["User-Agent"]);
+            }
+
+            [TestCase("")]
+            [TestCase("null")]
+            [TestCase("[]")]
+            [TestCase("[1]")]
+            [TestCase("{\"message\":\"API rate limit exceeded\"}")]
+            [TestCase("<html></html>")]
+            [TestCase(NewerVersion)]
+            public void Check_BetaBuildUnreadableAnswer_WritesWarning(string answer)
+            {
+                Updater.InformationalVersion = "3.1.0-beta.1";
+
+                FinishCheck(answer);
+
+                AssertEvent(EventLogEntryType.Warning, "Latest version not readable", "Version");
+                AssertDownload(null);
             }
 
             [TestCase(WebExceptionStatus.ConnectFailure, false, EventLogEntryType.Warning, TestName = "Check_NoConnection_WritesWarning")]
@@ -4018,9 +4084,9 @@ namespace WinMemoryCleaner.Test
 
                 var download = HostFakes.GetCalls("WebClient.DownloadFileAsync").Single();
 
-                Assert.AreEqual(Constants.App.Repository.LatestExeUri, download[1]);
+                AssertDownload("99.0.0");
                 Assert.AreEqual(Path.Combine(Path.GetTempPath(), "WinMemoryCleaner.exe"), download[2]);
-                CollectionAssert.AreEqual(new[] { "/Test" }, ((Tuple<string, string, string, Version, string[]>)download[3]).Item5);
+                CollectionAssert.AreEqual(new[] { "/Test" }, ((Tuple<string, string, string, ReleaseVersion, string[]>)download[3]).Item5);
                 CollectionAssert.IsEmpty(GetEvents(string.Empty));
             }
 
@@ -4031,6 +4097,36 @@ namespace WinMemoryCleaner.Test
 
                 CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.DownloadFileAsync"));
                 CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [TestCase((string)null)]
+            [TestCase("")]
+            [TestCase("3.0.8")]
+            [TestCase("3.0.8.0")]
+            [TestCase("3.0.8-rc.1")]
+            [TestCase("beta")]
+            public void Check_StableBuild_NeverReadsReleaseList(string informationalVersion)
+            {
+                Updater.InformationalVersion = informationalVersion;
+
+                FinishCheck(NewerVersion);
+
+                var request = HostFakes.GetCalls("WebClient.DownloadStringAsync").Single();
+
+                Assert.AreEqual("https://raw.githubusercontent.com/IgorMundstein/WinMemoryCleaner/main/src/Properties/AssemblyInfo.cs", ((Uri)request[1]).AbsoluteUri);
+                Assert.AreEqual(0, ((WebClient)request[0]).Headers.Count);
+                AssertDownload("99.0.0");
+            }
+
+            [TestCase("99.0.0-beta.1")]
+            [TestCase("99.0.0.1")]
+            [TestCase("99.0.*")]
+            public void Check_StableBuildOtherVersion_IsNotDownloaded(string version)
+            {
+                FinishCheck(NewerVersion.Replace("99.0.0.0", version));
+
+                AssertEvent(EventLogEntryType.Warning, "Latest version not readable", "Version");
+                AssertDownload(null);
             }
 
             [Test]
@@ -4053,14 +4149,60 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void Download_Ends_IsReportedToUpdater()
+            public void Download_Ends_IsCheckedInBackground()
             {
-                var client = StartDownload();
-                var completed = (AsyncCompletedEventHandler)HostFakes.GetCalls("WebClient.add_DownloadFileCompleted").Last()[0];
+                // Only on this thread, so the event below comes from another one
+                EventLog.Error = new InvalidOperationException("Wrong thread");
 
-                completed(client, new AsyncCompletedEventArgs(new WebException("Refused"), false, HostFakes.GetCalls("WebClient.DownloadFileAsync").Single()[3]));
+                try
+                {
+                    FinishDownload(null, new WebException("Refused"));
+
+                    // Releasing the client is the last step. Without this wait, it could disturb the next test
+                    var client = typeof(Updater).GetField("_client", BindingFlags.NonPublic | BindingFlags.Static);
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => client.GetValue(null) == null, TimeSpan.FromSeconds(10)));
+                }
+                finally
+                {
+                    EventLog.Error = null;
+                }
 
                 AssertEvent(EventLogEntryType.Error, "Update not installed", "Download");
+            }
+
+            [Test]
+            public void Download_Installed_ShutsDownOnUIThread()
+            {
+                var originalContext = SynchronizationContext.Current;
+                var context = new StubSynchronizationContext();
+
+                SynchronizationContext.SetSynchronizationContext(context);
+
+                try
+                {
+                    FinishDownload(Tuple.Create(CopyOwnExe(), App.Path, "WinMemoryCleaner.exe", GetOwnRelease(), new string[0]));
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => context.PostCount > 0, TimeSpan.FromSeconds(10)));
+                }
+                finally
+                {
+                    SynchronizationContext.SetSynchronizationContext(originalContext);
+                }
+
+                Assert.IsNotNull(Updater.Process);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Download_NotPublished_WritesWarning()
+            {
+                var update = Tuple.Create(CreateDownload(1), App.Path, "WinMemoryCleaner.exe", ParseRelease("99.0.0"), new string[0]);
+
+                // The version on the main branch changes some minutes before the release is published
+                Assert.IsFalse(Updater.ProcessFileDownload(update, new WebException("Not found", WebExceptionStatus.ProtocolError), false));
+
+                AssertEvent(EventLogEntryType.Warning, "Update not installed", "Download");
             }
 
             [TestCase("Download", false, "File download failed. Refused", TestName = "Download_Refused_WritesError")]
@@ -4069,19 +4211,20 @@ namespace WinMemoryCleaner.Test
             [TestCase("Launch", false, "No shutdown", TestName = "Download_ShutdownFails_WritesError")]
             public void Download_Failure_WritesEvent(string stage, bool isCanceled, string errorMessage)
             {
-                var file = CreateDownload(stage == "Launch" ? 10240 : 10239);
-                var update = Tuple.Create(file, App.Path, "WinMemoryCleaner.exe", new Version(99, 0), new string[0]);
+                var file = stage == "Launch" ? CopyOwnExe() : CreateDownload(10239);
+                var update = Tuple.Create(file, App.Path, "WinMemoryCleaner.exe", GetOwnRelease(), new string[0]);
 
                 // After a cancel, .NET reports both
                 var error = isCanceled ? new WebException("Canceled", WebExceptionStatus.RequestCanceled) : stage == "Download" ? new WebException("Refused") : null;
 
-                Assert.IsFalse(Updater.ProcessFileDownload(update, error, isCanceled, () => { throw new InvalidOperationException("No shutdown"); }, path => new Version(99, 0)));
+                Assert.IsFalse(Updater.ProcessFileDownload(update, error, isCanceled, () => { throw new InvalidOperationException("No shutdown"); }));
 
                 Assert.AreEqual(errorMessage, AssertEvent(EventLogEntryType.Error, "Update not installed", stage).Data["ErrorMessage"]);
                 Assert.IsFalse(File.Exists(file));
                 Assert.IsNull(Updater.Process);
             }
 
+            [TestCase("https://api.github.com/releases")]
             [TestCase("https://github.com/WinMemoryCleaner.exe")]
             [TestCase("https://GitHub.com/WinMemoryCleaner.exe")]
             [TestCase("https://release-assets.githubusercontent.com/WinMemoryCleaner.exe")]
@@ -4102,11 +4245,47 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Download_OfficialRelease_IsCheckedWithRevocation()
+            {
+                var file = CopyOwnExe();
+                var invalidHandle = new IntPtr(-1);
+
+                Updater.ValidateDownloadedAssembly(file, GetOwnRelease());
+
+                var calls = HostFakes.GetCalls("NativeMethods.WinVerifyTrust");
+                var verification = (Structs.Win.WinTrustData)calls[0][2];
+                var fileInfo = (Structs.Win.WinTrustFileInfo)calls[0][3];
+
+                // The sizes of the structures in WinTrust.h before Windows 8
+                Assert.AreEqual(IntPtr.Size == 8 ? 80 : 48, verification.Size);
+                Assert.AreEqual(IntPtr.Size == 8 ? 32 : 16, fileInfo.Size);
+
+                Assert.AreEqual(file, fileInfo.FilePath);
+                Assert.AreEqual(invalidHandle, calls[0][0]);
+                Assert.AreEqual(new Guid("{00AAC56B-CD44-11d0-8CC2-00C04FC295EE}"), calls[0][1]);
+                Assert.AreEqual(2, verification.UIChoice);
+                Assert.AreEqual(1, verification.RevocationChecks);
+                Assert.AreEqual(1, verification.UnionChoice);
+                Assert.AreEqual(1, verification.StateAction);
+                Assert.AreEqual(0, verification.ProviderFlags);
+                AssertTrustStateClosed();
+
+                Assert.AreEqual(file, HostFakes.GetCalls("X509Certificate.CreateFromSignedFile").Single()[0]);
+                CollectionAssert.AreEqual(new object[] { X509NameType.SimpleName, false }, HostFakes.GetCalls("X509Certificate2.GetNameInfo").Single());
+
+                var policy = (X509ChainPolicy)HostFakes.GetCalls("X509Chain.Build").Single()[1];
+
+                Assert.AreEqual(X509RevocationMode.Online, policy.RevocationMode);
+                Assert.AreEqual(X509RevocationFlag.ExcludeRoot, policy.RevocationFlag);
+                Assert.AreEqual(X509VerificationFlags.IgnoreNotTimeValid, policy.VerificationFlags);
+            }
+
+            [Test]
             public void Download_OtherHostOrTooLarge_IsStopped()
             {
                 var client = StartDownload();
 
-                foreach (var address in new[] { "http://github.com", "https://example.com", "https://github.com.example.com", "https://other-githubusercontent.com", "https://othergithub.com" })
+                foreach (var address in new[] { "http://github.com", "https://example.com", "https://github.com.example.com", "http://api.github.com", "https://api.github.com.example.com", "https://other.github.com", "https://other-githubusercontent.com", "https://othergithub.com" })
                 {
                     HostFakes.Reset();
 
@@ -4131,12 +4310,82 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(2, HostFakes.GetCalls("WebClient.CancelAsync").Count);
             }
 
+            [TestCase(X509ChainStatusFlags.OfflineRevocation)]
+            [TestCase(X509ChainStatusFlags.PartialChain)]
+            [TestCase(X509ChainStatusFlags.RevocationStatusUnknown)]
+            [TestCase(X509ChainStatusFlags.Revoked)]
+            [TestCase(X509ChainStatusFlags.UntrustedRoot)]
+            public void Download_SignerNotConfirmed_IsRefused(X509ChainStatusFlags status)
+            {
+                X509Chain.Status = status;
+
+                AssertRefused("The certificate of the signer could not be confirmed: " + status);
+            }
+
+            [TestCase("")]
+            [TestCase("signpath foundation")]
+            [TestCase("SignPath Foundation Ltd")]
+            [TestCase("Test certificate for 'WinMemoryCleaner [OSS]'")]
+            public void Download_WrongSigner_IsRefused(string signer)
+            {
+                X509Certificate.Signer = signer;
+
+                AssertRefused("Downloaded file is not signed by SignPath Foundation.");
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("X509Chain.Build"));
+            }
+
+            [Test]
+            public void Download_NoSigner_IsRefused()
+            {
+                X509Certificate.Signer = null;
+
+                AssertRefused("Cannot find the requested object.");
+            }
+
+            [TestCase(unchecked((int)0x80092013), TestName = "Download_RevocationServerOffline_IsRefused")] // CRYPT_E_REVOCATION_OFFLINE
+            [TestCase(unchecked((int)0x80096010), TestName = "Download_ChangedFile_IsRefused")] // TRUST_E_BAD_DIGEST
+            [TestCase(unchecked((int)0x800B0100), TestName = "Download_NoSignature_IsRefused")] // TRUST_E_NOSIGNATURE
+            [TestCase(unchecked((int)0x800B0101), TestName = "Download_ExpiredCertificate_IsRefused")] // CERT_E_EXPIRED
+            [TestCase(unchecked((int)0x800B0109), TestName = "Download_UntrustedRoot_IsRefused")] // CERT_E_UNTRUSTEDROOT
+            [TestCase(unchecked((int)0x800B010C), TestName = "Download_RevokedCertificate_IsRefused")] // CERT_E_REVOKED
+            [TestCase(unchecked((int)0x800B010E), TestName = "Download_RevocationCheckFails_IsRefused")] // CERT_E_REVOCATION_FAILURE
+            public void Download_InvalidSignature_IsRefused(int result)
+            {
+                NativeMethods.WinVerifyTrustResult = result;
+
+                Assert.AreEqual("0x" + result.ToString("X8", CultureInfo.InvariantCulture), AssertRefused("Downloaded file has no valid signature.").Data["HResult"]);
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("X509Certificate.CreateFromSignedFile"));
+            }
+
+            [Test]
+            public void Download_UnknownTrustResult_IsRefused()
+            {
+                // Only 0 means trusted. A positive number is no HRESULT of a failure, so .NET has no exception for it
+                NativeMethods.WinVerifyTrustResult = 1;
+
+                AssertRefused("Downloaded file has no valid signature.");
+            }
+
+            [Test]
+            public void Download_OtherAssemblyVersion_IsRefused()
+            {
+                Assert.AreEqual("Downloaded assembly version mismatch.", Assert.Throws<InvalidDataException>(() => Updater.ValidateDownloadedAssembly(CopyOwnExe(), ParseRelease("99.0.0"))).Message);
+            }
+
+            [Test]
+            public void Download_OtherBetaOfSameVersion_IsRefused()
+            {
+                var otherBeta = ParseRelease(GetOwnRelease().Version.ToString(3) + "-beta.999");
+
+                Assert.AreEqual("Downloaded product version mismatch.", Assert.Throws<InvalidDataException>(() => Updater.ValidateDownloadedAssembly(CopyOwnExe(), otherBeta)).Message);
+            }
+
             [Test]
             public void Update_Cmd_UsesFullPath()
             {
-                var update = Tuple.Create(CreateDownload(10240), App.Path, "WinMemoryCleaner.exe", new Version(99, 0), new string[0]);
+                var update = Tuple.Create(CopyOwnExe(), App.Path, "WinMemoryCleaner.exe", GetOwnRelease(), new string[0]);
 
-                Assert.IsTrue(Updater.ProcessFileDownload(update, null, false, () => { }, path => new Version(99, 0)));
+                Assert.IsTrue(Updater.ProcessFileDownload(update, null, false, () => { }));
 
                 Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Updater.Process.FileName);
                 Assert.AreEqual(Environment.SystemDirectory, Updater.Process.WorkingDirectory);
@@ -4164,6 +4413,59 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual("NotSupportedException", AssertEvent(EventLogEntryType.Warning, "TLS 1.2 not available, no automatic updates", "Tls").Data["ErrorType"]);
             }
 
+            [TestCase("UpToDate", 24)]
+            [TestCase("Unreadable", 1)]
+            [TestCase("CheckFailed", 1)]
+            [TestCase("NotStarted", 1)]
+            [TestCase("DownloadRunning", 24)]
+            [TestCase("DownloadFailed", 1)]
+            [TestCase("Refused", 24)]
+            public void Update_Result_SetsNextCheck(string result, int hours)
+            {
+                switch (result)
+                {
+                    case "UpToDate":
+                        FinishCheck(NewerVersion.Replace("99.0.0.0", "3.0.8.0"));
+                        break;
+
+                    case "Unreadable":
+                        FinishCheck(string.Empty);
+                        break;
+
+                    case "CheckFailed":
+                        FinishCheck(null, new WebException("Failed"));
+                        break;
+
+                    case "NotStarted":
+                        WebClient.Error = new NotSupportedException("Not started");
+                        Updater.Update();
+                        break;
+
+                    default:
+                        StartDownload();
+                        break;
+                }
+
+                if (result == "DownloadFailed" || result == "Refused")
+                {
+                    var update = HostFakes.GetCalls("WebClient.DownloadFileAsync").Single()[3];
+
+                    // Without an error, the updater looks at the file, which does not exist here
+                    Assert.IsFalse(Updater.ProcessFileDownload(update, result == "DownloadFailed" ? new WebException("Failed") : null, false));
+                }
+
+                var nextCheck = (DateTimeOffset)typeof(Updater).GetField("_nextCheck", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+
+                Assert.AreEqual(hours, nextCheck.Subtract(DateTimeOffset.Now).TotalHours, 0.1);
+
+                // The monitor calls the updater every minute
+                var requests = HostFakes.GetCalls("WebClient.DownloadStringAsync").Count;
+
+                Updater.Update();
+
+                Assert.AreEqual(requests, HostFakes.GetCalls("WebClient.DownloadStringAsync").Count);
+            }
+
             [Test]
             public void Update_Requests_HaveTimeLimits()
             {
@@ -4183,6 +4485,14 @@ namespace WinMemoryCleaner.Test
                 AssertTimeLimit(download, TimeSpan.FromMinutes(10));
             }
 
+            /// <summary>Checks that the updater downloads the exe of this release, or nothing.</summary>
+            private static void AssertDownload(string tag)
+            {
+                var expected = tag != null ? new[] { "https://github.com/IgorMundstein/WinMemoryCleaner/releases/download/" + tag + "/WinMemoryCleaner.exe" } : new string[0];
+
+                CollectionAssert.AreEqual(expected, HostFakes.GetCalls("WebClient.DownloadFileAsync").Select(arguments => ((Uri)arguments[1]).AbsoluteUri));
+            }
+
             private static WrittenEvent AssertEvent(EventLogEntryType type, string message, string stage)
             {
                 var written = GetEvents(string.Empty).Single();
@@ -4191,6 +4501,24 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(type, written.Type);
                 Assert.AreEqual(message, written.Message);
                 Assert.AreEqual(stage, written.Data["Stage"]);
+
+                return written;
+            }
+
+            /// <summary>Checks that the updater refuses a file with the smallest allowed size, and returns the event.</summary>
+            private static WrittenEvent AssertRefused(string message)
+            {
+                var file = CreateDownload(10240);
+                var update = Tuple.Create(file, App.Path, "WinMemoryCleaner.exe", ParseRelease("99.0.0"), new string[0]);
+
+                Assert.IsFalse(Updater.ProcessFileDownload(update, null, false, () => Assert.Fail("Shutdown")));
+
+                var written = AssertEvent(EventLogEntryType.Error, "Update not installed", "Validate");
+
+                StringAssert.StartsWith(message, (string)written.Data["ErrorMessage"]);
+                Assert.IsFalse(File.Exists(file));
+                Assert.IsNull(Updater.Process);
+                AssertTrustStateClosed();
 
                 return written;
             }
@@ -4211,6 +4539,25 @@ namespace WinMemoryCleaner.Test
                 Assert.AreSame(client, HostFakes.GetCalls("WebClient.CancelAsync").Single()[0]);
             }
 
+            /// <summary>Checks that the updater gives the state of the signature check back to Windows, once and after the check.</summary>
+            private static void AssertTrustStateClosed()
+            {
+                var data = HostFakes.GetCalls("NativeMethods.WinVerifyTrust").Select(arguments => (Structs.Win.WinTrustData)arguments[2]).ToList();
+
+                CollectionAssert.AreEqual(new[] { 1, 2 }, data.Select(call => call.StateAction));
+                CollectionAssert.AreEqual(new[] { IntPtr.Zero, new IntPtr(1) }, data.Select(call => call.StateData));
+            }
+
+            /// <summary>Copies the exe of the tests, which has an assembly version and a product version.</summary>
+            private static string CopyOwnExe()
+            {
+                var path = Path.Combine(Path.GetTempPath(), "update_" + Guid.NewGuid() + ".exe");
+
+                File.Copy(typeof(Updater).Assembly.Location, path);
+
+                return path;
+            }
+
             private static string CreateDownload(int size)
             {
                 var path = Path.Combine(Path.GetTempPath(), "update_" + Guid.NewGuid() + ".exe");
@@ -4226,6 +4573,17 @@ namespace WinMemoryCleaner.Test
                 return (T)Activator.CreateInstance(typeof(T), BindingFlags.Instance | BindingFlags.NonPublic, null, arguments, null);
             }
 
+            /// <summary>Creates a release as the GitHub API lists it. Real releases have more values, such as the address of the exe, which the updater must not use.</summary>
+            private static string CreateReleaseJson(string tag, bool isPrerelease, bool isDraft = false)
+            {
+                return new JavaScriptSerializer().Serialize(new { assets = new[] { new { browser_download_url = "https://example.com/WinMemoryCleaner.exe" } }, draft = isDraft, prerelease = isPrerelease, tag_name = tag });
+            }
+
+            private static string CreateReleaseList(string tags)
+            {
+                return "[" + string.Join(",", Regex.Split(tags, " ").Select(tag => CreateReleaseJson(tag, tag.Contains("beta")))) + "]";
+            }
+
             /// <summary>Starts a version check, and then reports this result to the updater.</summary>
             private static void FinishCheck(string answer, Exception error = null, bool isCanceled = false)
             {
@@ -4237,10 +4595,25 @@ namespace WinMemoryCleaner.Test
                 completed(request[0], CreateEventArgs<DownloadStringCompletedEventArgs>(answer, error, isCanceled, request[2]));
             }
 
+            /// <summary>Starts a download, and then reports to the updater that it ended.</summary>
+            private static void FinishDownload(object update, Exception error = null)
+            {
+                var client = StartDownload();
+                var completed = (AsyncCompletedEventHandler)HostFakes.GetCalls("WebClient.add_DownloadFileCompleted").Last()[0];
+
+                completed(client, new AsyncCompletedEventArgs(error, false, update));
+            }
+
             /// <summary>Returns how the updater ended a request and its answer, oldest first.</summary>
             private static IEnumerable<string> GetAnswerCalls()
             {
                 return HostFakes.GetCallNames().Where(name => name == "WebRequest.Abort" || name == "WebResponse.Close");
+            }
+
+            /// <summary>Returns the release of the exe of the tests. In the beta workflow, it has a beta tag.</summary>
+            private static ReleaseVersion GetOwnRelease()
+            {
+                return ParseRelease(FileVersionInfo.GetVersionInfo(typeof(Updater).Assembly.Location).ProductVersion);
             }
 
             private static System.Timers.Timer GetTimer(object client)
@@ -4303,6 +4676,15 @@ namespace WinMemoryCleaner.Test
             {
                 return key != null ? key.GetValueNames().ToDictionary(name => name, name => key.GetValue(name)) : null;
             }
+        }
+
+        private static ReleaseVersion ParseRelease(string tag)
+        {
+            ReleaseVersion release;
+
+            Assert.IsTrue(ReleaseVersion.TryParse(tag, out release), tag);
+
+            return release;
         }
 
         /// <summary>Starts a test with an empty registry and without recorded calls or failures.</summary>
@@ -4411,6 +4793,19 @@ namespace WinMemoryCleaner.Test
             {
                 HostFakes.Record("WebResponse.Close");
                 _isClosed = true;
+            }
+        }
+
+        /// <summary>Counts what should run on the UI thread, and does not run it, because a shutdown would end the tests.</summary>
+        private sealed class StubSynchronizationContext : SynchronizationContext
+        {
+            private int _postCount;
+
+            public int PostCount { get { return Thread.VolatileRead(ref _postCount); } }
+
+            public override void Post(SendOrPostCallback d, object state)
+            {
+                Interlocked.Increment(ref _postCount);
             }
         }
 
