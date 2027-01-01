@@ -10,7 +10,7 @@ $issues = New-Object 'System.Collections.Generic.List[string]'
 
 $allowlistKinds = @('class', 'control-code', 'native', 'privilege', 'process', 'registry', 'start-site', 'url')
 $allowlistName = '.agents/security-allowlist.md'
-$allowlistStates = @('Allowed', 'Approved', 'Remove in 6D', 'Remove in Track 1', 'Staged for Track 1')
+$allowlistStates = @('Allowed', 'Remove in Track 1', 'Staged for Track 1')
 $csharpTokens = [regex]'(?<comment>//[^\r\n]*|/\*[\s\S]*?\*/)|(?<verbatim>(?:\$@|@\$?)"(?:[^"]|"")*")|(?<string>\$?"(?:\\.|[^"\\\r\n])*")|(?<char>''(?:\\.|[^''\\\r\n])+'')'
 
 # Programs to look for inside command lines. The program that a call names directly is checked even if it is missing here

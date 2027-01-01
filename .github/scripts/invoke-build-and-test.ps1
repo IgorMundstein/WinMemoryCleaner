@@ -58,7 +58,7 @@ function Assert-ShippedExe {
     }
 
     $allowed = foreach ($line in Get-Content -LiteralPath '.agents\security-allowlist.md' -Encoding UTF8) {
-        if ($line -cmatch '^\|\s*native\s*\|\s*`([^`]+)`\s*\|\s*(?:Allowed|Approved|Remove)\b') {
+        if ($line -cmatch '^\|\s*native\s*\|\s*`([^`]+)`\s*\|\s*(?:Allowed|Remove in Track 1)\b') {
             "native $($Matches[1])"
         }
     }
