@@ -406,7 +406,8 @@ namespace WinMemoryCleaner
                             return;
                         }
 
-                        switch (MainWindow.Visibility)
+                        // WPF also reports a minimized window as visible
+                        switch (MainWindow.WindowState == WindowState.Minimized ? Visibility.Hidden : MainWindow.Visibility)
                         {
                             case Visibility.Collapsed:
                             case Visibility.Hidden:
@@ -1020,9 +1021,9 @@ namespace WinMemoryCleaner
         /// <summary>Helper to Show, Activate, and Set Focus on the Main Window. Extracts complex UI logic to avoid duplication in the try-catch recovery block.</summary>
         private void ShowAndActivateMainWindow()
         {
-            MainWindow.WindowState = WindowState.Normal;
-
+            // While the window is hidden, WPF does not pass the new state to Windows, and it would stay minimized
             MainWindow.Show();
+            MainWindow.WindowState = WindowState.Normal;
             MainWindow.Activate();
             MainWindow.Focus();
 
