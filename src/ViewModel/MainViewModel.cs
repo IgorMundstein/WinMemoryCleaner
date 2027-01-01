@@ -36,6 +36,9 @@ namespace WinMemoryCleaner
         private string _selectedProcess;
         private ObservableCollection<ObservableItem<bool>> _trayIconItems;
 
+        /// <summary>How long a monitor waits after a failure. The tests shorten it.</summary>
+        internal static TimeSpan MonitorFailureDelay = TimeSpan.FromSeconds(5);
+
         public MainViewModel(IHotkeyService hotKeyService, IMemoryService memoryService, INotificationService notificationService, IOperatingSystem operatingSystemService)
             : base(notificationService, operatingSystemService)
         {
@@ -1787,7 +1790,7 @@ namespace WinMemoryCleaner
 
             try
             {
-                cancellationToken.WaitHandle.WaitOne(5000);
+                cancellationToken.WaitHandle.WaitOne(MonitorFailureDelay);
             }
             catch (ObjectDisposedException)
             {

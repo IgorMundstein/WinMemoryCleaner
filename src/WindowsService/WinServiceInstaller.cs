@@ -22,6 +22,9 @@ namespace WinMemoryCleaner
         /// <summary>Finds processes by name. The tests replace it, because WMC ends the processes that it finds.</summary>
         internal static Func<string, Process[]> GetProcessesByName = Process.GetProcessesByName;
 
+        /// <summary>How long to wait until Windows no longer lists a removed service. The tests shorten it.</summary>
+        internal static TimeSpan RemovalTimeout = TimeSpan.FromSeconds(1);
+
         public WinServiceInstaller()
         {
             _processInstaller = new ServiceProcessInstaller
@@ -183,7 +186,7 @@ namespace WinMemoryCleaner
             EndOtherProcesses();
 
             // Windows lists a removed service until the last program closes it, and for a few milliseconds after its process ends
-            if (!SpinWait.SpinUntil(() => !WinService.IsInstalled, TimeSpan.FromSeconds(1)))
+            if (!SpinWait.SpinUntil(() => !WinService.IsInstalled, RemovalTimeout))
             {
                 throw new InvalidOperationException("Another program still has the existing service open, so Windows cannot remove it yet. Close Services, Task Manager, and Process Explorer, and try again.");
             }

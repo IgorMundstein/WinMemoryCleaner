@@ -20,11 +20,13 @@ namespace WinMemoryCleaner.Test
         private const string HeldServiceText = "Another program still has the existing service open, so Windows cannot remove it yet. Close Services, Task Manager, and Process Explorer, and try again.";
 
         private string _originalPath;
+        private TimeSpan _originalRemovalTimeout;
 
         [SetUp]
         public void SetUp()
         {
             _originalPath = App.Path;
+            _originalRemovalTimeout = WinServiceInstaller.RemovalTimeout;
 
             // The logger only counts a failure that it wrote before. An Information event with the same ID makes it forget
             Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Service, "Test starts");
@@ -36,6 +38,7 @@ namespace WinMemoryCleaner.Test
         [TearDown]
         public void TearDown()
         {
+            WinServiceInstaller.RemovalTimeout = _originalRemovalTimeout;
             HostFakes.Reset();
             SetPath(_originalPath);
         }
@@ -55,6 +58,7 @@ namespace WinMemoryCleaner.Test
         {
             ServiceController.ListingsAfterRemoval = int.MaxValue;
             ServiceController.State = ServiceControllerStatus.Stopped;
+            WinServiceInstaller.RemovalTimeout = TimeSpan.Zero;
 
             AssertCommand(App.InstallService, 1, "Service not installed: " + HeldServiceText);
 
@@ -94,8 +98,11 @@ namespace WinMemoryCleaner.Test
         [Test]
         public void Uninstall_HeldService_NamesToolsToClose()
         {
+            Assert.AreEqual(TimeSpan.FromSeconds(1), WinServiceInstaller.RemovalTimeout);
+
             ServiceController.ListingsAfterRemoval = int.MaxValue;
             ServiceController.State = ServiceControllerStatus.Running;
+            WinServiceInstaller.RemovalTimeout = TimeSpan.Zero;
 
             AssertCommand(App.UninstallService, 1, "Service not removed: " + HeldServiceText);
 
