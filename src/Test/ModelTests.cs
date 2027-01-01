@@ -322,14 +322,18 @@ namespace WinMemoryCleaner.Test
                 Assert.IsTrue(text.Contains("Disk full"));
             }
 
-            [Test]
-            public void OperatingSystem_HasHotkeyManager_MatchesVistaOrGreater()
+            [TestCase(false)]
+            [TestCase(true)]
+            public void OperatingSystem_FeaturesSinceVista_MatchVistaOrGreater(bool isWindowsVistaOrGreater)
             {
-                var win10 = Mocker.CreateWindows10OS();
-                var xp = new OperatingSystem { IsWindowsVistaOrGreater = false, IsWindowsXpOrLess = true };
+                var operatingSystem = new OperatingSystem { IsWindowsVistaOrGreater = isWindowsVistaOrGreater };
 
-                Assert.IsTrue(win10.HasHotkeyManager);
-                Assert.IsFalse(xp.HasHotkeyManager);
+                Assert.AreEqual(isWindowsVistaOrGreater, operatingSystem.HasHotkeyManager);
+                Assert.AreEqual(isWindowsVistaOrGreater, operatingSystem.HasModifiedFileCache);
+                Assert.AreEqual(isWindowsVistaOrGreater, operatingSystem.HasModifiedPageList);
+                Assert.AreEqual(isWindowsVistaOrGreater, operatingSystem.HasStandbyList);
+                Assert.AreEqual(isWindowsVistaOrGreater, operatingSystem.HasSystemFileCache);
+                Assert.AreEqual(isWindowsVistaOrGreater, operatingSystem.HasWorkingSet);
             }
 
             [Test]

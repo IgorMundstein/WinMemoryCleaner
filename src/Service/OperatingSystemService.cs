@@ -22,9 +22,7 @@ namespace WinMemoryCleaner
                     IsWindows7OrGreater = version >= new Version(6, 1),
                     IsWindows8OrGreater = version >= new Version(6, 2),
                     IsWindows81OrGreater = version >= new Version(6, 3),
-                    IsWindowsVistaOrGreater = version >= new Version(6, 0),
-                    IsWindowsXpOrGreater = version >= new Version(5, 1),
-                    IsWindowsXpOrLess = version < new Version(6, 0)
+                    IsWindowsVistaOrGreater = version >= new Version(6, 0)
                 };
             });
         }

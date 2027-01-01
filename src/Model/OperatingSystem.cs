@@ -13,7 +13,7 @@ namespace WinMemoryCleaner
         public bool HasHotkeyManager { get { return IsWindowsVistaOrGreater; } }
 
         /// <summary>Gets a value indicating whether current operating system has modified file cache.</summary>
-        public bool HasModifiedFileCache { get { return IsWindowsXpOrGreater; } }
+        public bool HasModifiedFileCache { get { return IsWindowsVistaOrGreater; } }
 
         /// <summary>Gets a value indicating whether current operating system has modified page list.</summary>
         public bool HasModifiedPageList { get { return IsWindowsVistaOrGreater; } }
@@ -25,10 +25,10 @@ namespace WinMemoryCleaner
         public bool HasStandbyList { get { return IsWindowsVistaOrGreater; } }
 
         /// <summary>Gets a value indicating whether current operating system has system file cache.</summary>
-        public bool HasSystemFileCache { get { return IsWindowsXpOrGreater; } }
+        public bool HasSystemFileCache { get { return IsWindowsVistaOrGreater; } }
 
         /// <summary>Gets a value indicating whether current operating system has working set.</summary>
-        public bool HasWorkingSet { get { return IsWindowsXpOrGreater; } }
+        public bool HasWorkingSet { get { return IsWindowsVistaOrGreater; } }
 
         /// <summary>Gets or sets a value indicating whether the current operating system is Windows 7 or greater.</summary>
         public bool IsWindows7OrGreater { get; set; }
@@ -41,11 +41,5 @@ namespace WinMemoryCleaner
 
         /// <summary>Gets or sets a value indicating whether the current operating system is Windows Vista or greater.</summary>
         public bool IsWindowsVistaOrGreater { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether the current operating system is Windows XP or greater.</summary>
-        public bool IsWindowsXpOrGreater { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether the current operating system is Windows XP or below.</summary>
-        public bool IsWindowsXpOrLess { get; set; }
     }
 }

@@ -79,8 +79,7 @@ namespace WinMemoryCleaner.Test
                 IsWindows7OrGreater = true,
                 IsWindows8OrGreater = true,
                 IsWindows81OrGreater = true,
-                IsWindowsVistaOrGreater = true,
-                IsWindowsXpOrGreater = true
+                IsWindowsVistaOrGreater = true
             };
         }
 
@@ -93,8 +92,7 @@ namespace WinMemoryCleaner.Test
                 IsWindows7OrGreater = true,
                 IsWindows8OrGreater = false,
                 IsWindows81OrGreater = false,
-                IsWindowsVistaOrGreater = true,
-                IsWindowsXpOrGreater = true
+                IsWindowsVistaOrGreater = true
             };
         }
 
@@ -107,8 +105,7 @@ namespace WinMemoryCleaner.Test
                 IsWindows7OrGreater = false,
                 IsWindows8OrGreater = false,
                 IsWindows81OrGreater = false,
-                IsWindowsVistaOrGreater = true,
-                IsWindowsXpOrGreater = true
+                IsWindowsVistaOrGreater = true
             };
         }
 

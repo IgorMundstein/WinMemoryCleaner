@@ -114,9 +114,7 @@ namespace WinMemoryCleaner.Test
                     IsWindows7OrGreater = false,
                     IsWindows8OrGreater = false,
                     IsWindows81OrGreater = false,
-                    IsWindowsVistaOrGreater = false,
-                    IsWindowsXpOrGreater = false,
-                    IsWindowsXpOrLess = true
+                    IsWindowsVistaOrGreater = false
                 };
                 var service = new MemoryService(new StubOperatingSystemService(unsupportedOs));
                 var steps = new System.Collections.Generic.List<string>();
@@ -737,9 +735,7 @@ namespace WinMemoryCleaner.Test
                     IsWindows7OrGreater = true,
                     IsWindows8OrGreater = true,
                     IsWindows81OrGreater = true,
-                    IsWindowsVistaOrGreater = true,
-                    IsWindowsXpOrGreater = true,
-                    IsWindowsXpOrLess = false
+                    IsWindowsVistaOrGreater = true
                 };
             }
 
@@ -967,8 +963,7 @@ namespace WinMemoryCleaner.Test
                 var os = _operatingSystemService.OperatingSystem;
 
                 Assert.IsNotNull(os);
-                Assert.IsTrue(os.IsWindowsVistaOrGreater || os.IsWindowsXpOrLess);
-                Assert.AreNotEqual(os.IsWindowsVistaOrGreater, os.IsWindowsXpOrLess);
+                Assert.IsTrue(os.IsWindowsVistaOrGreater);
             }
 
             [Test]
