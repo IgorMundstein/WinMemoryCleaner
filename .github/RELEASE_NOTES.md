@@ -1,21 +1,36 @@
 - Added BETA indicator to the window title for pre-release builds
 - Added embedded Dark and Light JSON theme resources with safe fallback loading
+- Added exit codes and a printed result for optimizations, `/Install`, and `/Uninstall`, so that scripts can check them
+- Added fixed event IDs by topic, one event per optimization with its finished and failed memory areas, and the `/Debug` argument for more details
 - Added fork-safe localization validation in CI and updated translation request rules
 - Added localized two-paragraph hover tooltips for memory areas across all languages
 - Added separate Serbian (Cyrillic) and Serbian (Latin) localizations with fallback for legacy settings
 - Added support for Tamil language ([#216](https://github.com/IgorMundstein/WinMemoryCleaner/issues/216))
+- Changed command-line parsing: an unknown argument is now an error with exit code 1 instead of being ignored. This includes `/ProcessesWorkingSet` (now `/WorkingSet`) and `/SystemWorkingSet` (now `/SystemFileCache`) from version 2.x ([details](https://github.com/IgorMundstein/WinMemoryCleaner#unknown-arguments))
 - Changed default memory areas to a safer, balanced selection (Combined Page List, Registry Cache, Standby List low priority, System File Cache, and Working Set)
+- Changed service installation: `/Install` now refuses an `.exe` file or folder that can be changed without administrator rights ([how to fix it](https://github.com/IgorMundstein/WinMemoryCleaner#protected-folder))
 - Fixed auto-update check error on Windows 10 LTSC 2019 and when auto-update is disabled ([#174](https://github.com/IgorMundstein/WinMemoryCleaner/issues/174))
 - Fixed command-line memory optimization argument parsing and isolated silent runs from auto-update ([#185](https://github.com/IgorMundstein/WinMemoryCleaner/issues/185))
 - Fixed crash when reopening the window from the system tray in Parallels Coherence mode ([#175](https://github.com/IgorMundstein/WinMemoryCleaner/issues/175))
+- Fixed hotkey failing after sleep and sometimes being active while it was turned off
 - Fixed long-running hang/deadlock risk from GC.WaitForPendingFinalizers(), handle leaks, and Windows Service stop/uninstall edge cases
+- Fixed Modified File Cache sending two wrong commands to each drive
+- Fixed notifications showing a loss of free memory as released memory
+- Fixed repeated window errors going unnoticed: after three errors within a minute, WMC shows the error and closes
+- Fixed service installation and removal closing Process Explorer, Task Manager, and all management consoles (MMC)
+- Fixed several optimizations running one after another when they were started at the same time
 - Fixed single-instance activation when the app is hidden in the system tray or running in expanded mode ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213)) ([#214](https://github.com/IgorMundstein/WinMemoryCleaner/issues/214))
+- Fixed startup task being rewritten at every start, and missing administrator rights if the fallback method created it
 - Fixed system tray icon disappearing or failing to appear after Windows logon ([#193](https://github.com/IgorMundstein/WinMemoryCleaner/issues/193)) ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213))
 - Fixed tray notification deadlock, background monitor CPU spin, and UI freeze after optimization ([#183](https://github.com/IgorMundstein/WinMemoryCleaner/issues/183)) ([#190](https://github.com/IgorMundstein/WinMemoryCleaner/issues/190)) ([#192](https://github.com/IgorMundstein/WinMemoryCleaner/issues/192)) ([#211](https://github.com/IgorMundstein/WinMemoryCleaner/issues/211))
 - Fixed virtual memory percentage calculation when used and total memory use different units ([#200](https://github.com/IgorMundstein/WinMemoryCleaner/issues/200))
+- Fixed Windows Service ignoring changed settings until it was restarted
 - Fixed Windows Task Scheduler XML encoding mismatch for non-ASCII paths ([#179](https://github.com/IgorMundstein/WinMemoryCleaner/issues/179))
+- Improved auto-update safety: only TLS 1.2, only GitHub over HTTPS, at most 50 MB, and time limits for the version check and the download
 - Improved auto-update thread safety, version validation, and failure cleanup
 - Improved native NTSTATUS/privilege error reporting, Windows Service re-entrancy safety, and process handle disposal
+- Improved process trimming: WMC asks only for the rights it needs and never opens `lsass`
+- Improved security: Windows DLLs load only from System32 (Windows 7 and older need update KB2533623 for this), and Windows programs start by their full path
 - Removed support for Windows XP and Server 2003 (Windows Vista, Server 2008, or later is required)
 - Replaced Donation dialog with Support window across all localizations (most translations still use their word for "donate")
 - UI & Code enhancements

@@ -214,9 +214,43 @@ Run optimizations silently for scripting and automation. Use any combination of 
 {path}\WinMemoryCleaner.exe /ModifiedFileCache /StandbyList /WorkingSet
 ```
 
+#### Exit codes
+
+Since version 3.0.9, an optimization, `/Install`, and `/Uninstall` print their result and return an exit code that scripts can check:
+
+| Exit code | Meaning |
+| :---: | :--- |
+| `0` | Success. Memory areas that your version of Windows does not have are skipped. |
+| `1` | Failure, for example because a memory area was not optimized or an argument is unknown. |
+
+Command Prompt and PowerShell do not wait for a program with a window, such as WMC. To get the exit code, use one of these commands:
+
+**> Command Prompt:**
+
+```cmd
+start "" /wait "{path}\WinMemoryCleaner.exe" /SystemFileCache /WorkingSet
+echo %ERRORLEVEL%
+```
+
+**> PowerShell:**
+
+```powershell
+$wmc = Start-Process "{path}\WinMemoryCleaner.exe" "/SystemFileCache /WorkingSet" -Wait -PassThru
+$wmc.ExitCode
+```
+
+#### Unknown arguments
+
+Since version 3.0.9, an unknown argument, such as a typo, is an error. WMC prints it, writes [event 900](#-view-application-logs), and returns `1` without doing anything else. Earlier versions ignored it and could open the app instead.
+
+This also applies to two names from version 2.x. Replace them in your scripts:
+
+- `/ProcessesWorkingSet` is now `/WorkingSet`
+- `/SystemWorkingSet` is now `/SystemFileCache`
+
 ### ⚙️ Windows Service Mode
 
-For continuous, hands-off optimization, install the application as a background service. The installation will close some processes to install or uninstall the service without requiring a system restart, and log files will be generated along with the .exe file. Some application settings will be modified based on recommendations. You can still open the application (GUI) and configure it as desired. The service will utilize these settings.
+For continuous, hands-off optimization, install the application as a background service. You can still open the application (GUI) and change the settings. The service applies the changes within a minute.
 
 ✅ **Install Service:**
 ```cmd
@@ -227,6 +261,22 @@ For continuous, hands-off optimization, install the application as a background 
 ```cmd
 {path}\WinMemoryCleaner.exe /Uninstall
 ```
+
+#### Protected folder
+
+The service runs with full system rights. For your security, `/Install` refuses to continue if the `.exe` file or its folder can be changed without administrator rights. This is normal for your `Downloads` folder, and for Scoop and WinGet packages in your user folder.
+
+1. **Copy** `WinMemoryCleaner.exe` to a folder that only administrators can change, such as `C:\Program Files\WinMemoryCleaner`.
+2. Run `/Install` from that folder.
+
+Do not move the file, because a moved file keeps its old owner and permissions. If you already moved it, delete it and copy a new download to the folder. Resetting its permissions with `icacls` is not enough, because you would still own the file.
+
+#### What to expect
+
+- `/Install` turns on Auto Optimization every 24 hours and when free physical memory is below 10 percent, unless you have already set other values. It also selects the default memory areas, turns on Run on Low Priority, and turns off Run on Startup and Show Optimization Notifications.
+- If the service is already installed, `/Install` and `/Uninstall` also close an open WMC window, but no other program. If another program still uses the old service, the command fails and tells you what to close.
+- In scripts, check the [exit code](#exit-codes) instead of the printed text, because the .NET installer also prints its own text.
+- The .NET installer writes `WinMemoryCleaner.log` to the current folder and `WinMemoryCleaner.InstallState` next to the `.exe` file.
 
 ## 🔧 Troubleshooting
 
@@ -261,8 +311,8 @@ This is a common issue that persists with every new app version. I constantly su
   ```
 
 - If auto-update fails or you need a verified build, download the latest release from the **Download** section above or the Releases page and manually replace your existing `WinMemoryCleaner.exe`. Run the new file as administrator.
-- Long-term solution: please submit the app to Microsoft for malware analysis to reduce false positives: [submit for analysis](https://www.microsoft.com/en-us/wdsi/filesubmission)
-- Quick workaround: add an exclusion to your antivirus app allowlist or to [Windows Security](https://support.microsoft.com/en-us/windows/add-an-exclusion-to-windows-security-811816c0-4dfd-af4a-47e4-c301afe13b26)
+- Report the false positive: [check the digital signature](#how-to-verify-your-download) first, and then [submit the file to Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission) or to the vendor of your antivirus app. This helps all users, because the vendor corrects the detection.
+- Do not add an exclusion to your antivirus app. It would also hide real malware that uses the same file or folder.
 
 #### Verify & replace executable (safe replacement)
 
@@ -273,7 +323,7 @@ If you suspect the binary is corrupted, tampered, or the auto-update fails, foll
   1. Download the latest release from the **Download** section above or the Releases page on GitHub.
   2. Right-click the downloaded file → **Properties** → **Digital Signatures** and verify the signer and timestamp.
   3. Rename your current `WinMemoryCleaner.exe` to `WinMemoryCleaner.exe.bak` (backup).
-  4. Move the new `WinMemoryCleaner.exe` into place and run it as administrator.
+  4. Copy the new `WinMemoryCleaner.exe` into place (do not move it, because a moved file keeps its old permissions) and run it as administrator.
   5. If the new version works, delete the `.bak`. To roll back, restore the `.bak` file.
 
 - Advanced (recommended best practices):
@@ -353,7 +403,29 @@ All optimization activities and essential operations are logged to the Windows E
 2. Navigate to `Windows Logs > Application`
 3. Look for events with the source name **Windows Memory Cleaner**
 
-[![](./docs/assets/images/windows-event-log.png)](#-logs)
+[![](./docs/assets/images/windows-event-log.png)](#-view-application-logs)
+
+Since version 3.0.9, each event is one line of English JSON, and its ID shows the topic, so you can filter the log:
+
+| Event ID | Topic |
+| :---: | :--- |
+| `100` | Crashes |
+| `200` | Hotkey |
+| `300` | Languages |
+| `400` | Memory monitor, notifications, and tray icon |
+| `500` | Optimizations, with the memory areas that were finished and those that failed |
+| `600` | Recovery after sleep |
+| `700` | Windows service |
+| `800` | Settings |
+| `900` | Startup, unknown arguments, startup task, and Start Menu shortcut |
+| `1000` | Themes |
+| `1100` | Updates |
+
+**More details:** add `/Debug` to a command, or start the app with it. The additional technical details never go to the event log. To read them, use [DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) from Microsoft Sysinternals. In Console Mode, some of them appear in the console instead.
+
+```cmd
+{path}\WinMemoryCleaner.exe /Debug
+```
 
 ## 🛠️ Complementary Tools
 
@@ -402,7 +474,7 @@ One of the reasons for this **false alarm** is that the application adds entries
 That's a common issue that persists with every new app version. I constantly submit the executable to Microsoft. Usually, it takes up to 72 hours for Microsoft to remove the detection.
 It helps if more users [submit the app for malware analysis](https://www.microsoft.com/en-us/wdsi/filesubmission)
 
-Meanwhile, as a workaround, you can [add an exclusion to Windows Security](https://support.microsoft.com/en-us/windows/add-an-exclusion-to-windows-security-811816c0-4dfd-af4a-47e4-c301afe13b26)
+Please [check the digital signature](#how-to-verify-your-download) first, and do not add an exclusion while you wait. It would also hide real malware that uses the same file or folder.
 
 ## 🌐 Translation
 
