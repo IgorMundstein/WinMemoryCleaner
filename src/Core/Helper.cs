@@ -5,10 +5,13 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -28,9 +31,9 @@ namespace WinMemoryCleaner
                     return true;
                 }
             }
-            catch
+            catch (Exception e)
             {
-                Logger.Debug("Failed to delete file: " + path);
+                Logger.Debug(e, "Failed to delete file: " + path);
 
                 if (throwOnException)
                 {
@@ -196,6 +199,48 @@ namespace WinMemoryCleaner
             }
         }
 
+        private static bool IsTrustedAccount(IdentityReference account)
+        {
+            var sid = account as SecurityIdentifier;
+
+            return sid != null && (sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.Value == Constants.Win.Account.TrustedInstaller);
+        }
+
+        /// <summary>Checks if anyone except Administrators, SYSTEM, and TrustedInstaller can change a file or its folder. Such a file must not run with administrator rights.</summary>
+        /// <returns>Also true if the permissions cannot be read.</returns>
+        public static bool IsUserWritable(string path)
+        {
+            try
+            {
+                return IsUserWritable(File.GetAccessControl(path)) || IsUserWritable(Directory.GetAccessControl(Path.GetDirectoryName(path)));
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e, "Failed to read permissions: " + path);
+
+                return true;
+            }
+        }
+
+        internal static bool IsUserWritable(FileSystemSecurity security)
+        {
+            const FileSystemRights writeRights = FileSystemRights.ChangePermissions | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.TakeOwnership | FileSystemRights.Write;
+
+            // An owner can always change the permissions
+            if (!IsTrustedAccount(security.GetOwner(typeof(SecurityIdentifier))))
+            {
+                return true;
+            }
+
+            // Inherit-only entries, such as CREATOR OWNER in Program Files, give no rights to the folder itself
+            return security.GetAccessRules(true, true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .Any(rule => rule.AccessControlType == AccessControlType.Allow
+                    && (rule.FileSystemRights & writeRights) != 0
+                    && (rule.PropagationFlags & PropagationFlags.InheritOnly) == 0
+                    && !IsTrustedAccount(rule.IdentityReference));
+        }
+
         public static string NameOf<T>(Expression<Func<T>> expression)
         {
             if (expression == null)
@@ -266,12 +311,12 @@ namespace WinMemoryCleaner
                 }
                 else
                 {
-                    DeleteFile(shortcutPath);
+                    DeleteFile(shortcutPath, throwOnException: true);
                 }
             }
             catch (Exception e)
             {
-                Logger.Debug("Failed to " + (create ? "create" : "delete") + " Start Menu shortcut: " + e.GetMessage());
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Startup, create ? "Start Menu shortcut not created" : "Start Menu shortcut not deleted", new LogData { Stage = "Shortcut" }, e);
             }
         }
 

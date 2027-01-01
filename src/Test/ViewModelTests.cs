@@ -6,6 +6,7 @@ using NUnit.Framework;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
@@ -1001,6 +1002,11 @@ namespace WinMemoryCleaner.Test
             {
                 public ProcessStartInfo LastStartInfo { get; private set; }
 
+                public int RunCalls { get; private set; }
+
+                /// <summary>Gets or sets what Start throws, if anything.</summary>
+                public Exception StartError { get; set; }
+
                 public FakeOperatingSystemService(OperatingSystem os = null)
                 {
                     OperatingSystem = os ?? Mocker.CreateWindows10OS();
@@ -1011,7 +1017,18 @@ namespace WinMemoryCleaner.Test
                 public ProcessResult Run(ProcessStartInfo startInfo)
                 {
                     LastStartInfo = startInfo;
+                    RunCalls++;
                     return new ProcessResult { ExitCode = 0 };
+                }
+
+                public void Start(ProcessStartInfo startInfo)
+                {
+                    LastStartInfo = startInfo;
+
+                    if (StartError != null)
+                    {
+                        throw StartError;
+                    }
                 }
             }
 
@@ -1050,6 +1067,33 @@ namespace WinMemoryCleaner.Test
 
                     vm.InvokeNotify("Hello");
                     Assert.AreEqual("Hello", notification.LastNotificationMessage);
+                }
+            }
+
+            [Test]
+            public void Navigate_Link_DoesNotWait()
+            {
+                using (var notification = new FakeNotificationService())
+                {
+                    var os = new FakeOperatingSystemService();
+
+                    new TestableViewModel(notification, os).NavigateUriCommand.Execute(Constants.App.Repository.Uri);
+
+                    Assert.AreEqual(Constants.App.Repository.Uri.AbsoluteUri, os.LastStartInfo.FileName);
+                    Assert.AreEqual(0, os.RunCalls);
+                    Assert.IsNull(notification.LastNotificationMessage);
+                }
+            }
+
+            [Test]
+            public void Navigate_NoBrowser_ShowsMessage()
+            {
+                using (var notification = new FakeNotificationService())
+                {
+                    var os = new FakeOperatingSystemService { StartError = new Win32Exception(1155) }; // ERROR_NO_ASSOCIATION (winerror.h)
+
+                    Assert.DoesNotThrow(() => new TestableViewModel(notification, os).NavigateUriCommand.Execute(Constants.App.Repository.Uri));
+                    Assert.AreEqual(os.StartError.Message, notification.LastNotificationMessage);
                 }
             }
 

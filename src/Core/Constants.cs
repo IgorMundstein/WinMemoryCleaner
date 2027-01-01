@@ -19,7 +19,9 @@ namespace WinMemoryCleaner
             public const string KeyFile = "WinMemoryCleaner.snk";
             public const string License = "GPL-3.0";
             public const string LocalizationResourcePath = EmbeddedResourcePath + "Localization.";
+            public const int MaxWindowErrors = 3; // Per minute
             public const string Name = "WinMemoryCleaner";
+            public const int ProcessTimeout = 30; // Second
             public const string Shortcut = "Windows Memory Cleaner.lnk";
             public const string ThemesResourcePath = EmbeddedResourcePath + "Themes.";
             public const string Title = "Windows Memory Cleaner";
@@ -53,6 +55,12 @@ namespace WinMemoryCleaner
                 public const int Startup = 900;
                 public const int Theme = 1000;
                 public const int Update = 1100;
+            }
+
+            public static class ExitCode
+            {
+                public const int Failure = 1;
+                public const int Success = 0;
             }
 
             public static class Log
@@ -100,6 +108,11 @@ namespace WinMemoryCleaner
 
         public static class Win
         {
+            public static class Account
+            {
+                public const string TrustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"; // SECURITY_SERVICE_ID_BASE_RID, SECURITY_TRUSTED_INSTALLER_RID1 to RID5 (winnt.h)
+            }
+
             public static class Console
             {
                 public const int AttachParentProcess = -1; // ATTACH_PARENT_PROCESS

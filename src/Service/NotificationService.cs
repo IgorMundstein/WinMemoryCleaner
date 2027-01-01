@@ -525,7 +525,7 @@ namespace WinMemoryCleaner
                     }
                     catch (Exception ex)
                     {
-                        Logger.Debug(ex);
+                        Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Monitor, "Notification not shown", new LogData { Stage = "Notification" }, ex);
                     }
                 }
             });
@@ -704,7 +704,7 @@ namespace WinMemoryCleaner
                         }
                         catch (Exception ex)
                         {
-                            Logger.Debug(ex);
+                            Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Monitor, "Tray icon not updated", new LogData { Stage = "TrayIcon" }, ex);
                         }
                     }
                 }

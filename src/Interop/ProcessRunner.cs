@@ -4,12 +4,14 @@
 
 using System;
 using System.Diagnostics;
+using System.Globalization;
+using System.Threading;
 
 namespace WinMemoryCleaner
 {
     internal static class ProcessRunner
     {
-        /// <summary>Runs a process, waits until it ends, and returns its exit code and standard error.</summary>
+        /// <summary>Runs a process and returns its exit code and standard error. After the time limit, it reports a failure, but does not end the process.</summary>
         internal static ProcessResult Run(ProcessStartInfo startInfo)
         {
             if (startInfo == null)
@@ -17,40 +19,43 @@ namespace WinMemoryCleaner
                 throw new ArgumentNullException("startInfo");
             }
 
-            using (var process = Process.Start(startInfo))
+            var result = new ProcessResult { ExitCode = -1 };
+
+            // Reading the error text also waits until the process ends, so both need another thread
+            var thread = new Thread(() => RunToEnd(startInfo, result)) { IsBackground = true };
+
+            thread.Start();
+
+            return thread.Join(TimeSpan.FromSeconds(Constants.App.ProcessTimeout)) ? result : new ProcessResult
             {
-                if (process == null)
-                {
-                    return new ProcessResult
-                    {
-                        Error = null,
-                        ExitCode = -1
-                    };
-                }
+                Error = string.Format(CultureInfo.InvariantCulture, "The program did not end within {0} seconds.", Constants.App.ProcessTimeout),
+                ExitCode = -1
+            };
+        }
 
-                var exitCode = -1;
-                string error = null;
-
-                try
+        private static void RunToEnd(ProcessStartInfo startInfo, ProcessResult result)
+        {
+            try
+            {
+                using (var process = Process.Start(startInfo))
                 {
-                    if (process.StartInfo.RedirectStandardError)
+                    if (process == null)
                     {
-                        error = process.StandardError.ReadToEnd();
+                        return;
+                    }
+
+                    if (startInfo.RedirectStandardError)
+                    {
+                        result.Error = process.StandardError.ReadToEnd().Trim();
                     }
 
                     process.WaitForExit();
-                    exitCode = process.ExitCode;
+                    result.ExitCode = process.ExitCode;
                 }
-                catch (Exception e)
-                {
-                    error = e.GetMessage();
-                }
-
-                return new ProcessResult
-                {
-                    Error = error,
-                    ExitCode = exitCode
-                };
+            }
+            catch (Exception e)
+            {
+                result.Error = e.GetMessage();
             }
         }
 

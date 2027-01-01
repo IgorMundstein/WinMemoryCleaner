@@ -346,6 +346,7 @@ namespace WinMemoryCleaner.Test
                 Assert.IsFalse(isFinished);
                 CollectionAssert.AreEqual(new[] { 'C', 'E', 'F' }, service.FlushedDrives);
                 Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual("Memory partially optimized", written.Message);
                 Assert.IsFalse(written.Data.ContainsKey("Areas"));
                 CollectionAssert.AreEqual(new[] { "ModifiedFileCache D: Open 2", "ModifiedFileCache E: Flush 1117" }, GetFailures(written));
                 CollectionAssert.AreEqual(new[] { "Area", "Drive", "ElapsedMs", "Stage", "Win32Error" }, ((IEnumerable)written.Data["FailedAreas"]).Cast<Dictionary<string, object>>().First().Keys);
@@ -379,6 +380,7 @@ namespace WinMemoryCleaner.Test
 
                 Assert.IsFalse(isFinished);
                 Assert.AreEqual(EventLogEntryType.Error, written.Type);
+                Assert.AreEqual("Memory partially optimized", written.Message);
                 CollectionAssert.AreEqual(new[] { "ModifiedFileCache", "RegistryCache" }, (IEnumerable)written.Data["Areas"]);
                 CollectionAssert.AreEqual(new[] { 155 }, service.SystemInfoClassesCalled);
                 CollectionAssert.AreEqual(new[]
@@ -461,7 +463,7 @@ namespace WinMemoryCleaner.Test
                 Assert.IsFalse(isFinished);
                 Assert.AreEqual(500, written.Id);
                 Assert.AreEqual(EventLogEntryType.Warning, written.Type);
-                Assert.AreEqual("Memory optimized", written.Message);
+                Assert.AreEqual("Memory partially optimized", written.Message);
                 CollectionAssert.AreEqual(new[] { "CombinedPageList", "ModifiedFileCache", "RegistryCache", "SystemFileCache" }, (IEnumerable)written.Data["Areas"]);
                 CollectionAssert.AreEqual(new[] { "WorkingSet 0xC0000022 Apply 5", "ModifiedPageList 0xC0000022 Apply 5", "StandbyList 0xC0000022 Apply 5" }, GetFailures(written));
             }
@@ -742,7 +744,7 @@ namespace WinMemoryCleaner.Test
             }
 
             /// <summary>Plays the part of Windows. It changes nothing on this PC and records what the service asks for.</summary>
-            private sealed class TestableMemoryService : MemoryService
+            internal sealed class TestableMemoryService : MemoryService
             {
                 public TestableMemoryService(OperatingSystem os)
                     : base(new StubOperatingSystemService(os))
@@ -942,6 +944,10 @@ namespace WinMemoryCleaner.Test
                 {
                     return new ProcessResult { ExitCode = 0 };
                 }
+
+                public void Start(ProcessStartInfo startInfo)
+                {
+                }
             }
         }
 
@@ -999,6 +1005,17 @@ namespace WinMemoryCleaner.Test
                 {
                     ProcessRunner.Result = original;
                 }
+            }
+
+            [Test]
+            public void Start_WithValidCommand_DoesNotWait()
+            {
+                var startInfo = new ProcessStartInfo("cmd.exe", "/c exit 0");
+
+                _operatingSystemService.Start(startInfo);
+
+                CollectionAssert.Contains(HostFakes.GetCalls("ProcessRunner.Start"), new object[] { startInfo });
+                CollectionAssert.DoesNotContain(HostFakes.GetCalls("ProcessRunner.Run"), new object[] { startInfo });
             }
         }
 
@@ -1358,6 +1375,18 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Notify_IconFails_WritesWarning()
+            {
+                CheckIconWarning("Notification not shown", () => _notificationService.Notify("Test message"));
+            }
+
+            [Test]
+            public void Update_IconFails_WritesWarning()
+            {
+                CheckIconWarning("Tray icon not updated", () => _notificationService.Update(Mocker.CreateLowMemoryUsage()));
+            }
+
+            [Test]
             public void Update_WithMemoryUsageIconAllColorStatesAndTransparency_RendersIcons()
             {
                 var origShowMem = Settings.TrayIconShowMemoryUsage;
@@ -1397,6 +1426,26 @@ namespace WinMemoryCleaner.Test
                     Settings.TrayIconUseTransparentBackground = origTransparent;
                     Settings.ShowVirtualMemory = origShowVirtual;
                 }
+            }
+
+            /// <summary>Checks that a failure of the icon gives one warning, even if it comes again.</summary>
+            private void CheckIconWarning(string message, Action action)
+            {
+                // Makes the logger forget the same failure of another test, which it would only count
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Monitor, "Test starts");
+
+                var count = CoreTests.GetEvents(message).Count;
+
+                _notifyIcon.Error = new InvalidOperationException("icon error");
+
+                action();
+                action();
+
+                var written = CoreTests.GetEvents(message).Skip(count).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Monitor, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual("icon error", written.Data["ErrorMessage"]);
             }
 
             [Test]

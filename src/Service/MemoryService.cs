@@ -267,9 +267,10 @@ namespace WinMemoryCleaner
             var isFinished = data.FailedAreas.All(failure => failure.Stage == UnsupportedStage);
             var isFailed = data.FailedAreas.Any(failure => failure.Stage == PrivilegeStage) || (!isFinished && !isPartlyFinished);
             var level = isFailed ? Enums.Log.Levels.Error : data.FailedAreas.Any() ? Enums.Log.Levels.Warning : Enums.Log.Levels.Information;
+            var message = isFinished ? "Memory optimized" : isPartlyFinished ? "Memory partially optimized" : "Memory optimization failed";
 
             data.ElapsedMs = stopwatch.ElapsedMilliseconds;
-            Logger.Write(level, Constants.App.EventId.Optimize, isFailed ? "Memory optimization failed" : "Memory optimized", data, exception, "Optimize");
+            Logger.Write(level, Constants.App.EventId.Optimize, message, data, exception, "Optimize");
 
             return isFinished;
         }

@@ -13,5 +13,8 @@ namespace WinMemoryCleaner
         /// <summary>Runs a process using the provided <see cref="ProcessStartInfo" /> and returns the captured <see cref="ProcessResult" />.</summary>
         /// <returns>The result of the process execution.</returns>
         ProcessResult Run(ProcessStartInfo startInfo);
+
+        /// <summary>Starts a process without waiting until it ends.</summary>
+        void Start(ProcessStartInfo startInfo);
     }
 }

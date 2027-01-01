@@ -39,5 +39,11 @@ namespace WinMemoryCleaner
         {
             return ProcessRunner.Run(startInfo);
         }
+
+        /// <summary>Starts a process without waiting until it ends.</summary>
+        public void Start(ProcessStartInfo startInfo)
+        {
+            ProcessRunner.Start(startInfo);
+        }
     }
 }

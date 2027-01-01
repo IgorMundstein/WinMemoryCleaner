@@ -15,6 +15,8 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -156,6 +158,12 @@ namespace WinMemoryCleaner.Test
             public void App_VersionFormat_IsValid()
             {
                 Assert.AreEqual("{0}.{1}.{2}", Constants.App.VersionFormat);
+            }
+
+            [Test]
+            public void Windows_Account_TrustedInstaller_IsKnownToWindows()
+            {
+                Assert.AreEqual(@"NT SERVICE\TrustedInstaller", new SecurityIdentifier(Constants.Win.Account.TrustedInstaller).Translate(typeof(NTAccount)).Value);
             }
 
             [Test]
@@ -1338,6 +1346,31 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void DeleteFile_WhenFileIsInUse_LogsCause()
+            {
+                var isDeleted = true;
+
+                using (File.Create(_tempFilePath))
+                {
+                    try
+                    {
+                        Logger.Level = Enums.Log.Levels.Debug;
+
+                        var trace = LoggerTests.CaptureTrace(() => isDeleted = Helper.DeleteFile(_tempFilePath));
+
+                        StringAssert.Contains("\"ErrorType\":\"IOException\"", trace);
+                        StringAssert.Contains(Path.GetFileName(_tempFilePath), trace);
+                    }
+                    finally
+                    {
+                        Logger.Level = Enums.Log.Levels.Information;
+                    }
+                }
+
+                Assert.IsFalse(isDeleted);
+            }
+
+            [Test]
             public void Deserialize_WithValidJsonString_DeserializesCorrectly()
             {
                 var json = "{\"Name\":\"Test\",\"Value\":123}";
@@ -1387,6 +1420,77 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNotNull(isSupported);
             }
 
+            [TestCase(false, "O:SYG:SYD:(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;BU)(A;;0x1200a9;;;WD)", TestName = "IsUserWritable_OthersOnlyRead_ReturnsFalse")]
+            [TestCase(false, "O:BAG:SYD:(A;OICIIO;GA;;;CO)(A;OICIIO;FA;;;BU)(A;;0x1301bf;;;SY)(A;;0x1301bf;;;BA)", TestName = "IsUserWritable_InheritOnlyEntry_ReturnsFalse")]
+            [TestCase(false, "O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464G:SYD:(A;;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)", TestName = "IsUserWritable_TrustedInstaller_ReturnsFalse")]
+            [TestCase(false, "O:BAG:SYD:(D;;FA;;;BU)(A;;FA;;;BA)", TestName = "IsUserWritable_DenyEntry_ReturnsFalse")]
+            [TestCase(true, "O:BUG:SYD:(A;;FA;;;BA)", TestName = "IsUserWritable_OwnedByUser_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:(A;;0x2;;;BU)", TestName = "IsUserWritable_WriteData_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:(A;;0x4;;;WD)", TestName = "IsUserWritable_AppendData_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:(A;;0x40;;;AU)", TestName = "IsUserWritable_DeleteChild_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:(A;;0x10000;;;IU)", TestName = "IsUserWritable_Delete_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:(A;;0x40000;;;S-1-5-21-1-2-3-1001)", TestName = "IsUserWritable_ChangePermissions_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:(A;;0x80000;;;BU)", TestName = "IsUserWritable_TakeOwnership_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:(A;OICIID;0x1301bf;;;AU)", TestName = "IsUserWritable_InheritedEntry_ReturnsTrue")]
+            [TestCase(true, "O:BAG:SYD:NO_ACCESS_CONTROL", TestName = "IsUserWritable_NoPermissions_ReturnsTrue")]
+            public void IsUserWritable_Permissions_AreChecked(bool expected, string permissions)
+            {
+                var security = new DirectorySecurity();
+
+                security.SetSecurityDescriptorSddlForm(permissions);
+
+                Assert.AreEqual(expected, Helper.IsUserWritable(security));
+            }
+
+            [Test]
+            public void IsUserWritable_ProtectedFileInUserFolder_ReturnsTrue()
+            {
+                var security = new FileSecurity();
+
+                security.SetSecurityDescriptorSddlForm("O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)");
+                File.WriteAllText(_tempFilePath, "test content");
+                File.SetAccessControl(_tempFilePath, security);
+
+                Assert.IsFalse(Helper.IsUserWritable(File.GetAccessControl(_tempFilePath)));
+                Assert.IsTrue(Helper.IsUserWritable(_tempFilePath));
+            }
+
+            [Test]
+            public void IsUserWritable_RealFiles_AreChecked()
+            {
+                File.WriteAllText(_tempFilePath, "test content");
+
+                Assert.IsFalse(Helper.IsUserWritable(Path.Combine(Environment.SystemDirectory, "kernel32.dll")));
+                Assert.IsTrue(Helper.IsUserWritable(_tempFilePath));
+                Assert.IsTrue(Helper.IsUserWritable(_tempFilePath + ".missing"));
+            }
+
+            [Test]
+            public void IsUserWritable_UserFileInProtectedFolder_ReturnsTrue()
+            {
+                var fileSecurity = new FileSecurity();
+                var folder = Directory.CreateDirectory(_tempFilePath + ".folder");
+                var folderSecurity = new DirectorySecurity();
+                var path = Path.Combine(folder.FullName, "test.txt");
+
+                try
+                {
+                    fileSecurity.SetSecurityDescriptorSddlForm("O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;WD)");
+                    File.WriteAllText(path, "test content");
+                    File.SetAccessControl(path, fileSecurity);
+
+                    folderSecurity.SetSecurityDescriptorSddlForm("O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)");
+                    folder.SetAccessControl(folderSecurity);
+
+                    Assert.IsFalse(Helper.IsUserWritable(folder.GetAccessControl()));
+                    Assert.IsTrue(Helper.IsUserWritable(path));
+                }
+                finally
+                {
+                    folder.Delete(true);
+                }
+            }
+
             [Test]
             public void NameOf_WithNullExpression_ThrowsArgumentNullException()
             {
@@ -1430,6 +1534,35 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void StartMenuShortcut_NotCreated_WritesWarning()
+            {
+                var originalPath = App.Path;
+
+                try
+                {
+                    // No folder can have this name
+                    typeof(App).GetProperty("Path").SetValue(null, "|", null);
+
+                    CheckShortcutWarning("Start Menu shortcut not created", () => Helper.StartMenuShortcut(true));
+                }
+                finally
+                {
+                    typeof(App).GetProperty("Path").SetValue(null, originalPath, null);
+                }
+            }
+
+            [Test]
+            public void StartMenuShortcut_NotDeleted_WritesWarning()
+            {
+                _tempFilePath = Path.Combine(ShellInterop.ShortcutFolder, Constants.App.Shortcut);
+
+                using (File.Create(_tempFilePath))
+                {
+                    CheckShortcutWarning("Start Menu shortcut not deleted", () => Helper.StartMenuShortcut(false));
+                }
+            }
+
+            [Test]
             public void ToHexCode_WithMaxValues_ReturnsWhiteHexCode()
             {
                 var hexCode = Helper.ToHexCode(255, 255, 255);
@@ -1459,6 +1592,23 @@ namespace WinMemoryCleaner.Test
                 var hexCode = Helper.ToHexCode(0, 0, 0);
 
                 Assert.AreEqual("#000000", hexCode);
+            }
+
+            private static void CheckShortcutWarning(string message, Action action)
+            {
+                // Makes the logger forget the same failure of another test, which it would only count
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Startup, "Test starts");
+
+                var count = GetEvents(message).Count;
+
+                action();
+
+                var written = GetEvents(message).Skip(count).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Startup, written.Id);
+                Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+                Assert.AreEqual("Shortcut", written.Data["Stage"]);
+                Assert.IsTrue(written.Data.ContainsKey("ErrorType"));
             }
 
             [Test]
@@ -2410,7 +2560,7 @@ namespace WinMemoryCleaner.Test
             }
 
             /// <summary>Returns what the action writes to the console. The fake finds no console to attach to, so this one stands in.</summary>
-            private static string CaptureConsole(Action action)
+            internal static string CaptureConsole(Action action)
             {
                 var originalOutput = Console.Out;
                 var writer = typeof(Logger).GetField("_consoleWriter", BindingFlags.NonPublic | BindingFlags.Static);
@@ -2435,7 +2585,7 @@ namespace WinMemoryCleaner.Test
             }
 
             /// <summary>Returns what the action sends to OutputDebugString.</summary>
-            private static string CaptureTrace(Action action)
+            internal static string CaptureTrace(Action action)
             {
                 using (var writer = new StringWriter(CultureInfo.InvariantCulture))
                 using (var listener = new TextWriterTraceListener(writer))
@@ -3574,6 +3724,7 @@ namespace WinMemoryCleaner.Test
         {
             [TestCase("App", "")]
             [TestCase("App", "/3.0.9.0")]
+            [TestCase("CommandLine", "/+255")]
             [TestCase("CommandLine", "/Install")]
             [TestCase("CommandLine", "/Reset")]
             [TestCase("CommandLine", "/StandbyList")]
@@ -3670,6 +3821,21 @@ namespace WinMemoryCleaner.Test
                 }
 
                 CollectionAssert.AreEqual(new[] { "Windows Memory Cleaner", "Application" }, HostFakes.GetCalls("EventLog.CreateEventSource").Skip(created).Single());
+            }
+
+            [TestCase("+1")]
+            [TestCase("/+255")]
+            [TestCase("-255")]
+            [TestCase("/255")]
+            public void ParseStartupArguments_SignedNumber_IsRejected(string argument)
+            {
+                Enums.Memory.Areas areas;
+                List<string> notifications;
+
+                App.ParseStartupArguments(new[] { argument }, new Version(3, 0, 9, 0), out areas, out notifications);
+
+                Assert.AreEqual(Enums.Memory.Areas.None, areas);
+                Assert.AreEqual(argument, App.GetInvalidArgument(new[] { argument }));
             }
 
             [Test]

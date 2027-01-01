@@ -118,6 +118,9 @@ namespace WinMemoryCleaner
 
         public ContextMenuStrip ContextMenuStrip { get; set; }
 
+        /// <summary>Gets or sets what Text and ShowBalloonTip throw, if anything.</summary>
+        internal Exception Error { get; set; }
+
         public Icon Icon { get; set; }
 
         public string Text
@@ -128,6 +131,8 @@ namespace WinMemoryCleaner
             }
             set
             {
+                ThrowError();
+
                 // Same limit as the real icon
                 if (value != null && value.Length > 63)
                 {
@@ -155,6 +160,15 @@ namespace WinMemoryCleaner
         public void ShowBalloonTip(int timeout, string tipTitle, string tipText, ToolTipIcon tipIcon)
         {
             HostFakes.Record("NotifyIcon.ShowBalloonTip", timeout, tipTitle, tipText, tipIcon);
+            ThrowError();
+        }
+
+        private void ThrowError()
+        {
+            if (Error != null)
+            {
+                throw Error;
+            }
         }
     }
 

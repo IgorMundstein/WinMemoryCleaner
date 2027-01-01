@@ -52,7 +52,7 @@ namespace WinMemoryCleaner
 
         public event Action OnNavigateUriCommandCompleted;
 
-        /// <summary>Navigates the specified URI.</summary>
+        /// <summary>Opens a link without waiting for the browser.</summary>
         protected void Navigate(Uri uri)
         {
             if (uri == null)
@@ -60,11 +60,21 @@ namespace WinMemoryCleaner
                 return;
             }
 
-            OperatingSystemService.Run(new ProcessStartInfo
+            try
             {
-                FileName = uri.AbsoluteUri,
-                UseShellExecute = true
-            });
+                OperatingSystemService.Start(new ProcessStartInfo
+                {
+                    FileName = uri.AbsoluteUri,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e);
+                Notify(e.GetMessage());
+
+                return;
+            }
 
             if (OnNavigateUriCommandCompleted != null)
             {

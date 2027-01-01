@@ -14,20 +14,24 @@ using System.Security;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Threading;
+using System.Xml;
 
 namespace WinMemoryCleaner
 {
     public partial class App : IDisposable
     {
+        private bool _isExiting;
         private static bool _isRunning;
         private static Mutex _mutex;
         private static NotifyIcon _notifyIcon;
         private static readonly List<string> _notifications = new List<string>();
         private static readonly object _showHidelock = new object();
+        private readonly Queue<DateTime> _windowErrors = new Queue<DateTime>();
 
         /// <summary>Limits the DLL search to System32 before WPF starts. Otherwise, Windows looks for DLLs beside the exe first.</summary>
         static App()
@@ -88,7 +92,7 @@ namespace WinMemoryCleaner
             switch (ParseStartupArguments(args, null, out memoryAreas, out notifications))
             {
                 case Enums.StartupType.App:
-                    mode = Constants.App.Mode.App;
+                    mode = GetInvalidArgument(args) == null ? Constants.App.Mode.App : Constants.App.Mode.CommandLine;
                     break;
 
                 case Enums.StartupType.Service:
@@ -160,6 +164,31 @@ namespace WinMemoryCleaner
             }
         }
 
+        /// <summary>Exits. Tests replace it, because it ends the process.</summary>
+        protected virtual void ExitWithCode(int exitCode)
+        {
+            Shutdown(exitCode);
+        }
+
+        /// <summary>Shows the error and exits. Tests replace it, because it ends the process.</summary>
+        protected virtual void ExitWithError(Exception exception)
+        {
+            ShowDialog(exception);
+            Shutdown(Constants.App.ExitCode.Failure, true);
+        }
+
+        /// <summary>Returns the first unknown argument, or null. Every version number is valid, because updaters up to 3.0.8 also pass on the older version that they were started with.</summary>
+        internal static string GetInvalidArgument(string[] args)
+        {
+            Enums.Memory.Areas memoryAreas;
+            List<string> notifications;
+
+            return args == null ? null : args.FirstOrDefault(argument => !string.IsNullOrWhiteSpace(argument)
+                && !HasDebugSwitch(new[] { argument })
+                && !Regex.IsMatch(argument.Trim(' ', '"', '-', '/'), @"^[0-9]+(\.[0-9]+){2,3}$")
+                && ParseStartupArguments(new[] { argument }, null, out memoryAreas, out notifications) == Enums.StartupType.App);
+        }
+
         /// <summary>Checks if the arguments ask for debug lines in the log. The switch works together with all others.</summary>
         internal static bool HasDebugSwitch(string[] args)
         {
@@ -179,10 +208,7 @@ namespace WinMemoryCleaner
             Version = Helper.GetVersion();
 
             // Check if app is already running
-            bool createdNew;
-
-            _mutex = new Mutex(true, Constants.App.Id, out createdNew);
-            _isRunning = !createdNew;
+            _isRunning = IsAlreadyRunning(Constants.App.Id, Constants.App.Name, System.IO.Path.GetFileNameWithoutExtension(Path));
 
             // App Migration
             if (!_isRunning)
@@ -198,11 +224,116 @@ namespace WinMemoryCleaner
             SetPriority(Settings.RunOnPriority);
         }
 
+        internal static int InstallService()
+        {
+            return RunCommand(Constants.App.EventId.Service, "Install", "Service not installed", () =>
+            {
+                WinServiceInstaller.Install();
+
+                return "Service installed";
+            });
+        }
+
+        /// <summary>Checks if another WMC runs in this session. The mutex alone does not prove it, because any program can create one with this name.</summary>
+        internal static bool IsAlreadyRunning(string mutexName, params string[] processNames)
+        {
+            var exception = default(Exception);
+
+            try
+            {
+                bool createdNew;
+
+                _mutex = new Mutex(true, mutexName, out createdNew);
+
+                if (createdNew)
+                {
+                    return false;
+                }
+            }
+            catch (Exception e)
+            {
+                exception = e;
+            }
+
+            using (var currentProcess = Process.GetCurrentProcess())
+            {
+                var isRunning = Process.GetProcesses()
+                    .Where(process => process.Id != currentProcess.Id && process.SessionId == currentProcess.SessionId)
+                    .Any(process => processNames.Any(name => process.ProcessName.StartsWith(name, StringComparison.OrdinalIgnoreCase)));
+
+                if (exception != null)
+                {
+                    Logger.Write(isRunning ? Enums.Log.Levels.Warning : Enums.Log.Levels.Debug, Constants.App.EventId.Startup, isRunning ? "Another WMC instance is already running" : "Mutex not available", new LogData { Stage = "Mutex" }, exception);
+                }
+
+                return isRunning;
+            }
+        }
+
+        /// <summary>Adds an error and checks if there were too many within the last minute.</summary>
+        internal static bool IsErrorLimitReached(Queue<DateTime> errors, DateTime now)
+        {
+            errors.Enqueue(now);
+
+            while (now - errors.Peek() > TimeSpan.FromMinutes(1))
+            {
+                errors.Dequeue();
+            }
+
+            return errors.Count >= Constants.App.MaxWindowErrors;
+        }
+
+        /// <summary>Checks if the startup task runs this exe with the highest rights, without a time limit, and also on battery power. A task created by the fallback does not.</summary>
+        private static bool IsStartupTaskCurrent(string taskFile)
+        {
+            if (!File.Exists(taskFile))
+            {
+                return false;
+            }
+
+            try
+            {
+                var task = new XmlDocument { XmlResolver = null };
+
+                using (var reader = XmlReader.Create(taskFile, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+                {
+                    task.Load(reader);
+                }
+
+                Func<string, string> getText = name => task.GetElementsByTagName(name).Cast<XmlNode>().Select(node => node.InnerText).FirstOrDefault();
+                var command = getText("Command");
+
+                return command != null
+                    && command.Trim('"').Equals(Path, StringComparison.OrdinalIgnoreCase)
+                    && getText("DisallowStartIfOnBatteries") == "false"
+                    && getText("ExecutionTimeLimit") == "PT0S"
+                    && getText("RunLevel") == "HighestAvailable"
+                    && getText("StopIfGoingOnBatteries") == "false";
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e, "Failed to read the startup task");
+
+                return false;
+            }
+        }
+
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
             e.Handled = true;
 
-            Logger.Error(e.Exception);
+            var isLimitReached = !_isExiting && IsErrorLimitReached(_windowErrors, DateTime.UtcNow);
+
+            // The logger only counts a repeated failure, so the last one before the exit needs its own stage
+            Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Crash, isLimitReached ? "Too many window errors, WMC exits" : "Unhandled window error", new LogData { Stage = isLimitReached ? "Exit" : "Window" }, e.Exception);
+
+            if (isLimitReached)
+            {
+                // While the dialog is open, the window still works and can fail again
+                _isExiting = true;
+
+                ExitWithError(e.Exception);
+            }
         }
 
         /// <summary>Refreshes the app after sleep or hibernation.</summary>
@@ -249,7 +380,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception ex)
             {
-                Logger.Error("Error starting update process." + ex);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update not started", new LogData { Stage = "Launch" }, ex);
             }
         }
 
@@ -351,8 +482,8 @@ namespace WinMemoryCleaner
                     continue;
                 }
 
-                // Memory areas to optimize (reject arbitrary numeric values)
-                if (!char.IsDigit(argument[0]))
+                // Memory areas to optimize (reject arbitrary numeric values, also with a sign)
+                if (char.IsLetter(argument[0]))
                 {
                     Enums.Memory.Areas area;
 
@@ -393,7 +524,25 @@ namespace WinMemoryCleaner
             return startupType;
         }
 
+        /// <summary>Starts WMC. If an argument is unknown, WMC exits with an error before anything else happens.</summary>
         protected override void OnStartup(StartupEventArgs startupEvent)
+        {
+            var invalidArgument = startupEvent != null ? GetInvalidArgument(startupEvent.Args) : null;
+
+            if (invalidArgument != null)
+            {
+                Logger.EnableConsoleOutput();
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Startup, "Invalid argument: " + invalidArgument, new LogData { Stage = "Arguments" });
+                ExitWithCode(Constants.App.ExitCode.Failure);
+
+                return;
+            }
+
+            OnStartupCore(startupEvent);
+        }
+
+        /// <summary>Runs what the arguments ask for, or opens the window. Tests replace it.</summary>
+        protected virtual void OnStartupCore(StartupEventArgs startupEvent)
         {
             var startupType = Enums.StartupType.App;
 
@@ -442,7 +591,7 @@ namespace WinMemoryCleaner
                             }
                             finally
                             {
-                                Shutdown(true);
+                                Shutdown(force: true);
                             }
                         }
 
@@ -480,7 +629,7 @@ namespace WinMemoryCleaner
                         // Process notifications
                         foreach (var notification in _notifications)
                         {
-                            Logger.Information(notification);
+                            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Updated to version " + Version.ToString(3));
                             DependencyInjection.Resolve<INotificationService>().Notify(notification);
                         }
 
@@ -489,16 +638,15 @@ namespace WinMemoryCleaner
                         break;
 
                     case Enums.StartupType.Installation:
-                        WinServiceInstaller.Install();
-
-                        Shutdown();
+                        Shutdown(InstallService());
                         break;
 
                     case Enums.StartupType.Reset:
-                        try
-                        {
-                            Logger.EnableConsoleOutput();
+                        // Before the command, so that the console also shows if the settings cannot be saved
+                        Logger.EnableConsoleOutput();
 
+                        Shutdown(RunCommand(Constants.App.EventId.Settings, "Reset", "Settings not reset", () =>
+                        {
                             // Kill all other running instances of the application to prevent conflicts and infinite loops
                             var currentProcess = Process.GetCurrentProcess();
                             var processes = Process.GetProcessesByName(currentProcess.ProcessName).Where(p => p.Id != currentProcess.Id);
@@ -512,7 +660,7 @@ namespace WinMemoryCleaner
                                 }
                                 catch
                                 {
-                                    // ignorded
+                                    // ignored
                                 }
                             }
 
@@ -521,17 +669,8 @@ namespace WinMemoryCleaner
 
                             Settings.Save();
 
-                            Logger.Information(Localizer.String.ResetCommand);
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.Error(string.Format(Localizer.Culture, Localizer.String.ErrorResetCommand, ex.GetMessage()));
-                        }
-                        finally
-                        {
-                            Shutdown(true);
-                        }
-
+                            return "Settings reset";
+                        }), true);
                         break;
 
                     case Enums.StartupType.Service:
@@ -551,43 +690,40 @@ namespace WinMemoryCleaner
                         break;
 
                     case Enums.StartupType.Silent:
-                        DependencyInjection.Resolve<IMemoryService>().Optimize(Enums.Memory.Optimization.Reason.Manual, memoryAreas);
-
-                        Shutdown();
+                        Shutdown(OptimizeMemory(DependencyInjection.Resolve<IMemoryService>(), memoryAreas));
                         break;
 
                     case Enums.StartupType.Uninstallation:
-                        WinServiceInstaller.Uninstall();
-
-                        Shutdown();
+                        Shutdown(UninstallService());
                         break;
                 }
             }
             catch (Exception e)
             {
-                Logger.Error(e);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Startup, "Startup failed", new LogData { Stage = "Start" }, e);
 
                 if (startupType == Enums.StartupType.App)
                 {
-                    ShowDialog(e);
+                    ExitWithError(e);
                 }
 
-                Shutdown(true);
+                Shutdown(Constants.App.ExitCode.Failure, true);
             }
         }
 
         private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
         {
-            var exception = e.ExceptionObject as Exception;
+            var data = new LogData { ErrorMessage = Convert.ToString(e.ExceptionObject, CultureInfo.InvariantCulture), Stage = "Thread" };
 
-            if (exception != null)
-            {
-                Logger.Error(exception);
-            }
-            else if (e.ExceptionObject != null)
-            {
-                Logger.Error(e.ExceptionObject.ToString());
-            }
+            Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Crash, "Unhandled error, WMC exits", data, e.ExceptionObject as Exception);
+        }
+
+        internal static int OptimizeMemory(IMemoryService memoryService, Enums.Memory.Areas memoryAreas)
+        {
+            // The memory service writes the event, so the console must be attached first
+            Logger.EnableConsoleOutput();
+
+            return memoryService.Optimize(Enums.Memory.Optimization.Reason.Manual, memoryAreas) ? Constants.App.ExitCode.Success : Constants.App.ExitCode.Failure;
         }
 
         public static void ReleaseMemory()
@@ -612,14 +748,46 @@ namespace WinMemoryCleaner
             }
         }
 
-        public static void RunOnStartup(bool enable)
+        /// <summary>Runs a command, writes its result as one event, which the console also shows, and returns the exit code.</summary>
+        internal static int RunCommand(int eventId, string stage, string failureMessage, Func<string> command)
         {
             try
             {
-                var operatingSystemService = DependencyInjection.Resolve<IOperatingSystem>();
+                var message = command();
 
+                // Not earlier, because the .NET service installer also prints to the console
+                Logger.EnableConsoleOutput();
+                Logger.Write(Enums.Log.Levels.Information, eventId, message);
+
+                return Constants.App.ExitCode.Success;
+            }
+            catch (Exception e)
+            {
+                Logger.EnableConsoleOutput();
+                Logger.Write(Enums.Log.Levels.Error, eventId, failureMessage + ": " + e.GetMessage(), new LogData { Stage = stage }, e);
+
+                return Constants.App.ExitCode.Failure;
+            }
+        }
+
+        public static void RunOnStartup(bool enable)
+        {
+            RunOnStartup(enable, DependencyInjection.Resolve<IOperatingSystem>(), System.IO.Path.Combine(Environment.SystemDirectory, "Tasks", Constants.App.Title));
+        }
+
+        /// <summary>Creates or deletes the startup task, but only if that changes something.</summary>
+        internal static void RunOnStartup(bool enable, IOperatingSystem operatingSystemService, string taskFile)
+        {
+            try
+            {
                 if (enable)
                 {
+                    if (IsStartupTaskCurrent(taskFile))
+                    {
+                        return;
+                    }
+
+                    string error = null;
                     var isTaskCreated = false;
 
                     string tempXmlFile = null;
@@ -693,27 +861,14 @@ namespace WinMemoryCleaner
 
                         File.WriteAllText(tempXmlFile, taskXml, Encoding.Unicode);
 
-                        var createResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
-                        {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile),
-                            CreateNoWindow = true,
-                            UseShellExecute = false,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            RedirectStandardError = true
-                        });
+                        var createResult = RunSchtasks(operatingSystemService, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile);
 
-                        if (createResult.ExitCode == Constants.Win.SystemErrorCode.ErrorSuccess)
-                        {
-                            isTaskCreated = true;
-                        }
-                        else
-                        {
-                            Logger.Error(string.Format(Localizer.Culture, "XML task creation failed (will attempt fallback). Error: {0}", createResult.Error));
-                        }
+                        error = createResult.Error;
+                        isTaskCreated = createResult.ExitCode == Constants.Win.SystemErrorCode.ErrorSuccess;
                     }
                     catch (Exception ex)
                     {
-                        Logger.Error(string.Format(Localizer.Culture, "An exception occurred during XML task creation (will attempt fallback): {0}", ex.GetMessage()));
+                        error = ex.GetMessage();
                     }
                     finally
                     {
@@ -725,38 +880,51 @@ namespace WinMemoryCleaner
 
                     if (!isTaskCreated)
                     {
-                        Logger.Information("Attempting basic fallback method to create startup task.");
-
-                        var fallbackResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
-                        {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /SC ONLOGON /TN ""{0}"" /TR ""{1}"" /RU ""{2}""", Constants.App.Title, Path, Environment.UserName),
-                            CreateNoWindow = true,
-                            UseShellExecute = false,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            RedirectStandardError = true
-                        });
+                        // Without the inner quotes, Windows splits a path that contains a space
+                        var fallbackResult = RunSchtasks(operatingSystemService, @"/CREATE /F /SC ONLOGON /TN ""{0}"" /TR ""\""{1}\"""" /RU ""{2}"" /RL HIGHEST", Constants.App.Title, Path, Environment.UserName);
 
                         if (fallbackResult.ExitCode != Constants.Win.SystemErrorCode.ErrorSuccess)
                         {
-                            Logger.Error(string.Format(Localizer.Culture, "Fallback task creation also failed for '{0}'. Error: {1}", Constants.App.Title, fallbackResult.Error));
+                            Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Startup, "Startup task not created", new LogData { ErrorMessage = error + " " + fallbackResult.Error, Stage = "Task" });
+
+                            return;
                         }
+
+                        Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Startup, "Startup task created with the fallback method", new LogData { ErrorMessage = error, Stage = "Fallback" });
+                    }
+
+                    if (Helper.IsUserWritable(Path))
+                    {
+                        Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Startup, "Startup task runs a file that can be changed without administrator rights", new LogData { Stage = "Permissions" });
                     }
                 }
-                else
+                else if (File.Exists(taskFile))
                 {
-                    operatingSystemService.Run(new ProcessStartInfo("schtasks")
+                    var deleteResult = RunSchtasks(operatingSystemService, @"/DELETE /F /TN ""{0}""", Constants.App.Title);
+
+                    if (deleteResult.ExitCode != Constants.Win.SystemErrorCode.ErrorSuccess)
                     {
-                        Arguments = string.Format(CultureInfo.InvariantCulture, @"/DELETE /F /TN ""{0}""", Constants.App.Title),
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    });
+                        Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Startup, "Startup task not deleted", new LogData { ErrorMessage = deleteResult.Error, Stage = "Delete" });
+                    }
                 }
             }
             catch (Exception e)
             {
-                Logger.Error(string.Format(Localizer.Culture, "An error occurred while managing the scheduled task for app startup. Error: {0}", e.GetMessage()));
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Startup, "Startup task not changed", new LogData { Stage = "Task" }, e);
             }
+        }
+
+        private static ProcessResult RunSchtasks(IOperatingSystem operatingSystemService, string arguments, params object[] values)
+        {
+            return operatingSystemService.Run(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
+            {
+                Arguments = string.Format(CultureInfo.InvariantCulture, arguments, values),
+                CreateNoWindow = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden,
+                WorkingDirectory = Environment.SystemDirectory
+            });
         }
 
         public static void SetPriority(Enums.Priority priority)
@@ -881,13 +1049,13 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>Initiates the termination of the application lifecycle. Attempts a graceful shutdown via the current application instance first; if that fails or is bypassed, enforces an immediate process exit.</summary>
-        public static void Shutdown(bool force = false)
+        public static void Shutdown(int exitCode = Constants.App.ExitCode.Success, bool force = false)
         {
             if (!force && Current != null)
             {
                 try
                 {
-                    Current.Shutdown();
+                    Current.Shutdown(exitCode);
                     return;
                 }
                 catch
@@ -895,7 +1063,19 @@ namespace WinMemoryCleaner
                 }
             }
 
-            Environment.Exit(Constants.Win.SystemErrorCode.ErrorSuccess);
+            Environment.Exit(exitCode);
+        }
+
+        internal static int UninstallService()
+        {
+            return RunCommand(Constants.App.EventId.Service, "Uninstall", "Service not removed", () =>
+            {
+                var isInstalled = WinService.IsInstalled;
+
+                WinServiceInstaller.Uninstall();
+
+                return isInstalled ? "Service removed" : "No service to remove";
+            });
         }
     }
 }
