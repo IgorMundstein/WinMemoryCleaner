@@ -313,6 +313,12 @@ namespace WinMemoryCleaner
         /// <summary>Creates or deletes the Start Menu shortcut based on the specified flag.</summary>
         public static void StartMenuShortcut(bool create)
         {
+            // Windows or a cleanup program can delete a temporary copy at any time
+            if (create && UpdateInstaller.IsTemporaryCopy(App.Path))
+            {
+                return;
+            }
+
             try
             {
                 var shortcutPath = Path.Combine(ShellInterop.ShortcutFolder, Constants.App.Shortcut);

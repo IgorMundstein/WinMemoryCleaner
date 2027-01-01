@@ -66,5 +66,14 @@ namespace WinMemoryCleaner
             {
             }
         }
+
+        /// <summary>Starts a process, and returns whether it still runs after this time. If it ends earlier, this method returns at once.</summary>
+        internal static bool StartAndWatch(ProcessStartInfo startInfo, TimeSpan time)
+        {
+            using (var process = Process.Start(startInfo))
+            {
+                return process != null && !process.WaitForExit((int)time.TotalMilliseconds);
+            }
+        }
     }
 }

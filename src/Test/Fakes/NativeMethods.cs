@@ -14,6 +14,9 @@ namespace WinMemoryCleaner
     /// <summary>Replaces Interop/NativeMethods.cs in the Test build. It has only the functions that WMC calls, and those that need administrator rights fail.</summary>
     internal static class NativeMethods
     {
+        /// <summary>What runs while WinVerifyTrust checks a file, if anything. A test that changes it must restore it.</summary>
+        internal static Action DuringWinVerifyTrust;
+
         /// <summary>The Win32 code that RegisterHotKey fails with on this thread, or 0. A test that changes it must restore it.</summary>
         [ThreadStatic]
         internal static int RegisterHotKeyError;
@@ -220,6 +223,11 @@ namespace WinMemoryCleaner
             var isVerification = pWVTData.StateAction == Constants.Win.Trust.StateActionVerify;
 
             pWVTData.StateData = isVerification ? new IntPtr(1) : IntPtr.Zero;
+
+            if (DuringWinVerifyTrust != null)
+            {
+                DuringWinVerifyTrust();
+            }
 
             return isVerification ? WinVerifyTrustResult : 0;
         }
