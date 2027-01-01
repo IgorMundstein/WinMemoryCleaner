@@ -31,13 +31,13 @@ Enforce pipeline safety, SignPath authenticity guarantees, security hygiene, and
 
 ## Security and Anti-Malware Guardrails
 - Never commit secrets, API keys, or unsigned release artifacts into the repository.
-- Never weaken `permissions:` blocks, disable `codeql.yml` / `analyze-dependencies.yml` / `dependency-submission.yml`, or bypass SignPath code-signing verification.
+- Never weaken `permissions:` blocks, disable `codeql.yml` / `analyze-dependencies.yml`, or bypass SignPath code-signing verification.
 - Pin third-party GitHub Actions to commit SHAs or verified major tags consistent with repository policy and `dependabot.yml`.
 - Preserve CodeQL manual MSBuild steps in `codeql.yml` so static analysis never falls into an empty-build failure.
 - Preserve deterministic, reproducible, SignPath-signed release pipelines so `virus-total.yml`, `hybrid-analysis.yml`, `microsoft-security-intelligence.yml`, and `microsoft-security-response-center.yml` remain verifiable and clean of tampering or false positives.
 
 ## Workflow Inventory
-- Build and Security Analysis: `analyze-dependencies.yml`, `ci.yml`, `codeql.yml`, `dependency-submission.yml`, `validate-repository.yml`
+- Build and Security Analysis: `analyze-dependencies.yml`, `ci.yml`, `codeql.yml`, `validate-repository.yml`
 - Documentation and Automation: `auto-approve.yml`, `github-pages.yml`, `sync-docs-to-develop.yml`
 - Malware Scanner Submissions: `hybrid-analysis.yml`, `microsoft-security-intelligence.yml`, `microsoft-security-response-center.yml`, `virus-total.yml`
 - Packaging and Verification: `chocolatey.yml`, `verify-and-test-packages.yml`, `winget.yml`
