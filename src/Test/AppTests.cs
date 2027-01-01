@@ -92,11 +92,13 @@ namespace WinMemoryCleaner.Test
         }
 
         [Test]
-        public void InstallService_Always_PrintsOneLineAndReturnsZero()
+        public void InstallService_ProtectedFolder_PrintsOneLineAndReturnsZero()
         {
             var exitCode = -1;
             var installed = HostFakes.GetCalls("ManagedInstallerClass.InstallHelper").Count;
             var text = string.Empty;
+
+            SetProperty("Path", Path.Combine(Environment.SystemDirectory, "kernel32.dll"));
 
             var written = GetEvents(() => text = CoreTests.LoggerTests.CaptureConsole(() => exitCode = App.InstallService())).Single();
 

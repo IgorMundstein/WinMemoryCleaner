@@ -22,6 +22,15 @@ namespace WinMemoryCleaner.Test
     {
         private static readonly List<KeyValuePair<string, object[]>> _calls = new List<KeyValuePair<string, object[]>>();
 
+        /// <summary>Returns the names of all calls, oldest first.</summary>
+        internal static IList<string> GetCallNames()
+        {
+            lock (_calls)
+            {
+                return _calls.Select(call => call.Key).ToList();
+            }
+        }
+
         /// <summary>Returns the arguments of every call with this name, oldest first.</summary>
         internal static IList<object[]> GetCalls(string name)
         {
@@ -29,6 +38,14 @@ namespace WinMemoryCleaner.Test
             {
                 return _calls.Where(call => call.Key == name).Select(call => call.Value).ToList();
             }
+        }
+
+        /// <summary>Finds nothing, because WMC ends the processes that it finds.</summary>
+        private static Process[] GetProcessesByName(string name)
+        {
+            Record("Process.GetProcessesByName", name);
+
+            return new Process[0];
         }
 
         internal static void Record(string name, params object[] arguments)
@@ -51,6 +68,10 @@ namespace WinMemoryCleaner.Test
             ProcessRunner.Result = new ProcessResult();
             RegistryKey.DeleteAll();
             RegistryKey.DeniedPath = null;
+            ServiceController.IsRemoved = false;
+            ServiceController.ListingsAfterRemoval = 0;
+            ServiceController.State = null;
+            WinServiceInstaller.GetProcessesByName = GetProcessesByName;
         }
     }
 }
@@ -107,6 +128,8 @@ namespace WinMemoryCleaner
         internal static void InstallHelper(string[] args)
         {
             HostFakes.Record("ManagedInstallerClass.InstallHelper", (object)args);
+
+            ServiceController.IsRemoved = args.Contains("/Uninstall");
         }
     }
 
@@ -360,16 +383,30 @@ namespace WinMemoryCleaner
 
     internal sealed class ServiceController : IDisposable
     {
+        /// <summary>Whether the last command of the .NET installer was a removal.</summary>
+        internal static bool IsRemoved;
+
+        /// <summary>How many more times Windows lists the WMC service after its removal. A test that changes it must restore it.</summary>
+        internal static int ListingsAfterRemoval;
+
+        /// <summary>The state of the WMC service, or null if it is not installed. A test that changes it must restore it.</summary>
+        internal static ServiceControllerStatus? State;
+
         internal ServiceController(string name)
         {
             ServiceName = name;
+        }
+
+        internal bool CanStop
+        {
+            get { return Status == ServiceControllerStatus.Running; }
         }
 
         internal string ServiceName { get; private set; }
 
         internal ServiceControllerStatus Status
         {
-            get { return ServiceControllerStatus.Stopped; }
+            get { return State ?? ServiceControllerStatus.Stopped; }
         }
 
         public void Dispose()
@@ -378,8 +415,14 @@ namespace WinMemoryCleaner
 
         internal static ServiceController[] GetServices()
         {
-            // If WMC were in this list, WinServiceInstaller.Uninstall would end real programs
-            return new ServiceController[0];
+            if (IsRemoved && ListingsAfterRemoval-- <= 0)
+            {
+                State = null;
+            }
+
+            var names = State != null ? new[] { "EventLog", Constants.App.Name } : new[] { "EventLog" };
+
+            return names.Select(name => new ServiceController(name)).ToArray();
         }
 
         internal void Refresh()
@@ -390,6 +433,22 @@ namespace WinMemoryCleaner
         internal void Start()
         {
             HostFakes.Record("ServiceController.Start", ServiceName);
+        }
+
+        internal void Stop()
+        {
+            HostFakes.Record("ServiceController.Stop", ServiceName);
+            State = ServiceControllerStatus.Stopped;
+        }
+
+        internal void WaitForStatus(ServiceControllerStatus desiredStatus, TimeSpan timeout)
+        {
+            HostFakes.Record("ServiceController.WaitForStatus", ServiceName, desiredStatus, timeout);
+
+            if (Status != desiredStatus)
+            {
+                throw new System.ServiceProcess.TimeoutException("Time out has expired and the operation has not been completed.");
+            }
         }
     }
 

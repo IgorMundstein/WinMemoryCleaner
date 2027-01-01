@@ -274,6 +274,8 @@
     <Compile Include="Test\ServiceTests.cs" />
     <Compile Include="Test\TestCleanup.cs" />
     <Compile Include="Test\ViewModelTests.cs" />
+    <Compile Include="Test\WinServiceInstallerTests.cs" />
+    <Compile Include="Test\WinServiceTests.cs" />
     <Reference Include="nunit.framework, Version=2.6.4.14350, Culture=neutral, PublicKeyToken=96d09a1eb7f44a77, processorArchitecture=MSIL">
       <HintPath>packages\NUnit.2.6.4\lib\nunit.framework.dll</HintPath>
     </Reference>

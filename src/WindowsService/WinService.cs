@@ -27,6 +27,7 @@ namespace WinMemoryCleaner
             _memoryService = DependencyInjection.Resolve<IMemoryService>();
 
             // Service settings
+            AutoLog = false;
             CanPauseAndContinue = false;
             ServiceName = Constants.App.Name;
 
@@ -120,13 +121,22 @@ namespace WinMemoryCleaner
         /// <summary>Method specifies what code to execute each time a service is started. Here it configures parameters for the timer</summary>
         protected override void OnStart(string[] args)
         {
+            if (App.HasDebugSwitch(args))
+            {
+                Logger.Level = Enums.Log.Levels.Debug;
+            }
+
             _timer.Start();
+
+            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Service, "Service started");
         }
 
         /// <summary>Method specifies what code to execute each time a service is stopped. Here it configures parameters for the timer</summary>
         protected override void OnStop()
         {
             _timer.Stop();
+
+            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Service, "Service stopped");
         }
 
         /// <summary>Method specifies what code to execute each time a timer's interval is up</summary>
@@ -139,6 +149,9 @@ namespace WinMemoryCleaner
 
             try
             {
+                // The window may have changed the settings
+                Settings.Load();
+
                 // App priority
                 App.SetPriority(Settings.RunOnPriority);
 
@@ -168,7 +181,7 @@ namespace WinMemoryCleaner
             }
             catch (Exception ex)
             {
-                Logger.Error(ex);
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Service, "Automatic optimization failed", new LogData { Stage = "Timer" }, ex);
             }
             finally
             {

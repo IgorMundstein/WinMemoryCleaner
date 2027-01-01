@@ -7,9 +7,9 @@ using System.Collections;
 using System.ComponentModel;
 using System.Configuration.Install;
 using System.Diagnostics;
-using System.Linq;
 using System.Reflection;
 using System.ServiceProcess;
+using System.Threading;
 
 namespace WinMemoryCleaner
 {
@@ -18,6 +18,9 @@ namespace WinMemoryCleaner
     {
         private readonly ServiceInstaller _serviceInstaller;
         private readonly ServiceProcessInstaller _processInstaller;
+
+        /// <summary>Finds processes by name. The tests replace it, because WMC ends the processes that it finds.</summary>
+        internal static Func<string, Process[]> GetProcessesByName = Process.GetProcessesByName;
 
         public WinServiceInstaller()
         {
@@ -39,8 +42,54 @@ namespace WinMemoryCleaner
             Installers.Add(_serviceInstaller);
         }
 
+        /// <summary>Ends all other WMC processes, such as a service that does not stop.</summary>
+        private static void EndOtherProcesses()
+        {
+            int currentProcessId;
+            var error = default(Exception);
+            var failures = 0;
+
+            using (var currentProcess = Process.GetCurrentProcess())
+            {
+                currentProcessId = currentProcess.Id;
+            }
+
+            foreach (var process in GetProcessesByName(Constants.App.Name))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.Id != currentProcessId)
+                        {
+                            process.Kill();
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // It has already ended
+                    }
+                    catch (Exception e)
+                    {
+                        error = e;
+                        failures++;
+                    }
+                }
+            }
+
+            if (failures > 0)
+            {
+                Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Service, "WMC processes not closed: " + failures, new LogData { Stage = "Close" }, error);
+            }
+        }
+
         public static void Install()
         {
+            if (Helper.IsUserWritable(App.Path))
+            {
+                throw new InvalidOperationException(@"The .exe file or its folder can be changed without administrator rights, but the service would run it with full rights. Copy the file (do not move it) to a folder that only administrators can change, such as C:\Program Files\WinMemoryCleaner, and run /Install from there. If the file is already there, delete it and copy it again.");
+            }
+
             Uninstall();
 
             ManagedInstallerClass.InstallHelper(new[]
@@ -94,73 +143,49 @@ namespace WinMemoryCleaner
             base.OnBeforeUninstall(savedState);
         }
 
+        private static void StopService()
+        {
+            try
+            {
+                using (var service = new ServiceController(Constants.App.Name))
+                {
+                    if (service.CanStop)
+                    {
+                        service.Stop();
+                    }
+
+                    service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(Constants.App.ProcessTimeout));
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Service, "Service not stopped", new LogData { Stage = "Stop" }, e);
+            }
+        }
+
         public static void Uninstall()
         {
-            if (WinService.IsInstalled)
+            if (!WinService.IsInstalled)
             {
-                var processesToKill = new[] { "mmc", "procexp", "procexp64", "taskmgr" };
-                var processes = Process.GetProcesses();
+                return;
+            }
 
-                foreach (var process in processes)
-                {
-                    if (process == null)
-                    {
-                        continue;
-                    }
+            StopService();
 
-                    using (process)
-                    {
-                        try
-                        {
-                            if (processesToKill.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase))
-                            {
-                                process.Kill();
-                            }
-                        }
-                        catch
-                        {
-                        }
-                    }
-                }
+            ManagedInstallerClass.InstallHelper(new[]
+            {
+                "/Uninstall",
+                "/LogFile=" + Constants.App.Name + ".log",
+                "/LogToConsole=true",
+                Assembly.GetExecutingAssembly().Location
+            });
 
-                ManagedInstallerClass.InstallHelper(new[]
-                {
-                    "/Uninstall",
-                    "/LogFile=" + Constants.App.Name + ".log",
-                    "/LogToConsole=true",
-                    Assembly.GetExecutingAssembly().Location
-                });
+            EndOtherProcesses();
 
-                int currentProcessId;
-
-                using (var currentProcess = Process.GetCurrentProcess())
-                {
-                    currentProcessId = currentProcess.Id;
-                }
-
-                processes = Process.GetProcessesByName(Constants.App.Name);
-
-                foreach (var process in processes)
-                {
-                    if (process == null)
-                    {
-                        continue;
-                    }
-
-                    using (process)
-                    {
-                        try
-                        {
-                            if (process.Id != currentProcessId)
-                            {
-                                process.Kill();
-                            }
-                        }
-                        catch
-                        {
-                        }
-                    }
-                }
+            // Windows lists a removed service until the last program closes it, and for a few milliseconds after its process ends
+            if (!SpinWait.SpinUntil(() => !WinService.IsInstalled, TimeSpan.FromSeconds(1)))
+            {
+                throw new InvalidOperationException("Another program still has the existing service open, so Windows cannot remove it yet. Close Services, Task Manager, and Process Explorer, and try again.");
             }
         }
     }
