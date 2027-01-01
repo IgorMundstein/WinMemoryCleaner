@@ -121,7 +121,7 @@ The application provides quick access and information directly from the system t
   - Optimize
   - Exit
 
-- **Notification**: If enabled, a successful optimization shows what triggered it and how much available memory changed between the start and end of the run. A negative value means less memory was available afterward. If WMC could not optimize all selected memory areas, it shows a warning instead.
+- **Notification**: If enabled, the notification shows what triggered the optimization and how much available memory changed during the run. A negative value means less memory was available afterward. If WMC could not optimize all selected memory areas, the same details appear with a warning.
 
   [![](./docs/assets/images/notification.png)](#-system-tray-notification-area)
 

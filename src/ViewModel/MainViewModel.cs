@@ -1505,14 +1505,9 @@ namespace WinMemoryCleaner
                         return;
                     }
 
-                    if (!completed)
-                    {
-                        Notify(Localizer.String.MemoryOptimizationIncomplete, icon: Enums.Icon.Notification.Warning);
-                        return;
-                    }
-
+                    var headline = completed ? Localizer.String.MemoryOptimized : Localizer.String.MemoryOptimizationIncomplete;
                     var physicalReleased = GetReleasedMemory(before.Physical.Free.Bytes, after.Physical.Free.Bytes);
-                    var message = string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}", Environment.NewLine, Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value);
+                    var message = string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}", Environment.NewLine, headline.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value);
 
                     if (Settings.ShowVirtualMemory)
                     {
@@ -1520,7 +1515,7 @@ namespace WinMemoryCleaner
                         message += string.Format(Localizer.Culture, "{0}{1}: {2:0.#} {3}", Environment.NewLine, Localizer.String.VirtualMemory, virtualReleased.Key, virtualReleased.Value);
                     }
 
-                    Notify(message);
+                    Notify(message, icon: completed ? Enums.Icon.Notification.None : Enums.Icon.Notification.Warning);
                 }
                 finally
                 {

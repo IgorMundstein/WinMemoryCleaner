@@ -225,7 +225,7 @@ namespace WinMemoryCleaner
                 }
 
                 var english = ReadResource(new Language(new CultureInfo(Constants.Win.Locale.Name.English)));
-                var localization = ReadObject(stream, language, english);
+                var localization = ReadObject(stream, language);
 
                 var wrongPlaceholders = typeof(Localization)
                     .GetProperties()
@@ -242,7 +242,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        private static Localization ReadObject(Stream stream, Language language, Localization english = null)
+        private static Localization ReadObject(Stream stream, Language language)
         {
             Localization localization;
 
@@ -258,13 +258,6 @@ namespace WinMemoryCleaner
             catch (Exception e)
             {
                 throw new InvalidDataException(string.Format(Culture, "The {0} language file is missing or invalid.", language.EnglishName), e);
-            }
-
-            // Keep otherwise complete local translations made before this warning was added.
-            if (english != null && localization != null && localization.MemoryOptimizationIncomplete == null)
-            {
-                var fallback = Assembly.GetExecutingAssembly().GetManifestResourceInfo(GetResourceName(language)) == null ? english : ReadResource(language);
-                localization.MemoryOptimizationIncomplete = fallback.MemoryOptimizationIncomplete;
             }
 
             var missingValues = typeof(Localization)

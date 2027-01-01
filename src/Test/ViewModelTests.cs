@@ -1422,18 +1422,21 @@ namespace WinMemoryCleaner.Test
                     StringAssert.Contains(Localizer.String.PhysicalMemory + ": 512 MB", notification.LastNotificationMessage);
                     StringAssert.Contains(Localizer.String.VirtualMemory + ": 0 B", notification.LastNotificationMessage);
                     StringAssert.StartsWith(Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), notification.LastNotificationMessage);
+                    Assert.AreEqual(Enums.Icon.Notification.None, notification.LastNotificationIcon);
                 }
             }
 
-            [TestCase(true)]
-            [TestCase(false)]
-            public void Optimize_Incomplete_RefreshesMemoryWithoutClaimingSuccess(bool notificationsEnabled)
+            [TestCase(true, true)]
+            [TestCase(true, false)]
+            [TestCase(false, false)]
+            public void Optimize_Incomplete_RefreshesMemoryAndKeepsNotificationDetails(bool notificationsEnabled, bool showVirtual)
             {
                 Settings.ShowOptimizationNotifications = notificationsEnabled;
+                Settings.ShowVirtualMemory = showVirtual;
                 Settings.UseHotkey = true;
 
-                var memory = new FakeMemoryService { Incomplete = true };
-                var after = Mocker.CreateHighMemoryUsage();
+                var memory = new FakeMemoryService { Incomplete = true, Memory = new Memory(Mocker.CreateMemoryStatusEx()) };
+                var after = new Memory(Mocker.CreateMemoryStatusEx(availPhysical: 4831838208, availPageFile: 11811160064));
                 memory.OptimizeAction = () => memory.Memory = after;
 
                 using (var hotkey = new FakeHotkeyService())
@@ -1445,15 +1448,18 @@ namespace WinMemoryCleaner.Test
                     Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls == 1 && !vm.IsOptimizationRunning, Timeout));
                     Assert.AreSame(after, vm.Computer.Memory);
 
-                    if (notificationsEnabled)
-                    {
-                        Assert.AreEqual(Enums.Icon.Notification.Warning, notification.LastNotificationIcon, notification.LastNotificationMessage);
-                        Assert.AreEqual(Localizer.String.MemoryOptimizationIncomplete, notification.LastNotificationMessage);
-                    }
-                    else
+                    if (!notificationsEnabled)
                     {
                         Assert.IsNull(notification.LastNotificationMessage);
+                        return;
                     }
+
+                    var lines = notification.LastNotificationMessage.Split(new[] { Environment.NewLine }, StringSplitOptions.None);
+                    Assert.AreEqual(Enums.Icon.Notification.Warning, notification.LastNotificationIcon);
+                    Assert.AreEqual(Localizer.String.MemoryOptimizationIncomplete.ToUpper(Localizer.Culture), lines[0]);
+                    CollectionAssert.Contains(lines, Localizer.String.Reason + ": " + Localizer.String.Manual);
+                    CollectionAssert.Contains(lines, Localizer.String.PhysicalMemory + ": 512 MB");
+                    Assert.AreEqual(showVirtual, lines.Contains(Localizer.String.VirtualMemory + ": -1 GB"));
                 }
             }
 

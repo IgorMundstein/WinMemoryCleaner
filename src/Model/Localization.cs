@@ -245,8 +245,7 @@ namespace WinMemoryCleaner
         public string MemoryOptimizationIncomplete
         {
             get { return _memoryOptimizationIncomplete; }
-            // Only an absent key in an older file may use the fallback. An explicit null is invalid.
-            internal set { _memoryOptimizationIncomplete = value.Capitalize() ?? string.Empty; }
+            private set { _memoryOptimizationIncomplete = value.Capitalize(); }
         }
 
         [DataMember]

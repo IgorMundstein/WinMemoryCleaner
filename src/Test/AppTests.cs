@@ -18,6 +18,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 
 namespace WinMemoryCleaner.Test
 {
@@ -225,21 +226,34 @@ namespace WinMemoryCleaner.Test
             Assert.IsTrue(App.IsErrorLimitReached(errors, start.AddSeconds(89)));
         }
 
-        [Test, RequiresSTA]
-        public void MainWindow_StartMinimized_HasAHandleBeforeTheFirstShow()
+        [TestCase(true)]
+        [TestCase(false)]
+        [RequiresSTA]
+        public void MainWindow_NativeShow_RestoresHiddenWindowThroughHook(bool startMinimized)
         {
-            var window = new Window();
+            const int wmShowWindow = 0x0018; // WM_SHOWWINDOW (winuser.h)
+            var window = new Window { Visibility = Visibility.Hidden, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
 
             try
             {
-                MainWindow.EnableTrayRestore(window, true);
+                var helper = new WindowInteropHelper(window);
+                MainWindow.EnableTrayRestore(window, startMinimized);
+                Assert.AreEqual(startMinimized, helper.Handle != IntPtr.Zero);
+                var handle = helper.EnsureHandle();
 
-                Assert.IsFalse(window.IsVisible);
-                Assert.AreNotEqual(IntPtr.Zero, new WindowInteropHelper(window).Handle);
+                DispatchWindowMessage(handle, wmShowWindow, 0, 0);
+                Assert.AreEqual(Visibility.Hidden, window.Visibility);
+                Assert.IsFalse(window.ShowInTaskbar);
 
-                MainWindow.OnNativeShow(window, new IntPtr(1), IntPtr.Zero);
+                DispatchWindowMessage(handle, wmShowWindow, 1, 3); // SW_PARENTOPENING (winuser.h)
+                Assert.IsFalse(window.ShowInTaskbar);
+
+                window.Hide();
+                DispatchWindowMessage(handle, wmShowWindow, 1, 0);
 
                 Assert.AreEqual(Visibility.Visible, window.Visibility);
+                Assert.IsTrue(window.ShowInTaskbar);
+                Assert.IsFalse(window.IsVisible);
             }
             finally
             {
@@ -248,24 +262,25 @@ namespace WinMemoryCleaner.Test
         }
 
         [Test, RequiresSTA]
-        public void MainWindow_NativeShowAfterHide_RestoresTheTaskbarButton()
+        public void MainWindow_MinimizedThenHidden_RestoresWithoutShowWindowMessage()
         {
-            var window = new Window { Visibility = Visibility.Hidden, ShowInTaskbar = false };
+            const int wmSize = 0x0005; // WM_SIZE (winuser.h)
+            var window = new Window { Visibility = Visibility.Hidden, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
 
             try
             {
                 MainWindow.EnableTrayRestore(window, false);
-                Assert.AreEqual(IntPtr.Zero, new WindowInteropHelper(window).Handle);
-
-                MainWindow.OnNativeShow(window, IntPtr.Zero, IntPtr.Zero);
-                MainWindow.OnNativeShow(window, new IntPtr(1), new IntPtr(3)); // SW_PARENTOPENING (winuser.h)
+                var handle = new WindowInteropHelper(window).EnsureHandle();
+                DispatchWindowMessage(handle, wmSize, 1, 0); // SIZE_MINIMIZED (winuser.h)
+                Assert.AreEqual(WindowState.Minimized, window.WindowState);
                 Assert.AreEqual(Visibility.Hidden, window.Visibility);
                 Assert.IsFalse(window.ShowInTaskbar);
 
-                MainWindow.OnNativeShow(window, new IntPtr(1), IntPtr.Zero);
-
+                DispatchWindowMessage(handle, wmSize, 0, 0); // SIZE_RESTORED (winuser.h)
+                Assert.AreEqual(WindowState.Normal, window.WindowState);
                 Assert.AreEqual(Visibility.Visible, window.Visibility);
                 Assert.IsTrue(window.ShowInTaskbar);
+                Assert.IsFalse(window.IsVisible);
             }
             finally
             {
@@ -679,6 +694,23 @@ namespace WinMemoryCleaner.Test
             security.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), MutexRights.FullControl, AccessControlType.Deny));
 
             return new Mutex(true, name, out createdNew, security);
+        }
+
+        // Replay messages through the test HWND's WPF procedure without showing it or pumping the dispatcher.
+        private static void DispatchWindowMessage(IntPtr handle, int id, int wParam, int lParam)
+        {
+            var window = new Forms.NativeWindow();
+            window.AssignHandle(handle);
+
+            try
+            {
+                var message = Forms.Message.Create(handle, id, new IntPtr(wParam), new IntPtr(lParam));
+                window.DefWndProc(ref message);
+            }
+            finally
+            {
+                window.ReleaseHandle();
+            }
         }
 
         /// <summary>Returns all events that an action writes, oldest first.</summary>

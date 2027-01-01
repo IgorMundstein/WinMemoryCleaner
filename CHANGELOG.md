@@ -1,10 +1,3 @@
-### Unreleased
-
-- Fixed tray notifications that reported success when some or all selected memory areas could not be optimized.
-- Fixed incorrect memory changes in notifications by measuring available memory immediately before and after optimization.
-- Fixed memory values just below a unit boundary being shown in the next larger unit.
-- Fixed launching WMC again not restoring the main window when it was hidden in the system tray.
-
 ### 3.0.8
 
 **2025-12-13**

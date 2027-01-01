@@ -967,33 +967,18 @@ namespace WinMemoryCleaner.Test
                 StringAssert.Contains("German", (string)written.Data["ErrorMessage"]);
             }
 
-            [TestCase("de", "de")]
-            [TestCase("zu", "en")]
-            public void Load_OlderLocalFile_KeepsTranslationsAndUsesBuiltInOptimizationWarning(string name, string fallback)
+            [Test]
+            public void Load_MissingOptimizationWarning_RejectsIncompleteLocalFile()
             {
-                var language = new Language(new CultureInfo(name));
-                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, language.EnglishName + ".json");
-                Localizer.Language = new Language(new CultureInfo(fallback));
-                var warning = Localizer.String.MemoryOptimizationIncomplete;
-                Localizer.Language = new Language(new CultureInfo("en"));
+                var text = GetGermanFile("About", "lokal");
+                File.WriteAllText(_localFile, text.Replace("\"MemoryOptimizationIncomplete\"", "\"UnknownKey\""));
 
-                try
-                {
-                    var original = GetGermanFile("About", "lokal");
-                    var older = Regex.Replace(original, "\"MemoryOptimizationIncomplete\": \"[^\"]*\",", string.Empty);
-                    Assert.AreNotEqual(original, older);
-                    File.WriteAllText(path, older);
+                Localizer.Language = new Language(new CultureInfo("de"));
 
-                    Localizer.Language = language;
-
-                    Assert.AreEqual("Lokal", Localizer.String.About);
-                    Assert.AreEqual(warning, Localizer.String.MemoryOptimizationIncomplete);
-                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
-                }
-                finally
-                {
-                    File.Delete(path);
-                }
+                Assert.AreEqual("Über", Localizer.String.About);
+                var warning = GetEvents(string.Empty).Single();
+                Assert.AreEqual(EventLogEntryType.Warning, warning.Type);
+                StringAssert.Contains("MemoryOptimizationIncomplete", (string)warning.Data["ErrorMessage"]);
             }
 
             [TestCase(64 * 1024, "Lokal", 0)]

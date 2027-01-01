@@ -77,9 +77,9 @@ namespace WinMemoryCleaner
             {
                 const int wmShowWindow = 0x0018; // WM_SHOWWINDOW (winuser.h)
 
-                if (message == wmShowWindow)
+                if (message == wmShowWindow && wParam != IntPtr.Zero && lParam == IntPtr.Zero)
                 {
-                    OnNativeShow(window, wParam, lParam);
+                    RestoreFromTray(window);
                 }
 
                 return IntPtr.Zero;
@@ -88,6 +88,15 @@ namespace WinMemoryCleaner
             var helper = new WindowInteropHelper(window);
             window.SourceInitialized += (sender, e) => HwndSource.FromHwnd(helper.Handle).AddHook(onMessage);
 
+            // Restoring a minimized, hidden window can change its state without sending WM_SHOWWINDOW.
+            window.StateChanged += (sender, e) =>
+            {
+                if (window.WindowState == WindowState.Normal)
+                {
+                    RestoreFromTray(window);
+                }
+            };
+
             // A second instance looks for this window by title, even before the first tray click.
             if (startMinimized && !App.IsInDesignMode)
             {
@@ -95,10 +104,10 @@ namespace WinMemoryCleaner
             }
         }
 
-        internal static void OnNativeShow(Window window, IntPtr wParam, IntPtr lParam)
+        private static void RestoreFromTray(Window window)
         {
             // ShowWindowAsync restores the HWND, but only WPF can attach the visual tree after EnsureHandle.
-            if (wParam != IntPtr.Zero && lParam == IntPtr.Zero && window.Visibility != Visibility.Visible)
+            if (window.Visibility != Visibility.Visible)
             {
                 window.Visibility = Visibility.Visible;
                 window.ShowInTaskbar = true;
