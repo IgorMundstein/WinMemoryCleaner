@@ -10,20 +10,20 @@ namespace WinMemoryCleaner
     {
         public ViewModelLocator()
         {
-            IHotkeyService hotKeyService = null;
+            IHotkeyService hotkeyService = null;
             IMemoryService memoryService = null;
             INotificationService notificationService = null;
             IOperatingSystem operatingSystemService = null;
 
             if (!App.IsInDesignMode)
             {
-                hotKeyService = DependencyInjection.Resolve<IHotkeyService>();
+                hotkeyService = DependencyInjection.Resolve<IHotkeyService>();
                 memoryService = DependencyInjection.Resolve<IMemoryService>();
                 notificationService = DependencyInjection.Resolve<INotificationService>();
                 operatingSystemService = DependencyInjection.Resolve<IOperatingSystem>();
             }
 
-            MainViewModel = new MainViewModel(hotKeyService, memoryService, notificationService, operatingSystemService);
+            MainViewModel = new MainViewModel(hotkeyService, memoryService, notificationService, operatingSystemService);
             MessageDialogViewModel = new MessageDialogViewModel(notificationService, operatingSystemService);
             SupportViewModel = new SupportViewModel(notificationService, operatingSystemService);
         }

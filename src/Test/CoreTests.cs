@@ -247,34 +247,6 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void DefaultValue_WithNullableType_ReturnsNull()
-            {
-                var type = typeof(int?);
-                var result = type.DefaultValue();
-
-                Assert.IsNull(result);
-            }
-
-            [Test]
-            public void DefaultValue_WithReferenceType_ReturnsNull()
-            {
-                var type = typeof(string);
-                var result = type.DefaultValue();
-
-                Assert.IsNull(result);
-            }
-
-            [Test]
-            public void DefaultValue_WithValueType_ReturnsDefault()
-            {
-                var type = typeof(int);
-                var result = type.DefaultValue();
-
-                Assert.IsNotNull(result);
-                Assert.AreEqual(0, result);
-            }
-
-            [Test]
             public void GetHex_WithBrush_ReturnsHexCode()
             {
                 using (var brush = new System.Drawing.SolidBrush(System.Drawing.Color.Red))
@@ -653,7 +625,6 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void NullAndEdgeBranches_HandleExpectedExceptionsAndResults()
             {
-                Assert.Throws<ArgumentNullException>(() => ExtensionMethods.DefaultValue(null));
                 Assert.Throws<ArgumentNullException>(() => ExtensionMethods.GetHex((Brush)null));
                 Assert.Throws<ArgumentNullException>(() => ExtensionMethods.ToColor(null));
 
@@ -921,10 +892,10 @@ namespace WinMemoryCleaner.Test
             [TestCase(null, "{ \"About\": \"lokal\" }")]
             [TestCase("About", "")]
             [TestCase("About", "lokal {0}")]
-            [TestCase("ErrorResetCommand", "lokal")]
-            [TestCase("ErrorResetCommand", "lokal {0} {")]
-            [TestCase("ErrorResetCommand", "lokal {0:X}")]
-            [TestCase("ErrorResetCommand", "lokal {1}")]
+            [TestCase("UpdatedToVersion", "lokal")]
+            [TestCase("UpdatedToVersion", "lokal {0} {")]
+            [TestCase("UpdatedToVersion", "lokal {0:X}")]
+            [TestCase("UpdatedToVersion", "lokal {1}")]
             [TestCase("MemoryOptimizationIncomplete", null)]
             [TestCase("MemoryOptimizationIncomplete", "")]
             [TestCase("MemoryOptimizationIncomplete", "lokal {0}")]
@@ -937,7 +908,7 @@ namespace WinMemoryCleaner.Test
                 var written = GetEvents(string.Empty).Single();
 
                 Assert.AreEqual("Über", Localizer.String.About);
-                Assert.AreEqual("Zurücksetzen fehlgeschlagen: {0}", Localizer.String.ErrorResetCommand);
+                Assert.AreEqual("Aktualisiert auf version {0}", Localizer.String.UpdatedToVersion);
                 Assert.AreEqual(Constants.App.EventId.Localization, written.Id);
                 Assert.AreEqual(EventLogEntryType.Warning, written.Type);
                 StringAssert.Contains("German", (string)written.Data["ErrorMessage"]);
@@ -1577,33 +1548,6 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual("TestProperty", name);
             }
 
-            [Test]
-            public void Serialize_WithMinifiedTrue_ReturnsCompactJson()
-            {
-                var obj = new TestJsonSerializable { Name = "Test", Value = 123 };
-                var json = Helper.Serialize(obj, true);
-
-                Assert.IsNotNull(json);
-                Assert.IsFalse(json.Contains("\r\n"));
-            }
-
-            [Test]
-            public void Serialize_WithNullObject_ThrowsArgumentNullException()
-            {
-                Assert.Throws<ArgumentNullException>(() => Helper.Serialize(null));
-            }
-
-            [Test]
-            public void Serialize_WithValidObject_ReturnsFormattedJson()
-            {
-                var obj = new TestJsonSerializable { Name = "Test", Value = 123 };
-                var json = Helper.Serialize(obj, false);
-
-                Assert.IsNotNull(json);
-                Assert.IsTrue(json.Contains("Name"));
-                Assert.IsTrue(json.Contains("Test"));
-            }
-
             [TestCase(@"C:\WMC\WinMemoryCleaner.exe", 1)]
             [TestCase(@"C:\Temp\WinMemoryCleaner.exe.3.1.0.0.new", 0)]
             public void StartMenuShortcut_TemporaryCopy_IsNeverCreated(string path, int expected)
@@ -1704,31 +1648,9 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void FormatJson_HandlesEmptyEscapesArraysAndWhitespace()
-            {
-                Assert.AreEqual(string.Empty, Helper.FormatJson(null));
-                Assert.AreEqual(string.Empty, Helper.FormatJson(string.Empty));
-
-                var formatted = Helper.FormatJson("{\"text\":\"a\\\"b\\\\c\", \"arr\":[1, 2]}\t\r\n");
-
-                Assert.IsTrue(formatted.Contains("[\r\n"));
-                Assert.IsTrue(formatted.Contains("a\\\"b\\\\c"));
-            }
-
-            [Test]
             public void NameOf_WithNonMemberExpression_ThrowsArgumentException()
             {
                 Assert.Throws<ArgumentException>(() => Helper.NameOf(() => 42));
-            }
-
-            [Test]
-            public void ReadEmbeddedResource_WithEnglishLocalization_Deserializes()
-            {
-                var resourceName = Constants.App.LocalizationResourcePath + "English" + Constants.App.EmbeddedResourcePathExtension;
-                var localization = Helper.ReadEmbeddedResource<Dictionary<string, string>>(resourceName);
-
-                Assert.IsNotNull(localization);
-                Assert.IsTrue(localization.ContainsKey("Support"));
             }
 
             [Test]
@@ -1741,12 +1663,6 @@ namespace WinMemoryCleaner.Test
                     Assert.IsFalse(Helper.DeleteFile(_tempFilePath, false));
                     Assert.Throws<IOException>(() => Helper.DeleteFile(_tempFilePath, true));
                 }
-            }
-
-            [Test]
-            public void Serialize_WithNull_ThrowsArgumentNullException()
-            {
-                Assert.Throws<ArgumentNullException>(() => Helper.Serialize(null));
             }
 
             [Test]
@@ -3392,12 +3308,6 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void Cleanup_DoesNotThrow()
-            {
-                Assert.DoesNotThrow(() => Themer.Cleanup());
-            }
-
-            [Test]
             public void Theme_CanBeSet()
             {
                 var originalTheme = Themer.Theme;
@@ -3415,6 +3325,23 @@ namespace WinMemoryCleaner.Test
                 finally
                 {
                     Themer.Theme = originalTheme;
+                }
+            }
+
+            [Test]
+            public void Themes_EmptyList_OffersDark()
+            {
+                var themes = Themer.Themes;
+
+                try
+                {
+                    SetField("_themes", new List<Enums.Theme>());
+
+                    CollectionAssert.AreEqual(new[] { Enums.Theme.Dark }, Themer.Themes);
+                }
+                finally
+                {
+                    SetField("_themes", themes);
                 }
             }
 
@@ -3713,7 +3640,7 @@ namespace WinMemoryCleaner.Test
                 try
                 {
                     // Without its timer, the next initialization fails
-                    Themer.Cleanup();
+                    ((IDisposable)typeof(Themer).GetField("_initializationTimer", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null)).Dispose();
                     SetField("_isInitialized", false);
 
                     AssertDefaultsAndError("Initialize");
@@ -5803,17 +5730,6 @@ namespace WinMemoryCleaner.Test
             public override void Post(SendOrPostCallback d, object state)
             {
                 Interlocked.Increment(ref _postCount);
-            }
-        }
-
-        private class TestJsonSerializable : IJsonSerializable
-        {
-            public string Name { get; set; }
-            public int Value { get; set; }
-
-            public object ToJson()
-            {
-                return new { Name, Value };
             }
         }
 

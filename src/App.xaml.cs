@@ -48,10 +48,8 @@ namespace WinMemoryCleaner
 
         public App()
         {
-            // Log
             ConfigureLogger(Environment.GetCommandLineArgs().Skip(1).ToArray());
 
-            // Events
             AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
             Dispatcher.UnhandledException += OnDispatcherUnhandledException;
@@ -211,7 +209,6 @@ namespace WinMemoryCleaner
         /// <summary>Prepares what every start needs. After an update, it first waits for the old process, which still has the exe, the hotkey, the tray icon, and the mutex.</summary>
         private void Initialize(string[] args)
         {
-            // DI/IOC
             DependencyInjection.RegisterSingleton<IHotkeyService, HotkeyService>();
             DependencyInjection.RegisterSingleton<IMemoryService, MemoryService>();
             DependencyInjection.RegisterSingleton<INotificationService, NotificationService>();
@@ -628,7 +625,6 @@ namespace WinMemoryCleaner
                         _notifyIcon = new NotifyIcon();
                         _notifyIcon.MouseUp += OnNotifyIconClick;
 
-                        // DI/IOC
                         DependencyInjection.RegisterInstance(_notifyIcon);
 
                         var mainWindow = new MainWindow();

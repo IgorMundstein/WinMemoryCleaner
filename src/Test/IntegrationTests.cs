@@ -148,7 +148,6 @@ namespace WinMemoryCleaner.Test
             [Test]
             public void Settings_ProcessExclusionList_SaveAndLoad_PreservesList()
             {
-                var originalList = Settings.ProcessExclusionList;
                 try
                 {
                     // ProcessExclusionList setter is private, test only getter
@@ -323,25 +322,6 @@ namespace WinMemoryCleaner.Test
 
                 // Brushes is a List<SolidColorBrush>
                 Assert.IsTrue(brushes.Count > 0);
-            }
-
-            [Test]
-            public void Theme_Cleanup_ResetsCorrectly()
-            {
-                var originalTheme = Themer.Theme;
-                try
-                {
-                    Themer.Theme = Enums.Theme.Dark;
-                    Themer.Cleanup();
-
-                    // After cleanup, brushes should still be accessible
-                    var brushes = Themer.Brushes;
-                    Assert.IsNotNull(brushes);
-                }
-                finally
-                {
-                    Themer.Theme = originalTheme;
-                }
             }
         }
 
@@ -592,20 +572,15 @@ namespace WinMemoryCleaner.Test
 
                 try
                 {
-                    // Step 1: Configure settings
                     Settings.MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.ModifiedPageList;
                     Settings.RunOnPriority = Enums.Priority.Normal;
 
-                    // Step 2: Save settings
                     Settings.Save();
 
-                    // Step 3: Set priority
                     App.SetPriority(Settings.RunOnPriority);
 
-                    // Step 4: Perform optimization
                     try { App.ReleaseMemory(); } catch { }
 
-                    // Step 5: Verify settings are still intact
                     Assert.AreEqual(Enums.Priority.Normal, Settings.RunOnPriority);
                     Assert.IsTrue((Settings.MemoryAreas & Enums.Memory.Areas.CombinedPageList) != 0);
                 }

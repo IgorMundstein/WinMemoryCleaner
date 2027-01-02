@@ -162,6 +162,33 @@ namespace WinMemoryCleaner.Test
                 }
             }
 
+            [TestCase("TrayIconBackgroundColor")]
+            [TestCase("TrayIconDangerColor")]
+            [TestCase("TrayIconOptimizingColor")]
+            [TestCase("TrayIconTextColor")]
+            [TestCase("TrayIconWarningColor")]
+            public void TrayIconColor_SetNull_KeepsSetting(string name)
+            {
+                var setting = typeof(Settings).GetProperty(name);
+                var originalValue = setting.GetValue(null, null);
+
+                using (var brush = new System.Drawing.SolidBrush(System.Drawing.Color.Navy))
+                {
+                    try
+                    {
+                        setting.SetValue(null, brush, null);
+
+                        typeof(MainViewModel).GetProperty(name).SetValue(_viewModel, null, null);
+
+                        Assert.AreSame(brush, setting.GetValue(null, null));
+                    }
+                    finally
+                    {
+                        setting.SetValue(null, originalValue, null);
+                    }
+                }
+            }
+
             [Test]
             public void AlwaysOnTop_SetValue_UpdatesSettings()
             {
@@ -327,6 +354,29 @@ namespace WinMemoryCleaner.Test
             public void Computer_IsNotNull()
             {
                 Assert.IsNotNull(_viewModel.Computer);
+            }
+
+            [TestCase(false, 0)]
+            [TestCase(true, 1)]
+            public void CreateStartMenuShortcut_SetValue_UpdatesSettingsAndShortcut(bool value, int expectedShortcuts)
+            {
+                var originalValue = Settings.CreateStartMenuShortcut;
+                var saved = HostFakes.GetCalls("ShellLink.Save").Count;
+
+                try
+                {
+                    _viewModel.CreateStartMenuShortcut = value;
+
+                    Assert.AreEqual(value, _viewModel.CreateStartMenuShortcut);
+                    Assert.AreEqual(value, Settings.CreateStartMenuShortcut);
+                    Assert.AreEqual(expectedShortcuts, HostFakes.GetCalls("ShellLink.Save").Count - saved);
+                    Assert.IsFalse(_viewModel.IsBusy);
+                }
+                finally
+                {
+                    Settings.CreateStartMenuShortcut = originalValue;
+                    Settings.Save();
+                }
             }
 
             [Test]
@@ -749,6 +799,28 @@ namespace WinMemoryCleaner.Test
                 Settings.MemoryAreas = Enums.Memory.Areas.None;
 
                 Assert.AreEqual(Enums.Memory.Areas.None, _viewModel.MemoryAreas);
+            }
+
+            [TestCase(false, Enums.Memory.Areas.None)]
+            [TestCase(true, Enums.Memory.Areas.ModifiedPageList | Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet)]
+            public void MemoryAreas_UnsupportedAreas_AreRemoved(bool isWindowsVistaOrGreater, Enums.Memory.Areas expected)
+            {
+                var originalMemoryAreas = Settings.MemoryAreas;
+                var originalOperatingSystem = _viewModel.Computer.OperatingSystem;
+
+                try
+                {
+                    _viewModel.Computer.OperatingSystem = new OperatingSystem { IsWindowsVistaOrGreater = isWindowsVistaOrGreater };
+                    Settings.MemoryAreas = expected | Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.ModifiedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
+
+                    Assert.AreEqual(expected, _viewModel.MemoryAreas);
+                    Assert.AreEqual(expected, Settings.MemoryAreas);
+                }
+                finally
+                {
+                    _viewModel.Computer.OperatingSystem = originalOperatingSystem;
+                    Settings.MemoryAreas = originalMemoryAreas;
+                }
             }
 
             [Test]

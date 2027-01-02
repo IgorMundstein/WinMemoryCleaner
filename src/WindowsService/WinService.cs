@@ -23,7 +23,6 @@ namespace WinMemoryCleaner
             // Resources
             _computer = new Computer();
 
-            // Services
             _memoryService = DependencyInjection.Resolve<IMemoryService>();
 
             // Service settings

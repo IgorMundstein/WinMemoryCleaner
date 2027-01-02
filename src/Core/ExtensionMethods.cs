@@ -38,16 +38,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        public static object DefaultValue(this Type obj)
-        {
-            if (obj == null)
-            {
-                throw new ArgumentNullException("obj");
-            }
-
-            return obj.IsValueType && Nullable.GetUnderlyingType(obj) == null ? Activator.CreateInstance(obj) : null;
-        }
-
         public static string GetHex(this Brush obj, bool includeAlpha = false)
         {
             if (obj == null)

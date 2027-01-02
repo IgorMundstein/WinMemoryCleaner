@@ -53,13 +53,13 @@ namespace WinMemoryCleaner
             {
                 try
                 {
-                    var hotKeys = _registered.Keys.ToList();
+                    var hotkeys = _registered.Keys.ToList();
 
-                    foreach (var hotKey in hotKeys)
+                    foreach (var hotkey in hotkeys)
                     {
                         try
                         {
-                            Unregister(hotKey);
+                            Unregister(hotkey);
                         }
                         catch
                         {
@@ -93,11 +93,11 @@ namespace WinMemoryCleaner
             }
 
             Action action;
-            Hotkey hotKey = null;
+            Hotkey hotkey = null;
 
             try
             {
-                hotKey = new Hotkey
+                hotkey = new Hotkey
                 (
                     key: KeyInterop.KeyFromVirtualKey(((int)msg.lParam >> 16) & 0xFFFF),
                     modifiers: (ModifierKeys)((int)msg.lParam & 0xF) // Only the modifier keys. With MOD_NOREPEAT, the lookup would fail
@@ -108,7 +108,7 @@ namespace WinMemoryCleaner
                 Logger.Debug(e);
             }
 
-            if (hotKey != null && _registered.TryGetValue(hotKey, out action))
+            if (hotkey != null && _registered.TryGetValue(hotkey, out action))
             {
                 action();
             }

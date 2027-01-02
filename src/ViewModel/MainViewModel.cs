@@ -22,7 +22,7 @@ namespace WinMemoryCleaner
     {
         private readonly CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
         private Computer _computer;
-        private readonly IHotkeyService _hotKeyService;
+        private readonly IHotkeyService _hotkeyService;
         private bool _isOptimizationKeyValid;
         private int _isOptimizationRunning; // 0 or 1, because Interlocked has no overload for bool
         private DateTimeOffset _lastAutoOptimizationByInterval = DateTimeOffset.Now;
@@ -43,10 +43,10 @@ namespace WinMemoryCleaner
         /// <summary>How long a monitor waits after a failure. The tests shorten it.</summary>
         internal static TimeSpan MonitorFailureDelay = TimeSpan.FromSeconds(5);
 
-        public MainViewModel(IHotkeyService hotKeyService, IMemoryService memoryService, INotificationService notificationService, IOperatingSystem operatingSystemService)
+        public MainViewModel(IHotkeyService hotkeyService, IMemoryService memoryService, INotificationService notificationService, IOperatingSystem operatingSystemService)
             : base(notificationService, operatingSystemService)
         {
-            _hotKeyService = hotKeyService;
+            _hotkeyService = hotkeyService;
             _memoryService = memoryService;
 
             AddProcessToExclusionListCommand = new RelayCommand<string>(AddProcessToExclusionList, () => CanAddProcessToExclusionList);
@@ -61,7 +61,7 @@ namespace WinMemoryCleaner
 
             if (App.IsInDesignMode)
             {
-                _hotKeyService = new HotkeyService(new OperatingSystemService());
+                _hotkeyService = new HotkeyService(new OperatingSystemService());
 
                 Settings.AutoUpdate = true;
 
@@ -360,7 +360,7 @@ namespace WinMemoryCleaner
         {
             get
             {
-                return _hotKeyService.Keys;
+                return _hotkeyService.Keys;
             }
         }
 
@@ -368,7 +368,7 @@ namespace WinMemoryCleaner
         {
             get
             {
-                return _hotKeyService.Modifiers;
+                return _hotkeyService.Modifiers;
             }
         }
 
@@ -1137,11 +1137,11 @@ namespace WinMemoryCleaner
                     }
                 }
 
-                if (_hotKeyService != null)
+                if (_hotkeyService != null)
                 {
                     try
                     {
-                        _hotKeyService.Dispose();
+                        _hotkeyService.Dispose();
                     }
                     catch
                     {
@@ -1474,15 +1474,15 @@ namespace WinMemoryCleaner
 
             if (Settings.UseHotkey)
             {
-                var hotKey = new Hotkey(modifiers, key);
-                var error = _hotKeyService.Register(hotKey, () => OptimizeAsync(Enums.Memory.Optimization.Reason.Manual));
+                var hotkey = new Hotkey(modifiers, key);
+                var error = _hotkeyService.Register(hotkey, () => OptimizeAsync(Enums.Memory.Optimization.Reason.Manual));
 
                 if (error != Constants.Win.SystemErrorCode.ErrorSuccess)
                 {
                     IsOptimizationKeyValid = false;
 
                     Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Hotkey, "Hotkey not registered", new LogData { Stage = "Register", Win32Error = error });
-                    NotificationService.Notify(string.Format(Localizer.Culture, Localizer.String.HotkeyIsInUseByOperatingSystem, hotKey));
+                    NotificationService.Notify(string.Format(Localizer.Culture, Localizer.String.HotkeyIsInUseByOperatingSystem, hotkey));
 
                     return;
                 }
@@ -1588,7 +1588,7 @@ namespace WinMemoryCleaner
 
         private void UnregisterOptimizationHotkey()
         {
-            _hotKeyService.Unregister(new Hotkey(Settings.OptimizationModifiers, Settings.OptimizationKey));
+            _hotkeyService.Unregister(new Hotkey(Settings.OptimizationModifiers, Settings.OptimizationKey));
 
             IsOptimizationKeyValid = true;
         }

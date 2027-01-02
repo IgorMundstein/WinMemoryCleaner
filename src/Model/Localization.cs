@@ -13,7 +13,7 @@ namespace WinMemoryCleaner
         private string _background;
         private string _close, _closeAfterOptimization, _closeToTheNotificationArea, _collapse, _combinedPageList, _combinedPageListDescription, _createStartMenuShortcut;
         private string _dangerLevel;
-        private string _errorAdminPrivilegeRequired, _errorCanNotSaveLog, _errorMemoryAreaOptimizationNotSupported, _errorResetCommand, _everyHour, _exit, _expand;
+        private string _everyHour, _exit, _expand;
         private string _free;
         private string _garbageCollector;
         private string _help, _hotkeyIsInUseByOperatingSystem;
@@ -23,8 +23,8 @@ namespace WinMemoryCleaner
         private string _no;
         private string _ok, _optimizationHotkey, _optimize, _optimizeOnMiddleMouseClick, _optimizing;
         private string _physicalMemory, _processExclusionList;
-        private string _reason, _registryCache, _registryCacheDescription, _remove, _reset, _resetCommand, _resetConfirmation, _runOnLowPriority, _runOnStartup;
-        private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListDescription, _standbyListLowPriority, _standbyListLowPriorityDescription, _startMinimized, _support, _supportMessage, _supportTitle, _systemFileCache, _systemFileCacheDescription;
+        private string _reason, _registryCache, _registryCacheDescription, _remove, _reset, _resetConfirmation, _runOnLowPriority, _runOnStartup;
+        private string _schedule, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListDescription, _standbyListLowPriority, _standbyListLowPriorityDescription, _startMinimized, _support, _supportMessage, _supportTitle, _systemFileCache, _systemFileCacheDescription;
         private string _text, _trayIcon;
         private string _updatedToVersion, _used, _useTransparentBackground;
         private string _virtualMemory;
@@ -134,34 +134,6 @@ namespace WinMemoryCleaner
         {
             get { return _dangerLevel; }
             private set { _dangerLevel = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string ErrorAdminPrivilegeRequired
-        {
-            get { return _errorAdminPrivilegeRequired; }
-            private set { _errorAdminPrivilegeRequired = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string ErrorCanNotSaveLog
-        {
-            get { return _errorCanNotSaveLog; }
-            private set { _errorCanNotSaveLog = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string ErrorMemoryAreaOptimizationNotSupported
-        {
-            get { return _errorMemoryAreaOptimizationNotSupported; }
-            private set { _errorMemoryAreaOptimizationNotSupported = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string ErrorResetCommand
-        {
-            get { return _errorResetCommand; }
-            private set { _errorResetCommand = value.Capitalize(); }
         }
 
         [DataMember]
@@ -382,13 +354,6 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
-        public string ResetCommand
-        {
-            get { return _resetCommand; }
-            private set { _resetCommand = value.Capitalize(); }
-        }
-
-        [DataMember]
         public string ResetConfirmation
         {
             get { return _resetConfirmation; }
@@ -414,13 +379,6 @@ namespace WinMemoryCleaner
         {
             get { return _schedule; }
             private set { _schedule = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string Seconds
-        {
-            get { return _seconds; }
-            private set { _seconds = value.Capitalize(); }
         }
 
         [DataMember]

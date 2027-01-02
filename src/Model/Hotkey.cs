@@ -20,19 +20,19 @@ namespace WinMemoryCleaner
 
         public ModifierKeys Modifiers { get; private set; }
 
-        public bool Equals(Hotkey hotKey)
+        public bool Equals(Hotkey hotkey)
         {
-            if (ReferenceEquals(null, hotKey))
+            if (ReferenceEquals(null, hotkey))
             {
                 return false;
             }
 
-            if (ReferenceEquals(this, hotKey))
+            if (ReferenceEquals(this, hotkey))
             {
                 return true;
             }
 
-            return Equals(hotKey.Key, Key) && Equals(hotKey.Modifiers, Modifiers);
+            return Equals(hotkey.Key, Key) && Equals(hotkey.Modifiers, Modifiers);
         }
 
         public override bool Equals(object obj)

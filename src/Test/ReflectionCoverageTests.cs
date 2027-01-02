@@ -264,8 +264,8 @@ namespace WinMemoryCleaner.Test
     {
         public static readonly string[] SkipMethodNames = new[]
         {
-            "ConvertBack", "Register", "Resolve", "DefaultValue", "GetHex", "ToColor",
-            "Deserialize", "Serialize", "Install", "Uninstall", "OverflowButton", "Text", "AccessibilityObject"
+            "ConvertBack", "Register", "Resolve", "GetHex", "ToColor",
+            "Deserialize", "Install", "Uninstall", "OverflowButton", "Text", "AccessibilityObject"
         };
 
         public static readonly string[] SkipPropertyNames = new[]
@@ -277,7 +277,6 @@ namespace WinMemoryCleaner.Test
         {
             "WinMemoryCleaner.BrushToHexConverter",
             "WinMemoryCleaner.NullToVisibilityConverter",
-            "WinMemoryCleaner.PercentageToWidthConverter",
             "WinMemoryCleaner.StringFormatConverter",
             "WinMemoryCleaner.SumNumericConverter",
             "WinMemoryCleaner.DependencyInjection+Container",

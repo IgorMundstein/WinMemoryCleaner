@@ -6,6 +6,7 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Web.Script.Serialization;
 using System.Windows;
 
 namespace WinMemoryCleaner.Test
@@ -296,19 +297,19 @@ namespace WinMemoryCleaner.Test
 
                 var log = new Log(Enums.Log.Levels.Warning, "Memory optimized", data, "Optimize", new DateTimeOffset(2026, 12, 29, 10, 15, 2, TimeSpan.FromHours(-3)).AddTicks(1234567));
 
-                Assert.AreEqual("{\"timestamp\":\"2026-12-29T10:15:02.1234567-03:00\",\"level\":\"Warning\",\"method\":\"Optimize\",\"message\":\"Memory optimized\",\"data\":{\"AppVersion\":\"3.0.9.0\",\"Areas\":[\"StandbyListLowPriority\",\"WorkingSet\"],\"ElapsedMs\":1840,\"FailedAreas\":[{\"Area\":\"ModifiedFileCache\",\"Drive\":\"D:\",\"ElapsedMs\":12,\"Stage\":\"Flush\",\"Win32Error\":5}],\"Mode\":\"App\",\"Operation\":\"Optimize\",\"Reason\":\"Manual\",\"SkippedProcesses\":{\"AccessDenied\":14,\"Excluded\":2,\"Exited\":1,\"Failed\":0}}}", Helper.Serialize(log, true));
+                Assert.AreEqual("{\"timestamp\":\"2026-12-29T10:15:02.1234567-03:00\",\"level\":\"Warning\",\"method\":\"Optimize\",\"message\":\"Memory optimized\",\"data\":{\"AppVersion\":\"3.0.9.0\",\"Areas\":[\"StandbyListLowPriority\",\"WorkingSet\"],\"ElapsedMs\":1840,\"FailedAreas\":[{\"Area\":\"ModifiedFileCache\",\"Drive\":\"D:\",\"ElapsedMs\":12,\"Stage\":\"Flush\",\"Win32Error\":5}],\"Mode\":\"App\",\"Operation\":\"Optimize\",\"Reason\":\"Manual\",\"SkippedProcesses\":{\"AccessDenied\":14,\"Excluded\":2,\"Exited\":1,\"Failed\":0}}}", Serialize(log));
             }
 
             [Test]
             public void LogData_WithoutValues_IsEmpty()
             {
-                Assert.AreEqual("{}", Helper.Serialize(new LogData(), true));
+                Assert.AreEqual("{}", Serialize(new LogData()));
             }
 
             [Test]
             public void ToJson_WithoutMethod_LeavesKeyOut()
             {
-                var json = Helper.Serialize(new Log(Enums.Log.Levels.Information, "No method"), true);
+                var json = Serialize(new Log(Enums.Log.Levels.Information, "No method"));
 
                 Assert.IsFalse(json.Contains("\"method\""));
             }
@@ -340,6 +341,11 @@ namespace WinMemoryCleaner.Test
             public void WithLevelAndMessage_CanBeInstantiated()
             {
                 Assert.DoesNotThrow(() => new Log(Enums.Log.Levels.Information, "Test message", null, null));
+            }
+
+            private static string Serialize(IJsonSerializable obj)
+            {
+                return new JavaScriptSerializer().Serialize(obj.ToJson());
             }
         }
 

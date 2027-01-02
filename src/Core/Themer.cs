@@ -21,12 +21,12 @@ namespace WinMemoryCleaner
     /// <summary>Centralized theme manager that provides all theme resources with enhanced security</summary>
     public static class Themer
     {
-        private const Enums.Theme DEFAULT_THEME = Enums.Theme.Dark;
-        private const int MAX_BRUSHES_COUNT = 500;
-        private const int MAX_RESOURCE_KEY_LENGTH = 100;
-        private const int MAX_RESOURCE_PATH_LENGTH = 260;
-        private const int MAX_HEX_COLOR_LENGTH = 9;
-        private const int INITIALIZATION_TIMEOUT_MS = 30000;
+        private const Enums.Theme DefaultTheme = Enums.Theme.Dark;
+        private const int MaxBrushesCount = 500;
+        private const int MaxResourceKeyLength = 100;
+        private const int MaxResourcePathLength = 260;
+        private const int MaxHexColorLength = 9;
+        private const int InitializationTimeoutMs = 30000;
 
         private static readonly Regex _hexColorPattern = new Regex(@"^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6}|[A-Fa-f0-9]{8})$", RegexOptions.Compiled);
         private static readonly Regex _resourceKeyPattern = new Regex(@"^[a-zA-Z0-9_.]+$", RegexOptions.Compiled);
@@ -39,7 +39,7 @@ namespace WinMemoryCleaner
         private static volatile Theme _activeTheme;
         private static readonly Timer _initializationTimer = InitializeTimer();
 
-        private static Enums.Theme _theme = DEFAULT_THEME;
+        private static Enums.Theme _theme = DefaultTheme;
         private static List<WpfBrush> _brushes;
         private static List<Enums.Theme> _themes;
         private static readonly Dictionary<string, WinFormsColor> _colorCache = new Dictionary<string, WinFormsColor>(StringComparer.Ordinal);
@@ -76,7 +76,7 @@ namespace WinMemoryCleaner
         {
             _themes = new List<Enums.Theme> { Enums.Theme.Dark, Enums.Theme.Light };
             _brushes = new List<WpfBrush>();
-            _theme = DEFAULT_THEME;
+            _theme = DefaultTheme;
             _isThemeApplied = false;
         }
 
@@ -117,12 +117,12 @@ namespace WinMemoryCleaner
                 {
                     if (_initializationTimer != null)
                     {
-                        _initializationTimer.Change(INITIALIZATION_TIMEOUT_MS, Timeout.Infinite);
+                        _initializationTimer.Change(InitializationTimeoutMs, Timeout.Infinite);
                     }
 
                     InitializeThemes();
                     InitializeBrushes();
-                    _theme = Load(DEFAULT_THEME);
+                    _theme = Load(DefaultTheme);
 
                     _isInitialized = true;
                     _isInitializing = false;
@@ -154,7 +154,7 @@ namespace WinMemoryCleaner
                 return false;
             }
 
-            if (key.Length > MAX_RESOURCE_KEY_LENGTH)
+            if (key.Length > MaxResourceKeyLength)
             {
                 return false;
             }
@@ -239,7 +239,7 @@ namespace WinMemoryCleaner
                 {
                     try
                     {
-                        if (processedCount >= MAX_BRUSHES_COUNT)
+                        if (processedCount >= MaxBrushesCount)
                         {
                             Logger.Write(Enums.Log.Levels.Debug, Constants.App.EventId.Theme, "Brush limit reached", new LogData { Stage = "Brushes" });
                             break;
@@ -557,7 +557,7 @@ namespace WinMemoryCleaner
                 return false;
             }
 
-            if (hex.Length > MAX_HEX_COLOR_LENGTH)
+            if (hex.Length > MaxHexColorLength)
             {
                 return false;
             }
@@ -626,7 +626,7 @@ namespace WinMemoryCleaner
 
         internal static Theme LoadThemeFromResource(string resourcePath)
         {
-            if (string.IsNullOrWhiteSpace(resourcePath) || resourcePath.Contains("..") || resourcePath.Length > MAX_RESOURCE_PATH_LENGTH)
+            if (string.IsNullOrWhiteSpace(resourcePath) || resourcePath.Contains("..") || resourcePath.Length > MaxResourcePathLength)
             {
                 return null;
             }
@@ -652,7 +652,7 @@ namespace WinMemoryCleaner
 
         internal static Theme ResolveTheme(Enums.Theme theme, Func<Enums.Theme, Theme> loader, out Enums.Theme resolvedTheme)
         {
-            resolvedTheme = IsValidTheme(theme) ? theme : DEFAULT_THEME;
+            resolvedTheme = IsValidTheme(theme) ? theme : DefaultTheme;
 
             try
             {
@@ -670,7 +670,7 @@ namespace WinMemoryCleaner
                 // With the same stage, the logger would only count the failure of the second theme
                 var data = new LogData { Stage = "Load" + resolvedTheme };
 
-                if (resolvedTheme == DEFAULT_THEME)
+                if (resolvedTheme == DefaultTheme)
                 {
                     Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Theme, "No theme applied", data, e);
                     return null;
@@ -679,7 +679,7 @@ namespace WinMemoryCleaner
                 Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Theme, "Theme not loaded, Dark used", data, e);
             }
 
-            return ResolveTheme(DEFAULT_THEME, loader, out resolvedTheme);
+            return ResolveTheme(DefaultTheme, loader, out resolvedTheme);
         }
 
         private static Theme LoadThemeResource(Enums.Theme theme)
@@ -767,22 +767,6 @@ namespace WinMemoryCleaner
             catch (Exception e)
             {
                 throw new ArgumentException("Invalid hex color format: " + hexColor, "hexColor", e);
-            }
-        }
-
-        public static void Cleanup()
-        {
-            lock (_initializationLock)
-            {
-                if (_initializationTimer != null)
-                {
-                    _initializationTimer.Dispose();
-                }
-            }
-
-            lock (_colorCache)
-            {
-                _colorCache.Clear();
             }
         }
     }
