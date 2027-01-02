@@ -18,6 +18,8 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Baml2006;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Threading;
@@ -400,6 +402,38 @@ namespace WinMemoryCleaner.Test
 
             Assert.IsInstanceOf<StaticExtension>(title);
             Assert.AreEqual(Constants.App.Title, ((StaticExtension)title).ProvideValue(null));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        [RequiresSTA]
+        public void MainWindow_SetFocusTo_NeverActivatesInactiveWindow(bool isFocused)
+        {
+            var activations = 0;
+            var button = new Button();
+            var window = new Window { AllowsTransparency = true, Content = button, Opacity = 0, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+            window.Activated += (sender, e) => activations++;
+
+            try
+            {
+                if (isFocused)
+                {
+                    FocusManager.SetFocusedElement(window, button);
+                }
+
+                window.Show();
+                Assert.AreEqual(isFocused, button.IsFocused);
+                Assert.IsTrue(button.IsVisible);
+                Assert.AreEqual(0, activations);
+
+                MainWindow.SetFocusTo(window, button, isFocused);
+
+                Assert.AreEqual(0, activations);
+            }
+            finally
+            {
+                window.Close();
+            }
         }
 
         [TestCase(false)]

@@ -102,6 +102,46 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static void SetFocusTo(Window window, object element, bool force)
+        {
+            var uiElement = element as UIElement;
+            var inputElement = element as IInputElement;
+
+            if (uiElement == null || inputElement == null)
+            {
+                return;
+            }
+
+            if (!window.IsActive || !uiElement.IsEnabled || !uiElement.IsVisible || !uiElement.Focusable)
+            {
+                return;
+            }
+
+            if (!force && uiElement.IsFocused)
+            {
+                return;
+            }
+
+            if (force && uiElement.IsFocused)
+            {
+                // Move focus to the window itself to ensure button loses focus
+                window.Focus();
+
+                // Then re-focus the element after a brief delay to allow animation state to reset
+                window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    Keyboard.Focus(uiElement);
+                    FocusManager.SetFocusedElement(window, inputElement);
+                }), System.Windows.Threading.DispatcherPriority.Input);
+            }
+            else
+            {
+                Keyboard.ClearFocus();
+                Keyboard.Focus(uiElement);
+                FocusManager.SetFocusedElement(window, inputElement);
+            }
+        }
+
         private static void RestoreFromTray(Window window)
         {
             // ShowWindowAsync restores the HWND, but only WPF can attach the visual tree after EnsureHandle.
@@ -227,42 +267,7 @@ namespace WinMemoryCleaner
 
         private void SetFocusTo(object element, bool force = false)
         {
-            var uiElement = element as UIElement;
-            var inputElement = element as IInputElement;
-
-            if (uiElement == null || inputElement == null)
-            {
-                return;
-            }
-
-            if (!uiElement.IsEnabled || !uiElement.IsVisible || !uiElement.Focusable)
-            {
-                return;
-            }
-
-            if (!force && uiElement.IsFocused)
-            {
-                return;
-            }
-
-            if (force && uiElement.IsFocused)
-            {
-                // Move focus to the window itself to ensure button loses focus
-                Focus();
-
-                // Then re-focus the element after a brief delay to allow animation state to reset
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    Keyboard.Focus(uiElement);
-                    FocusManager.SetFocusedElement(this, inputElement);
-                }), System.Windows.Threading.DispatcherPriority.Input);
-            }
-            else
-            {
-                Keyboard.ClearFocus();
-                Keyboard.Focus(uiElement);
-                FocusManager.SetFocusedElement(this, inputElement);
-            }
+            SetFocusTo(this, element, force);
         }
 
         /// <summary>Updates the visibility of non-dialog owned windows.</summary>

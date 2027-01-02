@@ -23,6 +23,7 @@
 - Fixed single-instance activation when the app is hidden in the system tray or running in expanded mode ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213)) ([#214](https://github.com/IgorMundstein/WinMemoryCleaner/issues/214))
 - Fixed startup task being rewritten at every start, and missing administrator rights if the fallback method created it
 - Fixed system tray icon disappearing or failing to appear after Windows logon ([#193](https://github.com/IgorMundstein/WinMemoryCleaner/issues/193)) ([#213](https://github.com/IgorMundstein/WinMemoryCleaner/issues/213))
+- Fixed the window activating itself after an automatic optimization while another program is in use ([#230](https://github.com/IgorMundstein/WinMemoryCleaner/issues/230))
 - Fixed tray notification deadlock, background monitor CPU spin, and UI freeze after optimization ([#183](https://github.com/IgorMundstein/WinMemoryCleaner/issues/183)) ([#190](https://github.com/IgorMundstein/WinMemoryCleaner/issues/190)) ([#192](https://github.com/IgorMundstein/WinMemoryCleaner/issues/192)) ([#211](https://github.com/IgorMundstein/WinMemoryCleaner/issues/211))
 - Fixed virtual memory percentage calculation when used and total memory use different units ([#200](https://github.com/IgorMundstein/WinMemoryCleaner/issues/200))
 - Fixed Windows Service ignoring changed settings until it was restarted
