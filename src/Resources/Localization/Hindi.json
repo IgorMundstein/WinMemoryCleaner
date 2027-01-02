@@ -29,6 +29,7 @@
   "LowMemory": "कम मेमोरी",
   "Manual": "मैनुअल",
   "MemoryAreas": "मेमोरी क्षेत्र",
+  "MemoryOptimizationIncomplete": "चुने गए सभी मेमोरी क्षेत्रों को खाली नहीं किया जा सका",
   "MemoryOptimized": "मेमोरी खाली हो गई",
   "Minimize": "विंडो छोटी करें",
   "ModifiedFileCache": "परिवर्तित फ़ाइल कैश",
