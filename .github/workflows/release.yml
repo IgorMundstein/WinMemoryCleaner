@@ -9,6 +9,12 @@ on:
   release:
     types: [released]
   workflow_dispatch:
+    inputs:
+      accepted_engines:
+        description: 'VirusTotal engines whose detections you checked and accept as false positives, separated by commas'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -157,9 +163,22 @@ jobs:
             WinMemoryCleaner.zip
           retention-days: 30
 
+  # Before the tag and the draft, so that a detected file leaves nothing behind
+  scan:
+    name: Scan the Signed EXE
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/virus-total.yml
+    with:
+      accepted_engines: ${{ inputs.accepted_engines || '' }}
+      artifact_name: winmemorycleaner-release-${{ needs.build.outputs.new_tag }}
+    secrets:
+      VIRUS_TOTAL_API_KEY: ${{ secrets.VIRUS_TOTAL_API_KEY }}
+
   release:
     name: Create GitHub Release
-    needs: build
+    needs: [build, scan]
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:

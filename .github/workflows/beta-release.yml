@@ -13,18 +13,20 @@ on:
         default: '3.1.0-beta.1'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-sign-publish:
-    name: Build, Test, Sign, and Publish Beta Pre-Release
+  build:
+    name: Build, Test, and Sign Beta
     if: github.repository == 'IgorMundstein/WinMemoryCleaner'
     runs-on: windows-latest
     timeout-minutes: 180
+    outputs:
+      beta_tag: ${{ steps.tag.outputs.beta_tag }}
 
     steps:
       - name: Checkout code
@@ -142,11 +144,58 @@ jobs:
           pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/write-checksums.ps1 -Directory beta_release -Files WinMemoryCleaner.exe
           pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/write-checksums.ps1 -Directory beta_release -Verify
 
+      - name: Upload signed beta
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winmemorycleaner-${{ steps.tag.outputs.beta_tag }}-signed
+          path: |
+            beta_release/WinMemoryCleaner.exe
+            beta_release/checksums.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  # Detections do not stop a beta. Its release notes show them, so that they can be reported before the stable release
+  scan:
+    name: Scan the Signed Beta
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/virus-total.yml
+    with:
+      artifact_name: winmemorycleaner-${{ needs.build.outputs.beta_tag }}-signed
+      fail_on_detections: false
+    secrets:
+      VIRUS_TOTAL_API_KEY: ${{ secrets.VIRUS_TOTAL_API_KEY }}
+
+  publish:
+    name: Publish Beta Pre-Release
+    needs: [build, scan]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Download signed beta
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winmemorycleaner-${{ needs.build.outputs.beta_tag }}-signed
+          path: beta_release
+
+      - name: Verify SHA-256 checksums
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/write-checksums.ps1 -Directory beta_release -Verify
+
       - name: Create beta tag if needed
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         env:
-          BETA_TAG: ${{ steps.tag.outputs.beta_tag }}
+          BETA_TAG: ${{ needs.build.outputs.beta_tag }}
         run: |
           $tag = "$env:BETA_TAG"
           git fetch --tags
@@ -161,20 +210,29 @@ jobs:
 
       - name: Generate standardized release notes
         shell: pwsh
+        env:
+          SCAN_DETECTIONS: ${{ needs.scan.outputs.detections }}
+          SCAN_ENGINES: ${{ needs.scan.outputs.engines }}
+          SCAN_REPORT_URL: ${{ needs.scan.outputs.report_url }}
+          SCAN_VERDICTS: ${{ needs.scan.outputs.verdicts }}
         run: |
           pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/build-release-notes.ps1 -IsBeta -OutputPath release-notes.md
           if (-not [string]::IsNullOrWhiteSpace((git status --porcelain -- CHANGELOG.md))) {
             Write-Host "::error::Beta pre-release must never modify CHANGELOG.md."
             exit 1
           }
+
+          $engines = if ($env:SCAN_ENGINES) { ": $env:SCAN_ENGINES" }
+          Add-Content -LiteralPath release-notes.md -Value "`n**VirusTotal:** [$env:SCAN_DETECTIONS of $env:SCAN_VERDICTS engines report a detection]($env:SCAN_REPORT_URL)$engines"
+
           Write-Host "Release notes preview:"
           Get-Content release-notes.md
 
       - name: Publish GitHub Pre-release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          tag_name: ${{ steps.tag.outputs.beta_tag }}
-          name: ${{ steps.tag.outputs.beta_tag }}
+          tag_name: ${{ needs.build.outputs.beta_tag }}
+          name: ${{ needs.build.outputs.beta_tag }}
           prerelease: true
           draft: false
           make_latest: false
