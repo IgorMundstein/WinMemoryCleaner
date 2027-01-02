@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'src/**'
+  release:
+    types: [released]
   workflow_dispatch:
     inputs:
       force_version_from_file:
@@ -16,11 +18,26 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: write
 
 jobs:
+  # This job cannot be in verify-and-test-packages.yml, because GitHub sends no events to a disabled workflow
+  enable-package-verification:
+    name: Enable Package Verification
+    if: github.event_name == 'release' && github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: 🚀 Enable Verification Workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "New release published. Re-enabling the daily package verification workflow."
+          gh workflow enable verify-and-test-packages.yml --repo ${{ github.repository }}
+
   build:
     name: Build and Sign for Release
+    if: github.event_name != 'release'
     runs-on: windows-latest
     outputs:
       new_tag: ${{ steps.version.outputs.new_tag }}
@@ -91,6 +108,37 @@ jobs:
           name: winmemorycleaner-${{ steps.version.outputs.new_tag }}
           path: src\bin\Release\WinMemoryCleaner.exe
           if-no-files-found: error
+
+      - name: Wait for the artifact to be visible in the GitHub API
+        if: github.repository == 'IgorMundstein/WinMemoryCleaner' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          ARTIFACT_ID: ${{ steps.upload-for-signing.outputs.artifact-id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID"
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $deadline = (Get-Date).AddSeconds(30)
+          $delay = 1
+          while ($true) {
+            try {
+              $artifact = Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 5
+              if ("$($artifact.id)" -eq $env:ARTIFACT_ID) {
+                Write-Host "Artifact $env:ARTIFACT_ID is visible."
+                break
+              }
+              $reason = 'The response does not contain the artifact.'
+            } catch {
+              $reason = $_.Exception.Message
+            }
+            if ((Get-Date).AddSeconds($delay) -ge $deadline) {
+              Write-Host "::error::Artifact '$env:ARTIFACT_ID' was not visible within 30 seconds. Last result: $reason"
+              exit 1
+            }
+            Write-Host "Artifact $env:ARTIFACT_ID is not visible yet. Retrying in $delay second(s)."
+            Start-Sleep -Seconds $delay
+            $delay = [Math]::Min($delay * 2, 8)
+          }
 
       - name: Submit to SignPath (release cert)
         if: github.repository == 'IgorMundstein/WinMemoryCleaner' && github.ref == 'refs/heads/main'
@@ -207,15 +255,6 @@ jobs:
             release_artifacts/checksums.txt
           draft: true
           generate_release_notes: false
-
-      - name: 🚀 Enable Verification Workflow
-        if: steps.check_release.outputs.skip == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: pwsh
-        run: |
-          Write-Host "New release created. Re-enabling the daily package verification workflow."
-          gh workflow enable verify-and-test-packages.yml
 
       - name: Recreate develop branch from main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
