@@ -29,6 +29,7 @@
   "LowMemory": "düşük bellek",
   "Manual": "manuel",
   "MemoryAreas": "bellek alanları",
+  "MemoryOptimizationIncomplete": "seçilen bazı bellek alanları optimize edilemedi",
   "MemoryOptimized": "bellek optimize edildi",
   "Minimize": "simge durumuna küçült",
   "ModifiedFileCache": "değiştirilmiş dosya önbelleği",

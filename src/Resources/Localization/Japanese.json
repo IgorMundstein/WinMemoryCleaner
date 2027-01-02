@@ -29,6 +29,7 @@
   "LowMemory": "メモリ不足",
   "Manual": "手動",
   "MemoryAreas": "メモリ領域",
+  "MemoryOptimizationIncomplete": "選択したメモリ領域の一部またはすべてを最適化できませんでした",
   "MemoryOptimized": "メモリ最適化",
   "Minimize": "最小化",
   "ModifiedFileCache": "変更されたファイルキャッシュ",

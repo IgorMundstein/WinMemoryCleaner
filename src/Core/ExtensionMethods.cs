@@ -264,9 +264,15 @@ namespace WinMemoryCleaner
                 return new KeyValuePair<double, Enums.Memory.Unit>(obj, Enums.Memory.Unit.B);
             }
 
-            var mag = (int)Math.Log(obj, 1024);
+            // Converting to double first can round a byte count just below a unit boundary up to it.
+            var unit = 1;
 
-            return new KeyValuePair<double, Enums.Memory.Unit>(obj / Math.Pow(1024, mag), (Enums.Memory.Unit)mag);
+            for (var remaining = obj >> 10; remaining >= 1024; remaining >>= 10)
+            {
+                unit++;
+            }
+
+            return new KeyValuePair<double, Enums.Memory.Unit>((double)obj / (1L << (10 * unit)), (Enums.Memory.Unit)unit);
         }
     }
 }

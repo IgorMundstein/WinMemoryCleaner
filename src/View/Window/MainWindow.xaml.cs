@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace WinMemoryCleaner
@@ -66,6 +67,51 @@ namespace WinMemoryCleaner
             AutoOptimizationIntervalSlider.AddHandler(PreviewMouseLeftButtonDownEvent, sliderPreviewMouseLeftButtonDownEvent, true);
             AutoOptimizationMemoryUsageSlider.AddHandler(PreviewMouseLeftButtonDownEvent, sliderPreviewMouseLeftButtonDownEvent, true);
             FontSizeSlider.AddHandler(PreviewMouseLeftButtonDownEvent, sliderPreviewMouseLeftButtonDownEvent, true);
+
+            EnableTrayRestore(this, Settings.StartMinimized);
+        }
+
+        internal static void EnableTrayRestore(Window window, bool startMinimized)
+        {
+            HwndSourceHook onMessage = delegate(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+            {
+                const int wmShowWindow = 0x0018; // WM_SHOWWINDOW (winuser.h)
+
+                if (message == wmShowWindow && wParam != IntPtr.Zero && lParam == IntPtr.Zero)
+                {
+                    RestoreFromTray(window);
+                }
+
+                return IntPtr.Zero;
+            };
+
+            var helper = new WindowInteropHelper(window);
+            window.SourceInitialized += (sender, e) => HwndSource.FromHwnd(helper.Handle).AddHook(onMessage);
+
+            // Restoring a minimized, hidden window can change its state without sending WM_SHOWWINDOW.
+            window.StateChanged += (sender, e) =>
+            {
+                if (window.WindowState == WindowState.Normal)
+                {
+                    RestoreFromTray(window);
+                }
+            };
+
+            // A second instance looks for this window by title, even before the first tray click.
+            if (startMinimized && !App.IsInDesignMode)
+            {
+                helper.EnsureHandle();
+            }
+        }
+
+        private static void RestoreFromTray(Window window)
+        {
+            // ShowWindowAsync restores the HWND, but only WPF can attach the visual tree after EnsureHandle.
+            if (window.Visibility != Visibility.Visible)
+            {
+                window.Visibility = Visibility.Visible;
+                window.ShowInTaskbar = true;
+            }
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

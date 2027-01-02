@@ -29,6 +29,7 @@
   "LowMemory": "memorie e ulët",
   "Manual": "manual",
   "MemoryAreas": "zonat e memories",
+  "MemoryOptimizationIncomplete": "nuk u optimizuan të gjitha zonat e zgjedhura të memories",
   "MemoryOptimized": "memoria e optimizuar",
   "Minimize": "minimizoje",
   "ModifiedFileCache": "cache e skedarëve të modifikuar",

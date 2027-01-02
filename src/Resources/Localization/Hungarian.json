@@ -29,6 +29,7 @@
   "LowMemory": "kevés memória",
   "Manual": "kézi",
   "MemoryAreas": "memóriaterületek",
+  "MemoryOptimizationIncomplete": "nem sikerült az összes kijelölt memóriaterületet optimalizálni",
   "MemoryOptimized": "memória optimalizálva",
   "Minimize": "minimalizálás",
   "ModifiedFileCache": "módosított fájl gyorsítótár",

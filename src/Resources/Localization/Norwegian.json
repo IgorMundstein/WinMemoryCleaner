@@ -29,6 +29,7 @@
   "LowMemory": "lite minne",
   "Manual": "manuell",
   "MemoryAreas": "minneområder",
+  "MemoryOptimizationIncomplete": "ikke alle valgte minneområder kunne optimaliseres",
   "MemoryOptimized": "minne optimalisert",
   "Minimize": "minimer",
   "ModifiedFileCache": "endret filbuffer",
