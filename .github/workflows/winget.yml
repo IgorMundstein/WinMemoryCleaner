@@ -64,8 +64,10 @@ jobs:
             core.setOutput('version', version);
 
       - name: Validate environment and PAT
+        env:
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
-          if [ -z "${{ secrets.PAT_TOKEN }}" ]; then
+          if [ -z "$PAT_TOKEN" ]; then
             echo "::error::PAT_TOKEN secret is not set!"
             exit 1
           fi
@@ -208,7 +210,10 @@ jobs:
           set -e
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git clone "https://x-access-token:${{ env.GH_TOKEN }}@github.com/${{ env.FORK_REPO }}.git" fork-winget
+          # Git asks this helper for the token, so the token is never in a URL or a file. The empty value turns off the helpers of the runner
+          git config --global credential.https://github.com.helper ''
+          git config --global --add credential.https://github.com.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          git clone "https://github.com/${{ env.FORK_REPO }}.git" fork-winget
           cd fork-winget
           git remote add upstream "https://github.com/${{ env.UPSTREAM_REPO }}.git"
           git fetch upstream --depth=1
@@ -273,8 +278,10 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.sync_all_tags == true || inputs.sync_all_tags == 'true') }}
     steps:
       - name: Validate environment and PAT
+        env:
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
-          if [ -z "${{ secrets.PAT_TOKEN }}" ]; then
+          if [ -z "$PAT_TOKEN" ]; then
             echo "::error::PAT_TOKEN secret is not set!"
             exit 1
           fi
@@ -312,7 +319,10 @@ jobs:
           set -e
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git clone "https://x-access-token:${{ env.GH_TOKEN }}@github.com/${{ env.FORK_REPO }}.git" fork-winget
+          # Git asks this helper for the token, so the token is never in a URL or a file. The empty value turns off the helpers of the runner
+          git config --global credential.https://github.com.helper ''
+          git config --global --add credential.https://github.com.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          git clone "https://github.com/${{ env.FORK_REPO }}.git" fork-winget
           cd fork-winget
           git remote add upstream "https://github.com/${{ env.UPSTREAM_REPO }}.git"
           git fetch upstream --depth=1

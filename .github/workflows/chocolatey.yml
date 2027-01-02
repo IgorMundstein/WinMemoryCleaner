@@ -66,8 +66,10 @@ jobs:
 
       - name: Validate inputs and environment
         shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
         run: |
-          if (-not ("${{ secrets.CHOCOLATEY_API_KEY }}")) {
+          if (-not $env:CHOCOLATEY_API_KEY) {
             Write-Host "::error::CHOCOLATEY_API_KEY secret is not set in the repository settings!"
             exit 1
           }
@@ -193,6 +195,8 @@ jobs:
       - name: Build and Push Package
         if: steps.check_chocolatey.outputs.skip == 'false'
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
         with:
           timeout_seconds: 300
           max_attempts: 3
@@ -203,7 +207,7 @@ jobs:
             $pkg = Get-ChildItem -Filter "*.nupkg" | Select-Object -First 1
             if (-not $pkg) { Write-Host "::error::No nupkg created."; exit 1 }
             $forcePush = if ("${{ inputs.force_resubmit }}" -eq "true") { "--force" } else { "" }
-            choco push $pkg.FullName --source https://push.chocolatey.org/ --api-key "${{ secrets.CHOCOLATEY_API_KEY }}" $forcePush
+            choco push $pkg.FullName --source https://push.chocolatey.org/ --api-key "$env:CHOCOLATEY_API_KEY" $forcePush
             if ($LASTEXITCODE -ne 0) { Write-Host "::error::Push failed."; exit 1 }
 
       - name: Cleanup
