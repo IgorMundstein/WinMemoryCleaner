@@ -82,6 +82,36 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Wait for the artifact to be visible in the GitHub API
+        shell: pwsh
+        env:
+          ARTIFACT_ID: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID"
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $deadline = (Get-Date).AddSeconds(30)
+          $delay = 1
+          while ($true) {
+            try {
+              $artifact = Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec 5
+              if ("$($artifact.id)" -eq $env:ARTIFACT_ID) {
+                Write-Host "Artifact $env:ARTIFACT_ID is visible."
+                break
+              }
+              $reason = 'The response does not contain the artifact.'
+            } catch {
+              $reason = $_.Exception.Message
+            }
+            if ((Get-Date).AddSeconds($delay) -ge $deadline) {
+              Write-Host "::error::Artifact '$env:ARTIFACT_ID' was not visible within 30 seconds. Last result: $reason"
+              exit 1
+            }
+            Write-Host "Artifact $env:ARTIFACT_ID is not visible yet. Retrying in $delay second(s)."
+            Start-Sleep -Seconds $delay
+            $delay = [Math]::Min($delay * 2, 8)
+          }
+
       - name: Submit to SignPath (Release Signing)
         id: signpath
         uses: signpath/github-action-submit-signing-request@v1.1
