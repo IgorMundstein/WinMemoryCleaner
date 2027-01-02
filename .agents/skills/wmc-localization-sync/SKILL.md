@@ -25,6 +25,7 @@ Keep `src/Resources/Localization/*.json` aligned with `English.json` without los
 
 ## String Rules
 - Labels are lowercase and single line. The app capitalizes them.
+- In a label, only `CPU`, `GitHub`, `RAM`, `SignPath`, and `Windows` may have capital letters. `validate-localization.ps1` (rule L07) and `LocalizationTests` check this in every language, and both lists must stay equal. `Capitalize()` still changes these words when the app shows a label (`RAM` becomes `ram`), so avoid them in labels.
 - The eight `*Description` tooltips are shown as written: sentence case, exactly two paragraphs separated by `\n\n`, and one identical impact sentence for all areas of the same level (low, medium, high).
 - Keep `{0}` and `{1}` exactly, with the spacing the language needs around them.
 - Keep `CPU`, `Commit Charge`, `I/O`, `RAM`, `SSD`, and `Windows` unchanged. For Standby List, Modified Page List, Working Set, and page faults, use the Microsoft term for that language, and use the same term in the label and the tooltips.

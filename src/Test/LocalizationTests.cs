@@ -4,12 +4,14 @@
 
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
 namespace WinMemoryCleaner.Test
 {
@@ -67,6 +69,38 @@ namespace WinMemoryCleaner.Test
                     Assert.IsFalse(string.IsNullOrWhiteSpace(localization.SupportTitle), resourceName);
                     Assert.IsFalse(string.IsNullOrWhiteSpace(localization.SystemFileCacheDescription), resourceName);
                     Assert.IsFalse(string.IsNullOrWhiteSpace(localization.WorkingSetDescription), resourceName);
+                }
+            }
+        }
+
+        [Test]
+        public void EmbeddedLocalizationResources_LabelsAreLowercase()
+        {
+            var allowedOrLowercase = new Regex(@"\A(?:(?<![\p{L}\p{N}])(?:CPU|GitHub|RAM|SignPath|Windows)(?![\p{L}\p{N}])|[^\p{Lu}\p{Lt}])*\z");
+            var assembly = Assembly.GetExecutingAssembly();
+            var resourceNames = assembly
+                .GetManifestResourceNames()
+                .Where(file => file.StartsWith(Constants.App.LocalizationResourcePath, StringComparison.OrdinalIgnoreCase)
+                    && file.EndsWith(Constants.App.EmbeddedResourcePathExtension, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            Assert.IsTrue(resourceNames.Count > 0);
+
+            foreach (var resourceName in resourceNames)
+            {
+                using (var reader = new StreamReader(assembly.GetManifestResourceStream(resourceName), Encoding.UTF8))
+                {
+                    var labels = new JavaScriptSerializer()
+                        .Deserialize<Dictionary<string, string>>(reader.ReadToEnd())
+                        .Where(entry => !entry.Key.EndsWith("Description", StringComparison.Ordinal))
+                        .ToList();
+
+                    Assert.IsTrue(labels.Count > 0, resourceName);
+
+                    foreach (var label in labels)
+                    {
+                        Assert.IsTrue(allowedOrLowercase.IsMatch(label.Value), resourceName + ": " + label.Key + " = " + label.Value);
+                    }
                 }
             }
         }

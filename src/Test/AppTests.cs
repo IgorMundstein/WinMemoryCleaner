@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Resources;
 using System.Runtime.Serialization;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -16,7 +17,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
+using System.Windows.Baml2006;
+using System.Windows.Markup;
 using System.Windows.Threading;
+using System.Xaml;
 
 namespace WinMemoryCleaner.Test
 {
@@ -89,6 +93,28 @@ namespace WinMemoryCleaner.Test
             ThrowOnDispatcher(app, 3);
 
             Assert.AreEqual(1, app.Exits);
+        }
+
+        [TestCase("3.1.0-beta.1", "Windows Memory Cleaner 3.1.0-beta.1")]
+        [TestCase("3.1.0-beta.1+0a1b2c3", "Windows Memory Cleaner 3.1.0-beta.1")]
+        [TestCase("3.1.0", "Windows Memory Cleaner 3.0.9")]
+        public void FindMainWindow_InformationalVersion_SearchesNativeTitleThenHeaderTitle(string informationalVersion, string expected)
+        {
+            var calls = HostFakes.GetCalls("NativeMethods.FindWindow").Count;
+            var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+            try
+            {
+                Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+
+                Assert.AreEqual(IntPtr.Zero, App.FindMainWindow());
+            }
+            finally
+            {
+                Helper.PreReleaseVersion = originalPreReleaseVersion;
+            }
+
+            CollectionAssert.AreEqual(new[] { Constants.App.Title, expected }, HostFakes.GetCalls("NativeMethods.FindWindow").Skip(calls).Select(call => call[1]));
         }
 
         [Test]
@@ -287,6 +313,29 @@ namespace WinMemoryCleaner.Test
 
             // The first error is too old by now, but the other two still count
             Assert.IsTrue(App.IsErrorLimitReached(errors, start.AddSeconds(89)));
+        }
+
+        [Test]
+        public void MainWindow_NativeTitle_NeverHasVersion()
+        {
+            object title = null;
+
+            using (var stream = typeof(App).Assembly.GetManifestResourceStream("WinMemoryCleaner.g.resources"))
+            using (var resources = new ResourceSet(stream))
+            using (var reader = new Baml2006Reader((Stream)resources.GetObject("view/window/mainwindow.baml")))
+            {
+                while (title == null && reader.Read())
+                {
+                    if (reader.NodeType == XamlNodeType.StartMember && reader.Member.Name == "Title")
+                    {
+                        reader.Read();
+                        title = reader.Value;
+                    }
+                }
+            }
+
+            Assert.IsInstanceOf<StaticExtension>(title);
+            Assert.AreEqual(Constants.App.Title, ((StaticExtension)title).ProvideValue(null));
         }
 
         [TestCase(false)]

@@ -177,6 +177,19 @@ namespace WinMemoryCleaner
             Shutdown(Constants.App.ExitCode.Failure, true);
         }
 
+        /// <summary>Finds the main window of the running WMC. Its native title never has a version, and the second title is the one in its header, for a copy that uses it as the native title.</summary>
+        internal static IntPtr FindMainWindow()
+        {
+            var appHandle = NativeMethods.FindWindow(null, Constants.App.Title);
+
+            if (appHandle == IntPtr.Zero && Version != null)
+            {
+                appHandle = NativeMethods.FindWindow(null, string.Format(Localizer.Culture, "{0} {1}", Constants.App.Title, Helper.GetDisplayVersion(Version)));
+            }
+
+            return appHandle;
+        }
+
         /// <summary>Returns the first unknown argument, or null. Every version number is valid, because updaters up to 3.0.8 also pass on the older version that they were started with.</summary>
         internal static string GetInvalidArgument(string[] args)
         {
@@ -516,7 +529,7 @@ namespace WinMemoryCleaner
                 }
                 else if (currentVersion != null && argument.Equals(currentVersion.ToString(), StringComparison.OrdinalIgnoreCase))
                 {
-                    notifications.Add(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, string.Format(Localizer.Culture, Constants.App.VersionFormat, currentVersion.Major, currentVersion.Minor, currentVersion.Build)));
+                    notifications.Add(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, Helper.GetDisplayVersion(currentVersion)));
                 }
             }
 
@@ -572,13 +585,7 @@ namespace WinMemoryCleaner
                         {
                             try
                             {
-                                var appHandle = NativeMethods.FindWindow(null, Constants.App.Title);
-
-                                if (appHandle == IntPtr.Zero && Version != null)
-                                {
-                                    var versionedTitle = string.Format(Localizer.Culture, "{0} {1}", Constants.App.Title, string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build));
-                                    appHandle = NativeMethods.FindWindow(null, versionedTitle);
-                                }
+                                var appHandle = FindMainWindow();
 
                                 if (appHandle != IntPtr.Zero)
                                 {
@@ -636,7 +643,7 @@ namespace WinMemoryCleaner
                         // Process notifications
                         foreach (var notification in _notifications)
                         {
-                            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Updated to version " + Version.ToString(3));
+                            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Updated to version " + Helper.GetDisplayVersion(Version));
                             DependencyInjection.Resolve<INotificationService>().Notify(notification);
                         }
 

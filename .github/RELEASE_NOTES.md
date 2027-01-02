@@ -1,5 +1,4 @@
 - Added a saved window position: the window reopens where you left it ([#146](https://github.com/IgorMundstein/WinMemoryCleaner/issues/146))
-- Added BETA indicator to the window title for pre-release builds
 - Added embedded Dark and Light JSON theme resources with safe fallback loading
 - Added exit codes and a printed result for optimizations, `/Install`, and `/Uninstall`, so that scripts can check them
 - Added fixed event IDs by topic, one event per optimization with its finished and failed memory areas, and the `/Debug` argument for more details ([#198](https://github.com/IgorMundstein/WinMemoryCleaner/issues/198))
@@ -7,6 +6,7 @@
 - Added localized two-paragraph hover tooltips for memory areas across all languages
 - Added separate Serbian (Cyrillic) and Serbian (Latin) localizations with fallback for legacy settings
 - Added support for Tamil language ([#216](https://github.com/IgorMundstein/WinMemoryCleaner/issues/216))
+- Added the exact version of beta builds, such as `3.1.0-beta.1`, to the window title, the tray tooltip, the update notification, and the logs
 - Changed command-line parsing: an unknown argument is now an error with exit code 1 instead of being ignored. This includes `/ProcessesWorkingSet` (now `/WorkingSet`) and `/SystemWorkingSet` (now `/SystemFileCache`) from version 2.x ([details](https://github.com/IgorMundstein/WinMemoryCleaner#unknown-arguments))
 - Changed default memory areas to a safer, balanced selection (Combined Page List, Registry Cache, Standby List low priority, System File Cache, and Working Set)
 - Changed service installation: `/Install` now refuses an `.exe` file or folder that can be changed without administrator rights ([how to fix it](https://github.com/IgorMundstein/WinMemoryCleaner#protected-folder))

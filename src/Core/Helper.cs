@@ -4,6 +4,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
@@ -13,12 +14,16 @@ using System.Runtime.InteropServices.ComTypes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace WinMemoryCleaner
 {
     public static class Helper
     {
+        /// <summary>The exact version of this build if it is a pre-release, such as 3.1.0-beta.1, or null if it is stable.</summary>
+        internal static string PreReleaseVersion = GetPreReleaseVersion(GetInformationalVersion(Assembly.GetExecutingAssembly()));
+
         /// <summary>Deletes a file at the specified path if it exists.</summary>
         /// <returns>True if the file was successfully deleted; false if deletion failed or did not exist.</returns>
         public static bool DeleteFile(string path, bool throwOnException = false)
@@ -187,6 +192,12 @@ namespace WinMemoryCleaner
             return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, AppDomain.CurrentDomain.FriendlyName);
         }
 
+        /// <summary>Returns the exact pre-release version of this build, or the first three parts of the given version if this build is stable.</summary>
+        internal static string GetDisplayVersion(Version version)
+        {
+            return PreReleaseVersion ?? string.Format(CultureInfo.InvariantCulture, Constants.App.VersionFormat, version.Major, version.Minor, version.Build);
+        }
+
         /// <summary>Returns the version tag that the beta workflow adds to an assembly, or null if it has none. Stable builds have none.</summary>
         internal static string GetInformationalVersion(Assembly assembly)
         {
@@ -215,6 +226,14 @@ namespace WinMemoryCleaner
             }
 
             return null;
+        }
+
+        /// <summary>Returns the pre-release version in a version tag, without the build metadata after the plus sign, or null if the tag is not a pre-release.</summary>
+        internal static string GetPreReleaseVersion(string informationalVersion)
+        {
+            var match = Regex.Match(informationalVersion ?? string.Empty, @"\A\s*([0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)(?:\+.*)?\s*\z");
+
+            return match.Success ? match.Groups[1].Value : null;
         }
 
         public static Version GetVersion()

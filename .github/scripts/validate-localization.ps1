@@ -152,6 +152,11 @@ $impactGroups = @{
     Low = @('CombinedPageListDescription', 'RegistryCacheDescription', 'StandbyListLowPriorityDescription')
     Medium = @('SystemFileCacheDescription', 'WorkingSetDescription')
 }
+
+# The only words that may have capital letters in a label. Keep the list short, and keep it equal to the one in LocalizationTests.cs.
+$labelProperNouns = @('CPU', 'GitHub', 'RAM', 'SignPath', 'Windows')
+$labelProperNounPattern = '(?<![\p{L}\p{N}])(?:' + (($labelProperNouns | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?![\p{L}\p{N}])'
+
 $traditionalOnly = '[\u5167\u61B6\u6A94\u6AD4\u555F\u95DC\u9589\u8A2D\u9805\u932F\u8AA4\u7121\u70BA\u6642\u9593\u8B80\u5BEB\u9801\u8655\u9032\u986F\u5716\u6A19\u5E6B\u64DA\u5340\u61C9\u57F7\u74B0\u97FF\u985E\u5F9E\u5C07\u6703\u64C7\u9375\u5132\u8A18\u9AD4\u512A\u52D5\u9078]'
 $simplifiedOnly = '[\u5185\u5FC6\u542F\u5173\u95ED\u8BBE\u9879\u9519\u8BEF\u65E0\u4E3A\u65F6\u95F4\u8BFB\u5199\u9875\u5904\u8FDB\u663E\u56FE\u6807\u5E2E\u636E\u533A\u5E94\u6267\u73AF\u54CD\u7C7B\u4ECE\u5C06\u4F1A\u62E9\u952E\u50A8\u8BB0\u4F18\u52A8\u9009]'
 
@@ -232,7 +237,7 @@ foreach ($file in $files) {
             }
         } else {
             if ($value.Contains("`n")) { Add-Finding 'L07' $rel $line "$key must be a single line" }
-            if ($withoutTokens -cmatch '[\p{Lu}\p{Lt}]') { Add-Finding 'L07' $rel $line "$key must be lowercase (the app capitalizes labels)" }
+            if ([regex]::Replace($withoutTokens, $labelProperNounPattern, '') -cmatch '[\p{Lu}\p{Lt}]') { Add-Finding 'L07' $rel $line "$key must be lowercase, except $($labelProperNouns -join ', ') (the app capitalizes labels)" }
             if ($expectedTokens -eq '' -and $value -match '[:\uFF1A|\u00B7\u2022\u2013\u2014~=\u00A9]| [-/] ' -and $baseline -notmatch '[:|]') {
                 Add-Finding 'L12' $rel $line "$key contains a separator that English does not have (typical of an appended credit)"
             }

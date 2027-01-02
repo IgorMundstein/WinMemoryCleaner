@@ -284,7 +284,7 @@ namespace WinMemoryCleaner
         {
             lock (_failures)
             {
-                _appVersion = version != null ? version.ToString() : null;
+                _appVersion = Helper.PreReleaseVersion ?? (version != null ? version.ToString() : null);
                 _mode = mode;
 
                 try

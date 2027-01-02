@@ -1424,6 +1424,44 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNull(Helper.GetInformationalVersion(null));
             }
 
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0", "3.1.0")]
+            [TestCase(null, "3.1.0")]
+            public void GetDisplayVersion_InformationalVersion_ReturnsExactOrCleanVersion(string informationalVersion, string expected)
+            {
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+
+                    Assert.AreEqual(expected, Helper.GetDisplayVersion(new Version(3, 1, 0, 0)));
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                }
+            }
+
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.12", "3.1.0-beta.12")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+build.5-x", "3.1.0-beta.1")]
+            [TestCase(" 3.1.0-rc.1 ", "3.1.0-rc.1")]
+            [TestCase("3.1.0", null)]
+            [TestCase("3.1.0.0", null)]
+            [TestCase("3.1.0+0a1b2c3", null)]
+            [TestCase("3.1.0+build-beta.1", null)]
+            [TestCase("3.1.0-", null)]
+            [TestCase("beta", null)]
+            [TestCase("", null)]
+            [TestCase(null, null)]
+            public void GetPreReleaseVersion_ReturnsExactVersionWithoutMetadata(string informationalVersion, string expected)
+            {
+                Assert.AreEqual(expected, Helper.GetPreReleaseVersion(informationalVersion));
+            }
+
             [Test]
             public void GetVersion_ReturnsValidVersion()
             {
@@ -3758,8 +3796,31 @@ namespace WinMemoryCleaner.Test
 
                 var data = GetEvents(message).Single().Data;
 
-                Assert.AreEqual(Helper.GetVersion().ToString(), data["AppVersion"]);
+                Assert.AreEqual(Helper.PreReleaseVersion ?? Helper.GetVersion().ToString(), data["AppVersion"]);
                 Assert.AreEqual(mode, data["Mode"]);
+            }
+
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0", null)]
+            public void ConfigureLogger_InformationalVersion_SetsAppVersion(string informationalVersion, string expected)
+            {
+                var message = "Version of [" + informationalVersion + "]";
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+                    App.ConfigureLogger(null);
+                    Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Startup, message);
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                    App.ConfigureLogger(null);
+                }
+
+                Assert.AreEqual(expected ?? Helper.GetVersion().ToString(), GetEvents(message).Single().Data["AppVersion"]);
             }
 
             [TestCase("/Debug")]
@@ -3882,6 +3943,28 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(0, notifications.Count);
             }
 
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0", "3.1.0")]
+            public void ParseStartupArguments_AfterUpdate_NotifiesExactVersion(string informationalVersion, string expected)
+            {
+                Enums.Memory.Areas areas;
+                List<string> notifications;
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+                    App.ParseStartupArguments(new[] { "/3.1.0.0" }, new Version(3, 1, 0, 0), out areas, out notifications);
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                }
+
+                Assert.AreEqual(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, expected), notifications.Single());
+            }
+
             [Test]
             public void ParseStartupArguments_HandlesHyphensCommandsInvalidNumbersMutualExclusionAndVersion()
             {
@@ -3906,22 +3989,6 @@ namespace WinMemoryCleaner.Test
                 var updatedType = App.ParseStartupArguments(new[] { "/3.0.9.0" }, new Version(3, 0, 9, 0), out areas, out notifications);
                 Assert.AreEqual(Enums.StartupType.App, updatedType);
                 Assert.AreEqual(1, notifications.Count);
-            }
-            [Test]
-            public void GetBetaTitleSuffix_ResolvesBetaTagCaseInsensitivelyInReleaseMode()
-            {
-                const string expected = "\u200E (BETA)\u200E";
-
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "3.0.9-beta.1"));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "3.0.9-BETA.2"));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "Beta"));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(true, null));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(true, "3.0.9.0"));
-
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, null));
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, string.Empty));
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "   "));
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "3.0.9.0"));
             }
         }
 
