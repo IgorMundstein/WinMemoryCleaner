@@ -21,7 +21,6 @@ namespace WinMemoryCleaner
 
         public MainWindow()
         {
-            // Check if application is shutting down
             if (Application.Current != null && Application.Current.Dispatcher != null && Application.Current.Dispatcher.HasShutdownStarted)
             {
                 return;
@@ -45,7 +44,6 @@ namespace WinMemoryCleaner
                 _viewModel.OnResetSettingsCompleted += OnResetSettingsCompleted;
             }
 
-            // Slider
             var sliderPreviewMouseLeftButtonDownEvent = new MouseButtonEventHandler((sender, e) =>
                 {
                     var slider = (Slider)sender;
@@ -139,21 +137,6 @@ namespace WinMemoryCleaner
             Top = workArea.Top + (workArea.Height - ActualHeight) / 2;
         }
 
-        private void CloseToTheNotificationArea()
-        {
-            if (Visibility == Visibility.Visible)
-            {
-                // Close any open modal dialogs first to prevent blocking
-                CloseOwnedDialogs();
-
-                // Save position before hiding
-                SaveWindowPosition();
-
-                Hide();
-                ShowInTaskbar = false;
-            }
-        }
-
         private void CloseOwnedDialogs()
         {
             foreach (var window in OwnedWindows.Cast<View>().ToArray())
@@ -165,6 +148,20 @@ namespace WinMemoryCleaner
             }
         }
 
+        private void CloseToTheNotificationArea()
+        {
+            if (Visibility == Visibility.Visible)
+            {
+                // Close any open modal dialogs first to prevent blocking
+                CloseOwnedDialogs();
+
+                SaveWindowPosition();
+
+                Hide();
+                ShowInTaskbar = false;
+            }
+        }
+
         private void EnsureWindowIsVisible()
         {
             // Use virtual screen to detect all monitors
@@ -173,25 +170,21 @@ namespace WinMemoryCleaner
             var virtualScreenWidth = SystemParameters.VirtualScreenWidth;
             var virtualScreenHeight = SystemParameters.VirtualScreenHeight;
 
-            // Check if window is completely off virtual screen (all monitors)
             if (Left + ActualWidth <= virtualScreenLeft ||
                 Left >= virtualScreenLeft + virtualScreenWidth ||
                 Top + ActualHeight <= virtualScreenTop ||
                 Top >= virtualScreenTop + virtualScreenHeight)
             {
-                // Window is completely off-screen, center it on primary monitor
                 CenterWindowOnScreen();
                 return;
             }
 
-            // Window is on some monitor, check if accessible on primary monitor work area
             var workArea = SystemParameters.WorkArea;
 
             // Only adjust if window overlaps with primary monitor but is cut off by taskbar
             if (Left < workArea.Right && Left + ActualWidth > workArea.Left &&
                 Top < workArea.Bottom && Top + ActualHeight > workArea.Top)
             {
-                // Window overlaps with primary monitor, ensure it's not hidden by taskbar
                 if (Left < workArea.Left)
                 {
                     Left = workArea.Left;
@@ -266,7 +259,6 @@ namespace WinMemoryCleaner
             }
             else
             {
-                // Normal focus - immediate
                 Keyboard.ClearFocus();
                 Keyboard.Focus(uiElement);
                 FocusManager.SetFocusedElement(this, inputElement);
@@ -287,7 +279,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Called when the add process to exclusion list command is completed.</summary>
         private void OnAddProcessToExclusionListCommandCompleted()
         {
             ProcessExclusionScrollViewer.ScrollToEnd();
@@ -314,18 +305,8 @@ namespace WinMemoryCleaner
             SetFocusTo(Optimize);
         }
 
-        /// <summary>Called when the compact mode button is clicked.</summary>
         private void OnCompactModeButtonClick(object sender, RoutedEventArgs e)
         {
-            SetFocusTo(Optimize);
-        }
-
-        private void OnSupportMenuItemClick(object sender, RoutedEventArgs e)
-        {
-            var window = new SupportWindow(this);
-
-            window.ShowDialog();
-
             SetFocusTo(Optimize);
         }
 
@@ -342,11 +323,30 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Called when the help button receives a right mouse button down event.</summary>
         private void OnHelpButtonPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
             SetFocusTo(Optimize);
             e.Handled = true;
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            SetFocusTo(Optimize);
+
+            if (!double.IsNaN(Settings.PositionLeft) && !double.IsNaN(Settings.PositionTop))
+            {
+                Left = Settings.PositionLeft;
+                Top = Settings.PositionTop;
+
+                EnsureWindowIsVisible();
+            }
+            else
+            {
+                WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+
+            // Mark position as initialized to prevent saving during window setup
+            _isPositionInitialized = true;
         }
 
         private void OnMinimizeButtonClick(object sender, RoutedEventArgs e)
@@ -356,13 +356,11 @@ namespace WinMemoryCleaner
             WindowState = WindowState.Minimized;
         }
 
-        /// <summary>Called when the navigate URI command is completed.</summary>
         private void OnNavigateUriCommandCompleted()
         {
             SetFocusTo(Optimize);
         }
 
-        /// <summary>Called when the optimize command is completed.</summary>
         private void OnOptimizeCommandCompleted()
         {
             if (Settings.CloseAfterOptimization)
@@ -398,7 +396,11 @@ namespace WinMemoryCleaner
             _viewModel.RaisePropertyChanged(() => _viewModel.Processes);
         }
 
-        /// <summary>Called when the reset settings to default configuration menu item is clicked.</summary>
+        private void OnResetSettingsCompleted()
+        {
+            CenterWindowOnScreen();
+        }
+
         private void OnResetSettingsToDefaultConfigurationClick(object sender, RoutedEventArgs e)
         {
             var window = new MessageDialog(this, Localizer.String.ResetConfirmation, Enums.Dialog.Button.No, Enums.Dialog.Button.Yes);
@@ -413,57 +415,13 @@ namespace WinMemoryCleaner
             SetFocusTo(Optimize);
         }
 
-        private void OnResetSettingsCompleted()
+        private void OnSupportMenuItemClick(object sender, RoutedEventArgs e)
         {
-            CenterWindowOnScreen();
-        }
+            var window = new SupportWindow(this);
 
-        /// <summary>Called when a tray icon checkbox is checked or unchecked.</summary>
-        private void OnTrayIconItemCheckBoxChecked(object sender, RoutedEventArgs e)
-        {
-            var checkBox = sender as CheckBox;
-            if (checkBox != null)
-            {
-                SetFocusTo(checkBox);
-            }
-        }
+            window.ShowDialog();
 
-        /// <summary>Called when a tray icon checkbox is unchecked.</summary>
-        private void OnTrayIconItemCheckBoxUnchecked(object sender, RoutedEventArgs e)
-        {
-            var checkBox = sender as CheckBox;
-            if (checkBox != null)
-            {
-                SetFocusTo(checkBox);
-            }
-        }
-
-        private void OnWindowMouseDown(object sender, MouseButtonEventArgs e)
-        {
             SetFocusTo(Optimize);
-        }
-
-        private void OnLoaded(object sender, RoutedEventArgs e)
-        {
-            SetFocusTo(Optimize);
-
-            // Restore window position from settings or center if not set
-            if (!double.IsNaN(Settings.PositionLeft) && !double.IsNaN(Settings.PositionTop))
-            {
-                Left = Settings.PositionLeft;
-                Top = Settings.PositionTop;
-
-                // Ensure window is visible on screen
-                EnsureWindowIsVisible();
-            }
-            else
-            {
-                // First run - center the window
-                WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            }
-
-            // Mark position as initialized to prevent saving during window setup
-            _isPositionInitialized = true;
         }
 
         private void OnWindowLocationChanged(object sender, EventArgs e)
@@ -474,22 +432,24 @@ namespace WinMemoryCleaner
             }
         }
 
+        private void OnWindowMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            SetFocusTo(Optimize);
+        }
+
         private void OnWindowVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (IsVisible)
             {
-                // Ensure main window is visible on screen
                 if (IsLoaded && WindowState == WindowState.Normal)
                 {
                     EnsureWindowIsVisible();
                 }
 
-                // Restore visibility of non-dialog owned windows
                 UpdateOwnedWindowsVisibility(true);
             }
             else
             {
-                // Hide non-dialog owned windows
                 UpdateOwnedWindowsVisibility(false);
             }
         }

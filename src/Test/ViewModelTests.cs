@@ -128,6 +128,39 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(99, _viewModel.MemoryUsageThresholds.Last());
             }
 
+            [TestCase("TrayIconBackgroundColor", "White")]
+            [TestCase("TrayIconDangerColor", "DarkRed")]
+            [TestCase("TrayIconOptimizingColor", "DimGray")]
+            [TestCase("TrayIconTextColor", "White")]
+            [TestCase("TrayIconWarningColor", "DarkRed")]
+            public void TrayIconColor_AnySetting_ReturnsPaletteOrFallbackBrush(string name, string fallbackColor)
+            {
+                var setting = typeof(Settings).GetProperty(name);
+                var property = typeof(MainViewModel).GetProperty(name);
+                var fallback = (Color)ColorConverter.ConvertFromString(fallbackColor);
+                var originalValue = setting.GetValue(null, null);
+
+                using (var paletteBrush = new System.Drawing.SolidBrush(System.Drawing.Color.Navy))
+                using (var unknownBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(1, 2, 3)))
+                {
+                    try
+                    {
+                        setting.SetValue(null, paletteBrush, null);
+                        Assert.AreEqual(Colors.Navy, ((SolidColorBrush)property.GetValue(_viewModel, null)).Color);
+
+                        setting.SetValue(null, unknownBrush, null);
+                        Assert.AreEqual(fallback, ((SolidColorBrush)property.GetValue(_viewModel, null)).Color);
+
+                        setting.SetValue(null, null, null);
+                        Assert.AreEqual(fallback, ((SolidColorBrush)property.GetValue(_viewModel, null)).Color);
+                    }
+                    finally
+                    {
+                        setting.SetValue(null, originalValue, null);
+                    }
+                }
+            }
+
             [Test]
             public void AlwaysOnTop_SetValue_UpdatesSettings()
             {

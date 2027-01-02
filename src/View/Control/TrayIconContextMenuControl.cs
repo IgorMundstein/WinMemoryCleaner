@@ -19,17 +19,13 @@ namespace WinMemoryCleaner
             ShowCheckMargin = false;
             ShowImageMargin = false;
 
-            // Rounded border
             var windowCorner = Constants.Win.DesktopWindowManager.Value.WindowCornerPreferenceRound;
             var windowCornerResult = NativeMethods.DwmSetWindowAttribute(Handle, Constants.Win.DesktopWindowManager.Attribute.WindowCornerPreference, ref windowCorner, sizeof(int));
 
-            // Border color
             var borderColor = ColorTranslator.ToWin32(GetBorderColor());
             var borderColorResult = NativeMethods.DwmSetWindowAttribute(Handle, Constants.Win.DesktopWindowManager.Attribute.BorderColor, ref borderColor, sizeof(int));
         }
 
-        /// <summary>Gets the border color matching the main window theme.</summary>
-        /// <returns>Border color for consistency with main window</returns>
         private static Color GetBorderColor()
         {
             return Themer.PrimaryBorderColor;
@@ -83,37 +79,31 @@ namespace WinMemoryCleaner
 
             public class ToolStripColorTable : ProfessionalColorTable
             {
-                /// <summary>Gets the color that is the border color to use on a <see cref="MenuStrip"/>.</summary>
                 public override Color MenuBorder
                 {
                     get { return GetBorderColor(); }
                 }
 
-                /// <summary>Gets the starting color of the gradient used when a top-level ToolStripMenuItem is pressed down.</summary>
                 public override Color MenuItemPressedGradientBegin
                 {
                     get { return Color.Transparent; }
                 }
 
-                /// <summary>Gets the end color of the gradient used when a top-level ToolStripMenuItem is pressed down.</summary>
                 public override Color MenuItemPressedGradientEnd
                 {
                     get { return Color.Transparent; }
                 }
 
-                /// <summary>Gets the solid color to use when the menu item is selected.</summary>
                 public override Color MenuItemSelected
                 {
                     get { return Color.Transparent; }
                 }
 
-                /// <summary>Gets the starting color of the gradient used when the ToolStripMenuItem is selected.</summary>
                 public override Color MenuItemSelectedGradientBegin
                 {
                     get { return Color.Transparent; }
                 }
 
-                /// <summary>Gets the end color of the gradient used when the ToolStripMenuItem is selected.</summary>
                 public override Color MenuItemSelectedGradientEnd
                 {
                     get { return Color.Transparent; }

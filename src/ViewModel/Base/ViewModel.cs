@@ -14,11 +14,9 @@ namespace WinMemoryCleaner
 
         protected ViewModel(INotificationService notificationService, IOperatingSystem operatingSystemService)
         {
-            // Services
             NotificationService = notificationService;
             OperatingSystemService = operatingSystemService;
 
-            // Commands
             NavigateUriCommand = new RelayCommand<Uri>(Navigate);
         }
 
@@ -44,9 +42,9 @@ namespace WinMemoryCleaner
             }
         }
 
-        protected IOperatingSystem OperatingSystemService { get; private set; }
-
         protected INotificationService NotificationService { get; private set; }
+
+        protected IOperatingSystem OperatingSystemService { get; private set; }
 
         public ICommand NavigateUriCommand { get; private set; }
 
