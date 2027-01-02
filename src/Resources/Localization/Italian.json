@@ -8,7 +8,7 @@
   "Background": "sfondo",
   "Close": "chiudi",
   "CloseAfterOptimization": "chiudi dopo l'ottimizzazione",
-  "CloseToTheNotificationArea": "vicino all'area di notifica",
+  "CloseToTheNotificationArea": "chiudi la finestra nell'area di notifica",
   "Collapse": "riduci",
   "CombinedPageList": "elenco delle pagine combinate",
   "CombinedPageListDescription": "Avvia la combinazione delle pagine di memoria di Windows per unire pagine fisiche identiche.\n\nImpatto basso. Può aumentare brevemente l'uso della CPU mentre Windows analizza e unisce le pagine.",

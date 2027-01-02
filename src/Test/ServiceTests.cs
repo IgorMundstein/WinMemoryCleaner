@@ -1342,6 +1342,32 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNotEmpty(_notifyIcon.Text);
             }
 
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1234567890123456789012345678901234567890123456789", null)]
+            [TestCase("3.1.0", null)]
+            public void Update_InformationalVersion_AddsOnlyPreReleaseThatFits(string informationalVersion, string expectedLine)
+            {
+                var memory = new Memory(Mocker.CreateMemoryStatusEx());
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = null;
+                    _notificationService.Update(memory);
+
+                    var stableText = _notifyIcon.Text;
+
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+                    _notificationService.Update(memory);
+
+                    Assert.AreEqual(expectedLine == null ? stableText : stableText + Environment.NewLine + expectedLine, _notifyIcon.Text);
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                }
+            }
+
             [Test]
             public void Update_WithOptimizingFlag_UpdatesNotifyIcon()
             {

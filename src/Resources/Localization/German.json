@@ -8,7 +8,7 @@
   "Background": "hintergrund",
   "Close": "schließen",
   "CloseAfterOptimization": "fenster nach optimierung schließen",
-  "CloseToTheNotificationArea": "in der nähe des benachrichtigungsbereichs",
+  "CloseToTheNotificationArea": "fenster in den benachrichtigungsbereich schließen",
   "Collapse": "zusammenklappen",
   "CombinedPageList": "kombinierte seitenliste",
   "CombinedPageListDescription": "Startet die Speicherseitenkombinierung von Windows zum Zusammenführen identischer physischer Speicherseiten.\n\nGeringe Auswirkung. Kann die CPU Auslastung kurzzeitig erhöhen, während Windows Seiten prüft und zusammenführt.",

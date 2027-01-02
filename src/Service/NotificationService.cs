@@ -373,7 +373,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Gets the tray icon tooltip text based on memory usage and optimization state</summary>
+        /// <summary>Gets the tray icon tooltip text based on memory usage and optimization state. Pre-releases add their exact version as the last line, but only if it fits.</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
         /// <returns>The formatted tooltip text</returns>
@@ -392,6 +392,16 @@ namespace WinMemoryCleaner
                     text = Settings.ShowVirtualMemory
                         ? string.Format(Localizer.Culture, "{0}: {1}%{2}{3}: {4}%", Localizer.String.PhysicalMemory, memory.Physical.Used.Percentage, Environment.NewLine, Localizer.String.VirtualMemory, memory.Virtual.Used.Percentage)
                         : string.Format(Localizer.Culture, "{0}: {1}%", Localizer.String.PhysicalMemory, memory.Physical.Used.Percentage);
+                }
+
+                if (Helper.PreReleaseVersion != null)
+                {
+                    var versionedText = text + Environment.NewLine + Helper.PreReleaseVersion;
+
+                    if (versionedText.Length <= 63)
+                    {
+                        text = versionedText;
+                    }
                 }
 
                 // Truncate to 63 characters

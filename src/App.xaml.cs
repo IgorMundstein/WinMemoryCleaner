@@ -177,6 +177,19 @@ namespace WinMemoryCleaner
             Shutdown(Constants.App.ExitCode.Failure, true);
         }
 
+        /// <summary>Finds the main window of the running WMC. Its native title never has a version, and the second title is the one in its header, for a copy that uses it as the native title.</summary>
+        internal static IntPtr FindMainWindow()
+        {
+            var appHandle = NativeMethods.FindWindow(null, Constants.App.Title);
+
+            if (appHandle == IntPtr.Zero && Version != null)
+            {
+                appHandle = NativeMethods.FindWindow(null, string.Format(Localizer.Culture, "{0} {1}", Constants.App.Title, Helper.GetDisplayVersion(Version)));
+            }
+
+            return appHandle;
+        }
+
         /// <summary>Returns the first unknown argument, or null. Every version number is valid, because updaters up to 3.0.8 also pass on the older version that they were started with.</summary>
         internal static string GetInvalidArgument(string[] args)
         {
@@ -195,7 +208,8 @@ namespace WinMemoryCleaner
             return args != null && args.Any(arg => arg.Trim(' ', '"', '-', '/').Equals(Constants.App.CommandLineArgument.Debug, StringComparison.OrdinalIgnoreCase));
         }
 
-        private void Initialize()
+        /// <summary>Prepares what every start needs. After an update, it first waits for the old process, which still has the exe, the hotkey, the tray icon, and the mutex.</summary>
+        private void Initialize(string[] args)
         {
             // DI/IOC
             DependencyInjection.RegisterSingleton<IHotkeyService, HotkeyService>();
@@ -207,8 +221,22 @@ namespace WinMemoryCleaner
             Path = Helper.GetExecutablePath();
             Version = Helper.GetVersion();
 
+            // Update from 3.0.2, which starts the new version in %TEMP%
+            if (UpdateInstaller.FinishOldUpdate(args))
+            {
+                Shutdown(force: true);
+            }
+
+            // Update to this version
+            var oldProcessId = UpdateInstaller.GetOldProcessId(args);
+
+            if (oldProcessId != null)
+            {
+                UpdateInstaller.WaitForOldProcess(oldProcessId.Value, TimeSpan.FromSeconds(Constants.App.ProcessTimeout));
+            }
+
             // Check if app is already running
-            _isRunning = IsAlreadyRunning(Constants.App.Id, Constants.App.Name, System.IO.Path.GetFileNameWithoutExtension(Path));
+            _isRunning = IsAlreadyRunning(Constants.App.Id, oldProcessId != null, Constants.App.Name, System.IO.Path.GetFileNameWithoutExtension(Path));
 
             // App Migration
             if (!_isRunning)
@@ -234,8 +262,8 @@ namespace WinMemoryCleaner
             });
         }
 
-        /// <summary>Checks if another WMC runs in this session. The mutex alone does not prove it, because any program can create one with this name.</summary>
-        internal static bool IsAlreadyRunning(string mutexName, params string[] processNames)
+        /// <summary>Checks if another WMC runs in this session. The mutex alone does not prove it, because any program can create one with this name. After an update, the old process may have left it behind.</summary>
+        internal static bool IsAlreadyRunning(string mutexName, bool isUpdate, params string[] processNames)
         {
             var exception = default(Exception);
 
@@ -245,7 +273,7 @@ namespace WinMemoryCleaner
 
                 _mutex = new Mutex(true, mutexName, out createdNew);
 
-                if (createdNew)
+                if (createdNew || (isUpdate && TakeOver(_mutex)))
                 {
                     return false;
                 }
@@ -370,18 +398,6 @@ namespace WinMemoryCleaner
         private void OnProcessExit(object sender, EventArgs e)
         {
             Dispose();
-
-            try
-            {
-                if (Updater.Process != null)
-                {
-                    ProcessRunner.Start(Updater.Process);
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update not started", new LogData { Stage = "Launch" }, ex);
-            }
         }
 
         private void OnNotifyIconClick(object sender, MouseEventArgs e)
@@ -513,7 +529,7 @@ namespace WinMemoryCleaner
                 }
                 else if (currentVersion != null && argument.Equals(currentVersion.ToString(), StringComparison.OrdinalIgnoreCase))
                 {
-                    notifications.Add(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, string.Format(Localizer.Culture, Constants.App.VersionFormat, currentVersion.Major, currentVersion.Minor, currentVersion.Build)));
+                    notifications.Add(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, Helper.GetDisplayVersion(currentVersion)));
                 }
             }
 
@@ -549,7 +565,7 @@ namespace WinMemoryCleaner
 
             try
             {
-                Initialize();
+                Initialize(startupEvent != null ? startupEvent.Args : null);
 
                 var commandLineArguments = startupEvent != null ? startupEvent.Args.Select(arg => arg.Replace("-", "/").Trim()).ToArray() : null;
                 Enums.Memory.Areas memoryAreas;
@@ -569,13 +585,7 @@ namespace WinMemoryCleaner
                         {
                             try
                             {
-                                var appHandle = NativeMethods.FindWindow(null, Constants.App.Title);
-
-                                if (appHandle == IntPtr.Zero && Version != null)
-                                {
-                                    var versionedTitle = string.Format(Localizer.Culture, "{0} {1}", Constants.App.Title, string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build));
-                                    appHandle = NativeMethods.FindWindow(null, versionedTitle);
-                                }
+                                var appHandle = FindMainWindow();
 
                                 if (appHandle != IntPtr.Zero)
                                 {
@@ -595,6 +605,9 @@ namespace WinMemoryCleaner
                                 Shutdown(force: true);
                             }
                         }
+
+                        // Before the update check, which can download a new file
+                        UpdateInstaller.DeleteLeftovers(Path);
 
                         if (commandLineArguments != null)
                         {
@@ -630,7 +643,7 @@ namespace WinMemoryCleaner
                         // Process notifications
                         foreach (var notification in _notifications)
                         {
-                            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Updated to version " + Version.ToString(3));
+                            Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Updated to version " + Helper.GetDisplayVersion(Version));
                             DependencyInjection.Resolve<INotificationService>().Notify(notification);
                         }
 
@@ -771,6 +784,19 @@ namespace WinMemoryCleaner
             }
         }
 
+        /// <summary>Runs an action on the thread of a window, which WPF requires for a shutdown. From another thread, it does not wait for the end of the action.</summary>
+        internal static void RunOnDispatcher(Dispatcher dispatcher, Action action)
+        {
+            if (dispatcher.CheckAccess())
+            {
+                action();
+            }
+            else
+            {
+                dispatcher.BeginInvoke(action);
+            }
+        }
+
         public static void RunOnStartup(bool enable)
         {
             RunOnStartup(enable, DependencyInjection.Resolve<IOperatingSystem>(), System.IO.Path.Combine(Environment.SystemDirectory, "Tasks", Constants.App.Title));
@@ -783,6 +809,14 @@ namespace WinMemoryCleaner
             {
                 if (enable)
                 {
+                    // Windows or a cleanup program can delete this file at any time
+                    if (UpdateInstaller.IsTemporaryCopy(Path))
+                    {
+                        Logger.Write(Enums.Log.Levels.Warning, Constants.App.EventId.Startup, "Startup task not created, because this is a temporary copy", new LogData { Stage = "Task" });
+
+                        return;
+                    }
+
                     if (IsStartupTaskCurrent(taskFile))
                     {
                         return;
@@ -1052,11 +1086,13 @@ namespace WinMemoryCleaner
         /// <summary>Initiates the termination of the application lifecycle. Attempts a graceful shutdown via the current application instance first; if that fails or is bypassed, enforces an immediate process exit.</summary>
         public static void Shutdown(int exitCode = Constants.App.ExitCode.Success, bool force = false)
         {
-            if (!force && Current != null)
+            var app = Current;
+
+            if (!force && app != null)
             {
                 try
                 {
-                    Current.Shutdown(exitCode);
+                    RunOnDispatcher(app.Dispatcher, () => app.Shutdown(exitCode));
                     return;
                 }
                 catch
@@ -1065,6 +1101,20 @@ namespace WinMemoryCleaner
             }
 
             Environment.Exit(exitCode);
+        }
+
+        /// <summary>Takes a mutex that has no owner anymore. A command-line run can still keep it open after the old process has ended.</summary>
+        private static bool TakeOver(Mutex mutex)
+        {
+            try
+            {
+                return mutex.WaitOne(0);
+            }
+            catch (AbandonedMutexException)
+            {
+                // The old process ended without releasing it, and Windows has now given it to this thread
+                return true;
+            }
         }
 
         internal static int UninstallService()

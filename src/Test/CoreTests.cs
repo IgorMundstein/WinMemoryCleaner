@@ -15,6 +15,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.Serialization;
 using System.Security.AccessControl;
 using System.Security.Cryptography.X509Certificates;
@@ -1199,6 +1200,29 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual((int)expected, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["MemoryAreas"]);
             }
 
+            [TestCase(@"C:\WMC\WinMemoryCleaner.exe", false)]
+            [TestCase(@"C:\Temp\WinMemoryCleaner.exe.3.1.0.0.new", true)]
+            public void Run_OldPath_IsDeletedUnlessStillNeeded(string path, bool isKept)
+            {
+                var originalPath = App.Path;
+
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Path", @"C:\WMC\WinMemoryCleaner.exe");
+
+                try
+                {
+                    SetPath(path);
+
+                    // A temporary copy gets here only if it could not finish the old update, and the next one needs the path to try again
+                    Migrator.Run();
+                }
+                finally
+                {
+                    SetPath(originalPath);
+                }
+
+                Assert.AreEqual(isKept ? @"C:\WMC\WinMemoryCleaner.exe" : null, Migrator.GetOldPath());
+            }
+
             [Test]
             public void Run_OldRunEntry_IsDeletedInThe32BitView()
             {
@@ -1430,6 +1454,44 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNull(Helper.GetInformationalVersion(null));
             }
 
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0", "3.1.0")]
+            [TestCase(null, "3.1.0")]
+            public void GetDisplayVersion_InformationalVersion_ReturnsExactOrCleanVersion(string informationalVersion, string expected)
+            {
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+
+                    Assert.AreEqual(expected, Helper.GetDisplayVersion(new Version(3, 1, 0, 0)));
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                }
+            }
+
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.12", "3.1.0-beta.12")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+build.5-x", "3.1.0-beta.1")]
+            [TestCase(" 3.1.0-rc.1 ", "3.1.0-rc.1")]
+            [TestCase("3.1.0", null)]
+            [TestCase("3.1.0.0", null)]
+            [TestCase("3.1.0+0a1b2c3", null)]
+            [TestCase("3.1.0+build-beta.1", null)]
+            [TestCase("3.1.0-", null)]
+            [TestCase("beta", null)]
+            [TestCase("", null)]
+            [TestCase(null, null)]
+            public void GetPreReleaseVersion_ReturnsExactVersionWithoutMetadata(string informationalVersion, string expected)
+            {
+                Assert.AreEqual(expected, Helper.GetPreReleaseVersion(informationalVersion));
+            }
+
             [Test]
             public void GetVersion_ReturnsValidVersion()
             {
@@ -1438,18 +1500,6 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNotNull(version);
                 Assert.IsTrue(version.Major >= 0);
                 Assert.IsTrue(version.Minor >= 0);
-            }
-
-            [Test]
-            public void BuildUpdateArguments_QuotesPathsAndSanitizesArgs()
-            {
-                var version = new Version(3, 0, 9, 0);
-                var noArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, null);
-                var withArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, new[] { "/CompactMode", "arg with spaces", "a&b", "  " });
-
-                Assert.IsTrue(noArgs.Contains(@"move /y ""C:\Temp\WinMemoryCleaner.exe"" ""C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe"""));
-                Assert.IsTrue(noArgs.EndsWith(@" /3.0.9.0)", StringComparison.Ordinal));
-                Assert.IsTrue(withArgs.EndsWith(@" /3.0.9.0 /CompactMode ""arg with spaces"" ""a&b"")", StringComparison.Ordinal));
             }
 
             [Test]
@@ -1571,6 +1621,27 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNotNull(json);
                 Assert.IsTrue(json.Contains("Name"));
                 Assert.IsTrue(json.Contains("Test"));
+            }
+
+            [TestCase(@"C:\WMC\WinMemoryCleaner.exe", 1)]
+            [TestCase(@"C:\Temp\WinMemoryCleaner.exe.3.1.0.0.new", 0)]
+            public void StartMenuShortcut_TemporaryCopy_IsNeverCreated(string path, int expected)
+            {
+                var originalPath = App.Path;
+                var saved = HostFakes.GetCalls("ShellLink.Save").Count;
+
+                try
+                {
+                    SetPath(path);
+
+                    Helper.StartMenuShortcut(true);
+                }
+                finally
+                {
+                    SetPath(originalPath);
+                }
+
+                Assert.AreEqual(expected, HostFakes.GetCalls("ShellLink.Save").Count - saved);
             }
 
             [Test]
@@ -1723,11 +1794,11 @@ namespace WinMemoryCleaner.Test
 
                 try
                 {
-                    var missingState = Tuple.Create(missingTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("9.9.9"), new string[0]);
+                    var missingState = Tuple.Create(missingTemp, App.Path, ParseRelease("9.9.9"), new string[0]);
                     Assert.IsFalse(Updater.ProcessFileDownload(missingState, new InvalidOperationException("net"), false));
 
                     File.WriteAllText(tinyTemp, "cancelled");
-                    var cancelState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("9.9.9"), new string[0]);
+                    var cancelState = Tuple.Create(tinyTemp, App.Path, ParseRelease("9.9.9"), new string[0]);
                     Assert.IsFalse(Updater.ProcessFileDownload(cancelState, null, true));
                     Assert.IsFalse(File.Exists(tinyTemp));
 
@@ -1735,15 +1806,14 @@ namespace WinMemoryCleaner.Test
                     Assert.IsFalse(Updater.ProcessFileDownload(missingState, null, false));
 
                     File.WriteAllBytes(tinyTemp, new byte[128]);
-                    var tinyState = Tuple.Create(tinyTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("9.9.9"), new string[0]);
+                    var tinyState = Tuple.Create(tinyTemp, App.Path, ParseRelease("9.9.9"), new string[0]);
                     Assert.IsFalse(Updater.ProcessFileDownload(tinyState, null, false));
                     Assert.IsFalse(File.Exists(tinyTemp));
 
                     File.Copy(typeof(Updater).Assembly.Location, badExeTemp, true);
-                    var mismatchState = Tuple.Create(badExeTemp, App.Path, "WinMemoryCleaner.exe", ParseRelease("99.0.0"), new string[0]);
+                    var mismatchState = Tuple.Create(badExeTemp, App.Path, ParseRelease("99.0.0"), new string[0]);
                     Assert.IsFalse(Updater.ProcessFileDownload(mismatchState, null, false));
                     Assert.IsFalse(File.Exists(badExeTemp));
-                    Assert.IsNull(Updater.Process);
                 }
                 finally
                 {
@@ -1755,7 +1825,7 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void Updater_CooldownAndArgumentValidation_HandleAllEdgeCases()
+            public void Updater_Cooldown_HandlesAllEdgeCases()
             {
                 var now = DateTimeOffset.UtcNow;
 
@@ -1763,21 +1833,6 @@ namespace WinMemoryCleaner.Test
                 Assert.IsFalse(Updater.CanCheckForUpdates(true, false, DateTimeOffset.MinValue, now));
                 Assert.IsFalse(Updater.CanCheckForUpdates(true, true, now.AddMinutes(1), now));
                 Assert.IsTrue(Updater.CanCheckForUpdates(true, true, now, now));
-
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("", @"C:\t.exe", @"C:\p.exe", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", "", @"C:\p.exe", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", "", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentNullException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", @"C:\p.exe", null, null));
-
-                var cleanedArgs = Updater.BuildUpdateArguments(
-                    "WinMemoryCleaner.exe",
-                    @"C:\Temp\WinMemoryCleaner.exe",
-                    @"C:\App\WinMemoryCleaner.exe",
-                    new Version(3, 0, 9, 0),
-                    new[] { "/3.0.8.0", "-3.0.7.0", "\"\"", "/WorkingSet", "a|b" });
-                Assert.IsFalse(cleanedArgs.Contains("3.0.8.0"));
-                Assert.IsFalse(cleanedArgs.Contains("3.0.7.0"));
-                Assert.IsTrue(cleanedArgs.EndsWith(@" /3.0.9.0 /WorkingSet ""a|b"")", StringComparison.Ordinal));
             }
 
             [Test]
@@ -1787,18 +1842,19 @@ namespace WinMemoryCleaner.Test
                 var newerInfo = "[assembly: AssemblyVersion(\"3.0.9.0\")]";
                 var sameInfo = "[assembly: AssemblyVersion(\"3.0.8.0\")]";
                 var betaInfo = "[assembly: AssemblyVersion(\"3.0.9-beta.1\")]";
+                var exe = Path.Combine(Path.GetTempPath(), "WinMemoryCleaner.exe");
                 var tempExe = Path.Combine(Path.GetTempPath(), "wmc_valid_" + Guid.NewGuid() + ".exe");
 
                 try
                 {
-                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, new InvalidOperationException("net"), false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
-                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, true, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
-                    Assert.IsFalse(Updater.ProcessVersionCheck(betaInfo, null, false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
-                    Assert.IsFalse(Updater.ProcessVersionCheck(sameInfo, null, false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, new InvalidOperationException("net"), false, currentVersion, exe, null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, true, currentVersion, exe, null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(betaInfo, null, false, currentVersion, exe, null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(sameInfo, null, false, currentVersion, exe, null, (u, t, s) => { }));
                     Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, string.Empty, null, (u, t, s) => { }));
                     Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, @"C:\App\", null, (u, t, s) => { }));
-                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, @"C:\App\WinMemoryCleaner.exe", null, null));
-                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, null, @"C:\App\WinMemoryCleaner.exe", null, (u, t, s) => { }));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, currentVersion, exe, null, null));
+                    Assert.IsFalse(Updater.ProcessVersionCheck(newerInfo, null, false, null, exe, null, (u, t, s) => { }));
 
                     Uri capturedUri = null;
                     string capturedTemp = null;
@@ -1809,7 +1865,7 @@ namespace WinMemoryCleaner.Test
                         null,
                         false,
                         currentVersion,
-                        @"C:\App\WinMemoryCleaner.exe",
+                        exe,
                         new[] { "/WorkingSet" },
                         (u, t, s) =>
                         {
@@ -1820,7 +1876,7 @@ namespace WinMemoryCleaner.Test
 
                     Assert.IsTrue(started);
                     Assert.AreEqual("https://github.com/IgorMundstein/WinMemoryCleaner/releases/download/3.0.9/WinMemoryCleaner.exe", capturedUri.AbsoluteUri);
-                    Assert.IsTrue(capturedTemp.EndsWith("WinMemoryCleaner.exe", StringComparison.OrdinalIgnoreCase));
+                    Assert.AreEqual(exe + ".3.0.9.new", capturedTemp);
                     Assert.IsNotNull(capturedState);
 
                     Assert.Throws<FileNotFoundException>(() => Updater.ValidateDownloadedAssembly(tempExe, ParseRelease("3.0.9")));
@@ -1830,17 +1886,6 @@ namespace WinMemoryCleaner.Test
 
                     Assert.Throws<ArgumentNullException>(() => Updater.ValidateDownloadedAssembly(tempExe, null));
                     Assert.DoesNotThrow(() => Updater.ValidateDownloadedAssembly(tempExe, actualRelease));
-
-                    var shutdownCalled = false;
-                    var successState = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", actualRelease, new[] { "/WorkingSet" });
-                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true);
-
-                    Assert.IsTrue(downloaded);
-                    Assert.IsTrue(shutdownCalled);
-                    Assert.IsNotNull(Updater.Process);
-                    Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Updater.Process.FileName);
-                    Assert.IsTrue(Updater.Process.CreateNoWindow);
-                    Assert.IsFalse(Updater.Process.UseShellExecute);
                 }
                 finally
                 {
@@ -3781,8 +3826,31 @@ namespace WinMemoryCleaner.Test
 
                 var data = GetEvents(message).Single().Data;
 
-                Assert.AreEqual(Helper.GetVersion().ToString(), data["AppVersion"]);
+                Assert.AreEqual(Helper.PreReleaseVersion ?? Helper.GetVersion().ToString(), data["AppVersion"]);
                 Assert.AreEqual(mode, data["Mode"]);
+            }
+
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0", null)]
+            public void ConfigureLogger_InformationalVersion_SetsAppVersion(string informationalVersion, string expected)
+            {
+                var message = "Version of [" + informationalVersion + "]";
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+                    App.ConfigureLogger(null);
+                    Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Startup, message);
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                    App.ConfigureLogger(null);
+                }
+
+                Assert.AreEqual(expected ?? Helper.GetVersion().ToString(), GetEvents(message).Single().Data["AppVersion"]);
             }
 
             [TestCase("/Debug")]
@@ -3905,6 +3973,28 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(0, notifications.Count);
             }
 
+            [TestCase("3.1.0-beta.1", "3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", "3.1.0-beta.1")]
+            [TestCase("3.1.0", "3.1.0")]
+            public void ParseStartupArguments_AfterUpdate_NotifiesExactVersion(string informationalVersion, string expected)
+            {
+                Enums.Memory.Areas areas;
+                List<string> notifications;
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+                    App.ParseStartupArguments(new[] { "/3.1.0.0" }, new Version(3, 1, 0, 0), out areas, out notifications);
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                }
+
+                Assert.AreEqual(string.Format(Localizer.Culture, Localizer.String.UpdatedToVersion, expected), notifications.Single());
+            }
+
             [Test]
             public void ParseStartupArguments_HandlesHyphensCommandsInvalidNumbersMutualExclusionAndVersion()
             {
@@ -3930,21 +4020,875 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(Enums.StartupType.App, updatedType);
                 Assert.AreEqual(1, notifications.Count);
             }
-            [Test]
-            public void GetBetaTitleSuffix_ResolvesBetaTagCaseInsensitivelyInReleaseMode()
+        }
+
+        [TestFixture]
+        public class UpdateInstallerTests
+        {
+            private const string OldProcessVariable = "WMC_OLD_PROCESS_ID";
+
+            private string _folder;
+            private string _newPath;
+            private string _originalInformationalVersion;
+            private string _originalOldProcess;
+            private string _originalPath;
+            private Version _originalVersion;
+            private string _path;
+
+            [SetUp]
+            public void SetUp()
             {
-                const string expected = "\u200E (BETA)\u200E";
+                _originalInformationalVersion = Updater.InformationalVersion;
+                _originalOldProcess = Environment.GetEnvironmentVariable(OldProcessVariable);
+                _originalPath = App.Path;
+                _originalVersion = App.Version;
 
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "3.0.9-beta.1"));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "3.0.9-BETA.2"));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(false, "Beta"));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(true, null));
-                Assert.AreEqual(expected, MainViewModel.GetBetaTitleSuffix(true, "3.0.9.0"));
+                // The logger only counts a failure that it wrote before. An Information event with the same ID makes it forget
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Test starts");
 
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, null));
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, string.Empty));
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "   "));
-                Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "3.0.9.0"));
+                HostFakes.Reset();
+
+                _folder = Path.Combine(Path.GetTempPath(), "Update " + Guid.NewGuid());
+                _path = Path.Combine(_folder, "WinMemoryCleaner.exe");
+                _newPath = _path + "." + GetOwnRelease() + ".new";
+
+                Directory.CreateDirectory(_folder);
+                SetPath(_path);
+                SetVersion(GetOwnRelease().Version);
+                Updater.InformationalVersion = GetOwnRelease().ToString();
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                Environment.SetEnvironmentVariable(OldProcessVariable, _originalOldProcess);
+                Updater.InformationalVersion = _originalInformationalVersion;
+                SetPath(_originalPath);
+                SetVersion(_originalVersion);
+                HostFakes.Reset();
+                Directory.Delete(_folder, true);
+            }
+
+            [Test]
+            public void DeleteLeftovers_FilesOfUpdates_AreDeleted()
+            {
+                var names = new[] { ".20270101-170524.old", ".20270102-000000.OLD", ".3.1.0-beta.12.new", ".3.1.0.new", ".3.1.0.0.NEW" };
+
+                foreach (var name in names)
+                {
+                    File.WriteAllText(_path + name, string.Empty);
+                }
+
+                UpdateInstaller.DeleteLeftovers(_path);
+
+                CollectionAssert.IsEmpty(Directory.GetFiles(_folder));
+            }
+
+            [Test]
+            public void DeleteLeftovers_OneFileInUse_DeletesTheOthers()
+            {
+                File.WriteAllText(_path + ".20270101-170524.old", string.Empty);
+                File.WriteAllText(_path + ".20270102-170524.old", string.Empty);
+
+                // Such as the old version that the service still runs
+                using (File.Open(_path + ".20270101-170524.old", FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    UpdateInstaller.DeleteLeftovers(_path);
+                }
+
+                CollectionAssert.AreEqual(new[] { _path + ".20270101-170524.old" }, Directory.GetFiles(_folder));
+            }
+
+            [Test]
+            public void DeleteLeftovers_OtherFiles_AreKept()
+            {
+                var names = new[]
+                {
+                    "Other.exe.20270101-170524.old", "Other.exe.3.1.0.new",
+                    "WinMemoryCleaner.exe", "WinMemoryCleaner.exe.20270101-170524.bak", "WinMemoryCleaner.exe.20270101-170524.new", "WinMemoryCleaner.exe.20270101-170524.old.txt",
+                    "WinMemoryCleaner.exe.20270101.old", "WinMemoryCleaner.exe.3.1.0.old", "WinMemoryCleaner.exe.3.1.new", "WinMemoryCleaner.exe.backup.new", "WinMemoryCleaner.exe.backup.old",
+                    "WinMemoryCleaner.exe.new", "WinMemoryCleaner.exe.old", "WinMemoryCleanerXexe.20270101-170524.old"
+                };
+
+                foreach (var name in names)
+                {
+                    File.WriteAllText(Path.Combine(_folder, name), string.Empty);
+                }
+
+                UpdateInstaller.DeleteLeftovers(_path);
+
+                CollectionAssert.AreEquivalent(names, Directory.GetFiles(_folder).Select(Path.GetFileName));
+            }
+
+            [TestCase((string)null)]
+            [TestCase("")]
+            [TestCase("WinMemoryCleaner.exe")]
+            [TestCase(@"C:\WMC folder that does not exist\WinMemoryCleaner.exe")]
+            public void DeleteLeftovers_NoFolder_DoesNothing(string path)
+            {
+                Assert.DoesNotThrow(() => UpdateInstaller.DeleteLeftovers(path));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void FinishOldUpdate_OldExeFound_ReplacesAndStartsIt()
+            {
+                var copy = StartAsTemporaryCopy("3.0.2.0");
+
+                Assert.IsTrue(UpdateInstaller.FinishOldUpdate(new string[0]));
+
+                AssertExe(_path, "new");
+                Assert.AreEqual("3.0.2.0", FileVersionInfo.GetVersionInfo(GetOldPath()).ProductVersion);
+                Assert.IsFalse(File.Exists(_newPath));
+                Assert.IsTrue(File.Exists(copy));
+
+                var startInfo = (ProcessStartInfo)HostFakes.GetCalls("ProcessRunner.StartAndWatch").Single()[0];
+
+                Assert.AreEqual(_path, startInfo.FileName);
+                Assert.AreEqual("/" + App.Version, startInfo.Arguments);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+
+                // Any program of the user can write to %TEMP%, so WMC checks the copy beside the old exe, and not itself
+                CollectionAssert.AreEqual(new[] { _newPath, _newPath }, GetCheckedFiles());
+            }
+
+            [TestCase((object)null, TestName = "FinishOldUpdate_NoPath_ChangesNothing")]
+            [TestCase(42, TestName = "FinishOldUpdate_PathIsNoText_ChangesNothing")]
+            [TestCase("", TestName = "FinishOldUpdate_EmptyPath_ChangesNothing")]
+            [TestCase(@"\WinMemoryCleaner.exe", TestName = "FinishOldUpdate_PathWithoutDrive_ChangesNothing")]
+            [TestCase(@"C:WinMemoryCleaner.exe", TestName = "FinishOldUpdate_PathWithoutFolder_ChangesNothing")]
+            [TestCase(@"C:\WMC folder that does not exist\WinMemoryCleaner.exe", TestName = "FinishOldUpdate_MissingExe_ChangesNothing")]
+            [TestCase("C:\\|", TestName = "FinishOldUpdate_InvalidPath_ChangesNothing")]
+            public void FinishOldUpdate_UnusablePath_ChangesNothing(object path)
+            {
+                StartAsTemporaryCopy("3.0.2.0");
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Path", path ?? string.Empty);
+
+                if (path == null)
+                {
+                    HostFakes.Reset();
+                }
+
+                AssertNotFinished(EventLogEntryType.Warning);
+            }
+
+            [Test]
+            public void FinishOldUpdate_RelativePath_ChangesNothing()
+            {
+                var originalFolder = Environment.CurrentDirectory;
+
+                StartAsTemporaryCopy("3.0.2.0");
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Path", Path.GetFileName(_path));
+
+                try
+                {
+                    // The file exists, but only as long as the current folder is this one
+                    Environment.CurrentDirectory = _folder;
+
+                    AssertNotFinished(EventLogEntryType.Warning);
+                }
+                finally
+                {
+                    Environment.CurrentDirectory = originalFolder;
+                }
+            }
+
+            [TestCase(false, null, TestName = "FinishOldUpdate_NoTemporaryCopy_DoesNothing")]
+            [TestCase(true, "/Debug", TestName = "FinishOldUpdate_CommandLine_DoesNothing")]
+            public void FinishOldUpdate_NormalStart_DoesNothing(bool isTemporaryCopy, string arg)
+            {
+                var copy = StartAsTemporaryCopy("3.0.2.0");
+
+                if (!isTemporaryCopy)
+                {
+                    SetPath(Path.ChangeExtension(copy, ".exe"));
+                    File.Move(copy, App.Path);
+                }
+
+                Assert.IsFalse(UpdateInstaller.FinishOldUpdate(arg != null ? new[] { arg } : null));
+
+                Assert.AreEqual("3.0.2.0", FileVersionInfo.GetVersionInfo(_path).ProductVersion);
+                CollectionAssert.AreEqual(new[] { _path }, Directory.GetFiles(_folder));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [TestCase("WinMemoryCleaner", "99.0.0.0", TestName = "FinishOldUpdate_NewerExe_ChangesNothing")]
+            [TestCase("WinMemoryCleaner", null, TestName = "FinishOldUpdate_SameVersion_ChangesNothing")]
+            [TestCase("Other", "3.0.2.0", TestName = "FinishOldUpdate_OtherProgram_ChangesNothing")]
+            public void FinishOldUpdate_NoOldExe_ChangesNothing(string name, string version)
+            {
+                StartAsTemporaryCopy(version ?? App.Version.ToString(), name);
+
+                AssertNotFinished(EventLogEntryType.Warning);
+            }
+
+            [Test]
+            public void FinishOldUpdate_OtherExtension_ChangesNothing()
+            {
+                StartAsTemporaryCopy("3.0.2.0");
+
+                var otherPath = _path + ".3.0.2.0.new";
+
+                File.Copy(_path, otherPath);
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Path", otherPath);
+
+                AssertNotFinished(EventLogEntryType.Warning);
+            }
+
+            [Test]
+            public void FinishOldUpdate_NoDotNetProgram_ChangesNothing()
+            {
+                StartAsTemporaryCopy("3.0.2.0");
+                File.WriteAllText(_path, "No program");
+
+                var written = AssertNotFinished(EventLogEntryType.Error);
+
+                Assert.AreEqual("BadImageFormatException", written.Data["ErrorType"]);
+                Assert.AreEqual("No program", File.ReadAllText(_path));
+            }
+
+            [Test]
+            public void FinishOldUpdate_CopyNotSigned_ChangesNothing()
+            {
+                StartAsTemporaryCopy("3.0.2.0");
+                NativeMethods.WinVerifyTrustResult = unchecked((int)0x800B0100); // TRUST_E_NOSIGNATURE
+
+                var written = AssertNotFinished(EventLogEntryType.Error);
+
+                StringAssert.StartsWith("Downloaded file has no valid signature.", (string)written.Data["ErrorMessage"]);
+                Assert.AreEqual("3.0.2.0", FileVersionInfo.GetVersionInfo(_path).ProductVersion);
+            }
+
+            [Test]
+            public void FinishOldUpdate_NewExeEndsEarly_RestoresOldOne()
+            {
+                StartAsTemporaryCopy("3.0.2.0");
+                ProcessRunner.IsRunning = () => false;
+
+                Assert.IsFalse(UpdateInstaller.FinishOldUpdate(new string[0]));
+
+                AssertEvent(EventLogEntryType.Error, "Old update not finished", "Repair");
+                Assert.AreEqual("3.0.2.0", FileVersionInfo.GetVersionInfo(_path).ProductVersion);
+                CollectionAssert.AreEqual(new[] { _path }, Directory.GetFiles(_folder));
+            }
+
+            [TestCase(null, "/3.1.0.0")]
+            [TestCase("", "/3.1.0.0")]
+            [TestCase(" |\"\"", "/3.1.0.0")]
+            [TestCase("/3.0.9.0|-3.0.8.0|/3.0.8", "/3.1.0.0")]
+            [TestCase("/Debug|/CompactMode", "/3.1.0.0 /Debug /CompactMode")]
+            [TestCase("/3.0.9.0|/Debug", "/3.1.0.0 /Debug")]
+            [TestCase("two words|\"/Debug\"", "/3.1.0.0 \"two words\" /Debug")]
+            [TestCase("two\twords", "/3.1.0.0 \"two\twords\"")]
+            public void GetArguments_StartArguments_KeepsAllButVersions(string args, string expected)
+            {
+                // The tag has a beta number, but WMC refuses that as an argument
+                Assert.AreEqual(expected, UpdateInstaller.GetArguments(ParseRelease("3.1.0-beta.2"), args != null ? args.Split('|') : null));
+            }
+
+            [TestCase("3.1.0", ".3.1.0.new")]
+            [TestCase("3.1.0-beta.2", ".3.1.0-beta.2.new")]
+            public void GetNewPath_Release_IsBesideExe(string tag, string expected)
+            {
+                Assert.AreEqual(_path + expected, UpdateInstaller.GetNewPath(_path, ParseRelease(tag)));
+            }
+
+            [TestCase("/3.1.0.0", "1234", 1234)]
+            [TestCase("-3.1.0.0|/Debug", "1234", 1234)]
+            [TestCase("/Debug| \"/3.1.0.0\" ", "1234", 1234)]
+            [TestCase(null, "1234", null)]
+            [TestCase("", "1234", null)]
+            [TestCase("/Debug", "1234", null)]
+            [TestCase("/3.0.9.0", "1234", null)]
+            [TestCase("/3.1.0", "1234", null)]
+            [TestCase("/3.1.0.0", null, null)]
+            [TestCase("/3.1.0.0", "-1234", null)]
+            [TestCase("/3.1.0.0", " 1234", null)]
+            [TestCase("/3.1.0.0", "1234 5", null)]
+            [TestCase("/3.1.0.0", "99999999999", null)]
+            [TestCase("/3.1.0.0", "x", null)]
+            public void GetOldProcessId_ArgumentAndVariable_MustBothFit(string args, string variable, int? expected)
+            {
+                SetVersion(new Version(3, 1, 0, 0));
+                Environment.SetEnvironmentVariable(OldProcessVariable, variable);
+
+                Assert.AreEqual(expected, UpdateInstaller.GetOldProcessId(args != null ? args.Split('|') : null));
+            }
+
+            [Test]
+            public void Install_NewExe_ReplacesOldOneAndStarts()
+            {
+                CreateFiles();
+
+                Install("/Debug");
+
+                AssertExe(_path, "new");
+                AssertExe(GetOldPath(), "old");
+                Assert.AreEqual(2, Directory.GetFiles(_folder).Length);
+                StringAssert.IsMatch(@"\\WinMemoryCleaner\.exe\.[0-9]{8}-[0-9]{6}\.old$", GetOldPath());
+
+                var start = HostFakes.GetCalls("ProcessRunner.StartAndWatch").Single();
+                var startInfo = (ProcessStartInfo)start[0];
+
+                Assert.AreEqual(_path, startInfo.FileName);
+                Assert.AreEqual("/" + App.Version + " /Debug", startInfo.Arguments);
+                Assert.AreEqual(Environment.SystemDirectory, startInfo.WorkingDirectory);
+                Assert.IsFalse(startInfo.UseShellExecute);
+                Assert.AreEqual(TimeSpan.FromSeconds(3), start[1]);
+
+                using (var process = Process.GetCurrentProcess())
+                {
+                    Assert.AreEqual(process.Id.ToString(CultureInfo.InvariantCulture), startInfo.EnvironmentVariables[OldProcessVariable]);
+                }
+
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("Thread.Sleep"));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Install_NewExe_IsLockedUntilItRuns()
+            {
+                CreateFiles();
+
+                ProcessRunner.IsRunning = () =>
+                {
+                    Assert.Throws<IOException>(() => File.OpenWrite(_path).Dispose());
+                    Assert.Throws<IOException>(() => File.Move(_path, _path + ".moved"));
+                    Assert.Throws<IOException>(() => File.Delete(_path));
+
+                    return true;
+                };
+
+                Install();
+
+                Assert.AreEqual(1, HostFakes.GetCalls("ProcessRunner.StartAndWatch").Count);
+                Assert.DoesNotThrow(() => File.OpenWrite(_path).Dispose());
+            }
+
+            [Test]
+            public void Install_FileChangedSinceItsCheck_IsNotStarted()
+            {
+                CreateFiles();
+
+                var content = File.ReadAllBytes(_newPath);
+
+                // The same length, so that only the content tells the files apart
+                content[content.Length / 2] ^= 1;
+
+                Assert.AreEqual("The new exe changed after its check.", Assert.Throws<InvalidDataException>(() => UpdateInstaller.Install(_newPath, _path, content, GetOwnRelease(), null)).Message);
+
+                AssertExe(_path, "old");
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("ProcessRunner.StartAndWatch"));
+            }
+
+            [Test]
+            public void Install_NewExeEndsEarly_RestoresOldOne()
+            {
+                CreateFiles();
+                ProcessRunner.IsRunning = () => false;
+
+                AssertNotInstalled<InvalidOperationException>("The new version ended right after its start.");
+            }
+
+            [Test]
+            public void Install_NewExeDoesNotStart_RestoresOldOne()
+            {
+                CreateFiles();
+                ProcessRunner.IsRunning = () => { throw new Win32Exception(225, "Virus"); }; // ERROR_VIRUS_INFECTED
+
+                AssertNotInstalled<Win32Exception>("Virus");
+            }
+
+            [Test]
+            public void Install_NewExeInUse_TriesAgain()
+            {
+                CreateFiles();
+
+                var pauses = new List<TimeSpan>();
+
+                // An antivirus program reads the new file, and allows no changes until it is done
+                using (var scanner = File.Open(_newPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    UpdateInstaller.Pause = time =>
+                    {
+                        AssertExe(_path, "old");
+                        pauses.Add(time);
+
+                        if (pauses.Count == 4)
+                        {
+                            scanner.Close();
+                        }
+                    };
+
+                    Install();
+                }
+
+                AssertExe(_path, "new");
+                AssertExe(GetOldPath(), "old");
+                CollectionAssert.AreEqual(Enumerable.Repeat(TimeSpan.FromSeconds(1), 4), pauses);
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Install_NewExeStaysInUse_KeepsOldOne()
+            {
+                CreateFiles();
+
+                using (File.Open(_newPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    AssertNotInstalled<IOException>(null);
+                }
+
+                Assert.AreEqual(4, HostFakes.GetCalls("Thread.Sleep").Count);
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("ProcessRunner.StartAndWatch"));
+            }
+
+            [Test]
+            public void Install_NewExeMissing_KeepsOldOne()
+            {
+                CreateExe(_path, "old");
+
+                Assert.Throws<FileNotFoundException>(() => UpdateInstaller.Install(_newPath, _path, new byte[0], GetOwnRelease(), null));
+
+                AssertExe(_path, "old");
+                CollectionAssert.AreEqual(new[] { _path }, Directory.GetFiles(_folder));
+            }
+
+            [Test]
+            public void Install_OldExeInUse_KeepsIt()
+            {
+                CreateFiles();
+
+                using (File.Open(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    AssertNotInstalled<IOException>(null);
+                }
+
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("ProcessRunner.StartAndWatch"));
+            }
+
+            [Test]
+            public void Install_OldVersionInUse_DoesNotPreventNextUpdate()
+            {
+                CreateFiles();
+                Install();
+
+                // The service still runs the version before, and the next update comes in the same second
+                using (File.Open(GetOldPath(), FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    UpdateInstaller.Pause = time => Thread.Sleep(time);
+                    CreateExe(_newPath, "two");
+                    Install();
+                }
+
+                AssertExe(_path, "two");
+                Assert.AreEqual(2, Directory.GetFiles(_folder, "*.old").Length);
+            }
+
+            [Test]
+            public void Install_RollbackCannotMoveOldExe_CopiesIt()
+            {
+                CreateFiles();
+
+                FileStream scanner = null;
+
+                ProcessRunner.IsRunning = () =>
+                {
+                    scanner = File.Open(GetOldPath(), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+                    return false;
+                };
+
+                try
+                {
+                    Assert.Throws<InvalidOperationException>(() => Install());
+
+                    AssertExe(_path, "old");
+                    AssertExe(GetOldPath(), "old");
+                    AssertExe(_newPath, "new");
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
+
+                    // During a pause, there would be no exe at all
+                    CollectionAssert.IsEmpty(HostFakes.GetCalls("Thread.Sleep"));
+                }
+                finally
+                {
+                    scanner.Dispose();
+                }
+            }
+
+            [Test]
+            public void Install_RollbackFindsNoNewExe_RestoresOldOne()
+            {
+                CreateFiles();
+
+                FileStream scanner = null;
+
+                ProcessRunner.IsRunning = () =>
+                {
+                    scanner = File.Open(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+                    return false;
+                };
+
+                // The antivirus program first blocks the new exe, and then removes it
+                UpdateInstaller.Pause = time =>
+                {
+                    scanner.Dispose();
+                    File.Delete(_path);
+                };
+
+                Assert.Throws<InvalidOperationException>(() => Install());
+
+                AssertExe(_path, "old");
+                CollectionAssert.AreEqual(new[] { _path }, Directory.GetFiles(_folder));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void Install_RollbackImpossible_WritesErrorAndKeepsBothFiles()
+            {
+                CreateFiles();
+
+                FileStream scanner = null;
+
+                ProcessRunner.IsRunning = () =>
+                {
+                    scanner = File.Open(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+                    return false;
+                };
+
+                try
+                {
+                    // The reason for the rollback, and not the error of the rollback
+                    Assert.AreEqual("The new version ended right after its start.", Assert.Throws<InvalidOperationException>(() => Install()).Message);
+                }
+                finally
+                {
+                    scanner.Dispose();
+                }
+
+                AssertExe(_path, "new");
+                AssertExe(GetOldPath(), "old");
+                AssertNotRestored();
+            }
+
+            [TestCase(true, TestName = "Install_RollbackWaitsForOldExe_RestoresIt")]
+            [TestCase(false, TestName = "Install_RollbackNeverGetsOldExe_KeepsItsFile")]
+            public void Install_RollbackCannotReadOldExe(bool isReleased)
+            {
+                CreateFiles();
+
+                FileStream scanner = null;
+
+                ProcessRunner.IsRunning = () =>
+                {
+                    scanner = File.Open(GetOldPath(), FileMode.Open, FileAccess.Read, FileShare.None);
+
+                    return false;
+                };
+
+                UpdateInstaller.Pause = time =>
+                {
+                    if (isReleased)
+                    {
+                        scanner.Dispose();
+                    }
+                };
+
+                try
+                {
+                    Assert.Throws<InvalidOperationException>(() => Install());
+                }
+                finally
+                {
+                    scanner.Dispose();
+                }
+
+                if (isReleased)
+                {
+                    AssertExe(_path, "old");
+                    CollectionAssert.IsEmpty(GetEvents(string.Empty));
+                }
+                else
+                {
+                    AssertExe(GetOldPath(), "old");
+                    AssertNotRestored();
+                }
+
+                AssertExe(_newPath, "new");
+            }
+
+            [Test]
+            public void Validate_NewExe_IsLockedDuringItsCheck()
+            {
+                CreateFiles();
+
+                NativeMethods.DuringWinVerifyTrust = () =>
+                {
+                    Assert.Throws<IOException>(() => File.OpenWrite(_newPath).Dispose());
+                    Assert.Throws<IOException>(() => File.Move(_newPath, _newPath + ".moved"));
+                };
+
+                CollectionAssert.AreEqual(File.ReadAllBytes(_newPath), UpdateInstaller.Validate(_newPath, GetOwnRelease()));
+                CollectionAssert.AreEqual(new[] { _newPath, _newPath }, GetCheckedFiles());
+                Assert.DoesNotThrow(() => File.OpenWrite(_newPath).Dispose());
+            }
+
+            [Test]
+            public void Validate_NoSignature_IsRefused()
+            {
+                CreateFiles();
+                NativeMethods.WinVerifyTrustResult = unchecked((int)0x800B0100); // TRUST_E_NOSIGNATURE
+
+                Assert.Throws<InvalidDataException>(() => UpdateInstaller.Validate(_newPath, GetOwnRelease()));
+            }
+
+            [TestCase(true, 1, -1, TestName = "IsOldProcess_StartedEarlier_ReturnsTrue")]
+            [TestCase(false, 0, -1, TestName = "IsOldProcess_Service_ReturnsFalse")]
+            [TestCase(false, 2, -1, TestName = "IsOldProcess_OtherSession_ReturnsFalse")]
+            [TestCase(false, 1, 0, TestName = "IsOldProcess_SameStartTime_ReturnsFalse")]
+            [TestCase(false, 1, 1, TestName = "IsOldProcess_StartedLater_ReturnsFalse")]
+            public void IsOldProcess_SameExe_DependsOnSessionAndStartTime(bool expected, int sessionId, int startedAfter)
+            {
+                var startTime = new DateTime(2027, 1, 1);
+
+                Assert.AreEqual(expected, UpdateInstaller.IsOldProcess(sessionId, startTime.AddSeconds(startedAfter), _path, 1, startTime, _path));
+            }
+
+            [TestCase(true, @"c:\wmc\WINMEMORYCLEANER.EXE")]
+            [TestCase(false, @"C:\Other\WinMemoryCleaner.exe")]
+            [TestCase(false, @"C:\WMC\WinMemoryCleaner.exe.3.1.0.old")]
+            [TestCase(false, null)]
+            public void IsOldProcess_SameSession_DependsOnExe(bool expected, string path)
+            {
+                var startTime = new DateTime(2027, 1, 1);
+
+                Assert.AreEqual(expected, UpdateInstaller.IsOldProcess(1, startTime.AddSeconds(-1), path, 1, startTime, @"C:\WMC\WinMemoryCleaner.exe"));
+            }
+
+            [Test]
+            public void IsOldProcess_BothInServiceSession_ReturnsFalse()
+            {
+                var startTime = new DateTime(2027, 1, 1);
+
+                Assert.IsFalse(UpdateInstaller.IsOldProcess(0, startTime.AddSeconds(-1), _path, 0, startTime, _path));
+            }
+
+            [TestCase(true, @"C:\Temp\WinMemoryCleaner.exe.3.1.0.0.new")]
+            [TestCase(true, @"C:\Temp\WinMemoryCleaner.exe.3.1.0.0.NEW")]
+            [TestCase(false, @"C:\Temp\WinMemoryCleaner.exe")]
+            [TestCase(false, @"C:\Folder.new\WinMemoryCleaner.exe")]
+            [TestCase(false, @"C:\Temp\renew")]
+            [TestCase(false, null)]
+            public void IsTemporaryCopy_Path_DependsOnExtension(bool expected, string path)
+            {
+                Assert.AreEqual(expected, UpdateInstaller.IsTemporaryCopy(path));
+            }
+
+            [Test]
+            public void WaitForOldProcess_AlreadyEnded_ReturnsAtOnce()
+            {
+                var watch = Stopwatch.StartNew();
+
+                // Windows uses only multiples of four
+                UpdateInstaller.WaitForOldProcess(int.MaxValue, TimeSpan.FromMinutes(1));
+
+                Assert.Less(watch.Elapsed, TimeSpan.FromSeconds(30));
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("Process.Kill"));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void WaitForOldProcess_Hangs_IsEndedAfterTimeout()
+            {
+                var id = UseOlderProcess();
+                var watch = Stopwatch.StartNew();
+
+                UpdateInstaller.WaitForOldProcess(id, TimeSpan.FromMilliseconds(300));
+
+                // Windows can end a wait some milliseconds early
+                Assert.Greater(watch.Elapsed, TimeSpan.FromMilliseconds(250));
+                Assert.AreEqual(id, HostFakes.GetCalls("Process.Kill").Single()[0]);
+                AssertEvent(EventLogEntryType.Warning, "Old version ended, because it did not close", "Handover");
+            }
+
+            [Test]
+            public void WaitForOldProcess_HangsAndCannotBeEnded_WritesError()
+            {
+                var id = UseOlderProcess();
+
+                UpdateInstaller.EndProcess = process => { throw new Win32Exception(5); }; // ERROR_ACCESS_DENIED
+                UpdateInstaller.WaitForOldProcess(id, TimeSpan.Zero);
+
+                Assert.AreEqual(5, AssertEvent(EventLogEntryType.Error, "Old version still running", "Handover").Data["Win32Error"]);
+            }
+
+            [Test]
+            public void WaitForOldProcess_EndsJustBeforeItIsEnded_WritesNothing()
+            {
+                var id = UseOlderProcess();
+
+                UpdateInstaller.EndProcess = process => { throw new InvalidOperationException("The process has exited."); };
+                UpdateInstaller.WaitForOldProcess(id, TimeSpan.Zero);
+
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            [Test]
+            public void WaitForOldProcess_OtherProcess_IsNotEnded()
+            {
+                // The same exe in the same session, but it did not start earlier
+                using (var process = Process.GetCurrentProcess())
+                {
+                    SetPath(process.MainModule.FileName);
+                    UpdateInstaller.WaitForOldProcess(process.Id, TimeSpan.Zero);
+                }
+
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("Process.Kill"));
+                AssertEvent(EventLogEntryType.Warning, "Old version not recognized, so it was not ended", "Handover");
+            }
+
+            private static WrittenEvent AssertEvent(EventLogEntryType type, string message, string stage)
+            {
+                var written = GetEvents(string.Empty).Single();
+
+                Assert.AreEqual(Constants.App.EventId.Update, written.Id);
+                Assert.AreEqual(type, written.Type);
+                Assert.AreEqual(message, written.Message);
+                Assert.AreEqual(stage, written.Data["Stage"]);
+
+                return written;
+            }
+
+            /// <summary>Checks which of the files from CreateExe this is.</summary>
+            private static void AssertExe(string path, string text)
+            {
+                Assert.AreEqual(text, File.ReadAllText(path, Encoding.ASCII).Substring((int)new FileInfo(path).Length - 3), Path.GetFileName(path));
+            }
+
+            /// <summary>Checks that the old exe stays as it is, and that nothing is left beside it.</summary>
+            private WrittenEvent AssertNotFinished(EventLogEntryType type)
+            {
+                var files = Directory.GetFiles(_folder).ToDictionary(file => file, File.GetLastWriteTimeUtc);
+
+                Assert.IsFalse(UpdateInstaller.FinishOldUpdate(new string[0]));
+
+                CollectionAssert.AreEquivalent(files, Directory.GetFiles(_folder).ToDictionary(file => file, File.GetLastWriteTimeUtc));
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("ProcessRunner.StartAndWatch"));
+
+                return AssertEvent(type, "Old update not finished", "Repair");
+            }
+
+            /// <summary>Checks that the installation fails, and that both files are where they were before.</summary>
+            private void AssertNotInstalled<T>(string message) where T : Exception
+            {
+                var exception = Assert.Throws<T>(() => Install());
+
+                if (message != null)
+                {
+                    Assert.AreEqual(message, exception.Message);
+                }
+
+                AssertExe(_path, "old");
+                AssertExe(_newPath, "new");
+                CollectionAssert.AreEquivalent(new[] { _path, _newPath }, Directory.GetFiles(_folder));
+                CollectionAssert.IsEmpty(GetEvents(string.Empty));
+            }
+
+            /// <summary>Checks that the event says how the user gets the old version back.</summary>
+            private void AssertNotRestored()
+            {
+                var written = AssertEvent(EventLogEntryType.Error, "Old version not restored", "Rollback");
+
+                Assert.AreEqual("IOException", written.Data["ErrorType"]);
+                StringAssert.Contains("Rename " + Path.GetFileName(GetOldPath()) + " to WinMemoryCleaner.exe to get the old version back.", (string)written.Data["ErrorMessage"]);
+            }
+
+            /// <summary>Copies the exe of the tests, which has all version information, and adds a text that tells the copies apart.</summary>
+            private static void CreateExe(string path, string text)
+            {
+                File.Copy(typeof(Updater).Assembly.Location, path);
+                File.AppendAllText(path, text, Encoding.ASCII);
+            }
+
+            private void CreateFiles()
+            {
+                CreateExe(_path, "old");
+                CreateExe(_newPath, "new");
+            }
+
+            /// <summary>Returns the files that the updater gave to WinVerifyTrust, which it calls twice per check.</summary>
+            private static IEnumerable<string> GetCheckedFiles()
+            {
+                return HostFakes.GetCalls("NativeMethods.WinVerifyTrust").Select(arguments => ((Structs.Win.WinTrustFileInfo)arguments[3]).FilePath);
+            }
+
+            /// <summary>Returns the path of the old exe after an update, which contains the time.</summary>
+            private string GetOldPath()
+            {
+                return Directory.GetFiles(_folder, "*.old").Single();
+            }
+
+            private void Install(params string[] args)
+            {
+                UpdateInstaller.Install(_newPath, _path, File.ReadAllBytes(_newPath), GetOwnRelease(), args);
+            }
+
+            /// <summary>Creates an old exe, its path in the registry, and the copy that its updater starts from %TEMP%.</summary>
+            private string StartAsTemporaryCopy(string oldVersion, string name = "WinMemoryCleaner")
+            {
+                var copy = Path.Combine(Path.GetTempPath(), "WinMemoryCleaner.exe." + Guid.NewGuid() + ".new");
+                var oldExe = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName(name) { Version = new Version(oldVersion) }, AssemblyBuilderAccess.Save, _folder);
+
+                oldExe.DefineVersionInfoResource(name, oldVersion, string.Empty, string.Empty, string.Empty);
+                oldExe.Save(Path.GetFileName(_path));
+
+                CreateExe(copy, "new");
+                SetPath(copy);
+                SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings, "Path", _path);
+
+                return copy;
+            }
+
+            /// <summary>Lets the oldest program of this session look like the old WMC, and returns its ID. Skips the test if there is none, as in session 0, which has no windows.</summary>
+            private static int UseOlderProcess()
+            {
+                var id = 0;
+
+                using (var currentProcess = Process.GetCurrentProcess())
+                {
+                    var startTime = currentProcess.StartTime;
+
+                    foreach (var process in Process.GetProcesses().Where(process => currentProcess.SessionId != 0 && process.SessionId == currentProcess.SessionId))
+                    {
+                        try
+                        {
+                            if (process.StartTime < startTime)
+                            {
+                                SetPath(process.MainModule.FileName);
+                                startTime = process.StartTime;
+                                id = process.Id;
+                            }
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // It has just ended
+                        }
+                        catch (Win32Exception)
+                        {
+                            // Windows protects it, or it is a 64-bit program and this test host is not
+                        }
+                    }
+                }
+
+                if (id == 0)
+                {
+                    Assert.Ignore("This session has no older program that can be read.");
+                }
+
+                return id;
             }
         }
 
@@ -3954,6 +4898,7 @@ namespace WinMemoryCleaner.Test
             private const long MaxSize = 50 * 1024 * 1024;
             private const string NewerVersion = "[assembly: AssemblyVersion(\"99.0.0.0\")]";
 
+            private string _folder;
             private bool _originalAutoUpdate;
             private string _originalInformationalVersion;
             private string _originalPath;
@@ -3973,7 +4918,11 @@ namespace WinMemoryCleaner.Test
                 Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Update, "Test starts");
 
                 HostFakes.Reset();
-                SetPath(@"C:\Program Files\WinMemoryCleaner\WinMemoryCleaner.exe");
+
+                // The updater really moves the exe
+                _folder = Path.Combine(Path.GetTempPath(), "Updater " + Guid.NewGuid());
+                Directory.CreateDirectory(_folder);
+                SetPath(Path.Combine(_folder, "WinMemoryCleaner.exe"));
                 SetVersion(new Version(3, 0, 8, 0));
                 Settings.AutoUpdate = true;
                 Updater.InformationalVersion = null;
@@ -3990,6 +4939,7 @@ namespace WinMemoryCleaner.Test
                 SetPath(_originalPath);
                 SetVersion(_originalVersion);
                 Settings.AutoUpdate = _originalAutoUpdate;
+                Directory.Delete(_folder, true);
             }
 
             [TestCase("3.1.0-beta.1", "3.1.0-beta.2 3.1.0-beta.1 3.0.8", "3.1.0-beta.2", TestName = "Check_BetaBuildNewerBeta_IsDownloaded")]
@@ -4083,10 +5033,15 @@ namespace WinMemoryCleaner.Test
                 FinishCheck(NewerVersion);
 
                 var download = HostFakes.GetCalls("WebClient.DownloadFileAsync").Single();
+                var update = (Tuple<string, string, ReleaseVersion, string[]>)download[3];
 
                 AssertDownload("99.0.0");
-                Assert.AreEqual(Path.Combine(Path.GetTempPath(), "WinMemoryCleaner.exe"), download[2]);
-                CollectionAssert.AreEqual(new[] { "/Test" }, ((Tuple<string, string, string, ReleaseVersion, string[]>)download[3]).Item5);
+
+                // Not in %TEMP%, where any program of the user could change the file after the check
+                Assert.AreEqual(App.Path + ".99.0.0.new", download[2]);
+                Assert.AreEqual(download[2], update.Item1);
+                Assert.AreEqual(App.Path, update.Item2);
+                CollectionAssert.AreEqual(new[] { "/Test" }, update.Item4);
                 CollectionAssert.IsEmpty(GetEvents(string.Empty));
             }
 
@@ -4181,7 +5136,7 @@ namespace WinMemoryCleaner.Test
 
                 try
                 {
-                    FinishDownload(Tuple.Create(CopyOwnExe(), App.Path, "WinMemoryCleaner.exe", GetOwnRelease(), new string[0]));
+                    FinishDownload(CreateUpdate());
 
                     Assert.IsTrue(SpinWait.SpinUntil(() => context.PostCount > 0, TimeSpan.FromSeconds(10)));
                 }
@@ -4190,14 +5145,14 @@ namespace WinMemoryCleaner.Test
                     SynchronizationContext.SetSynchronizationContext(originalContext);
                 }
 
-                Assert.IsNotNull(Updater.Process);
+                Assert.AreEqual(1, HostFakes.GetCalls("ProcessRunner.StartAndWatch").Count);
                 CollectionAssert.IsEmpty(GetEvents(string.Empty));
             }
 
             [Test]
             public void Download_NotPublished_WritesWarning()
             {
-                var update = Tuple.Create(CreateDownload(1), App.Path, "WinMemoryCleaner.exe", ParseRelease("99.0.0"), new string[0]);
+                var update = Tuple.Create(CreateDownload(1), App.Path, ParseRelease("99.0.0"), new string[0]);
 
                 // The version on the main branch changes some minutes before the release is published
                 Assert.IsFalse(Updater.ProcessFileDownload(update, new WebException("Not found", WebExceptionStatus.ProtocolError), false));
@@ -4208,20 +5163,23 @@ namespace WinMemoryCleaner.Test
             [TestCase("Download", false, "File download failed. Refused", TestName = "Download_Refused_WritesError")]
             [TestCase("Download", true, "The request took too long, or its answer was too large.", TestName = "Download_Canceled_WritesError")]
             [TestCase("Validate", false, "Downloaded file size is invalid.", TestName = "Download_WrongSize_WritesError")]
-            [TestCase("Launch", false, "No shutdown", TestName = "Download_ShutdownFails_WritesError")]
+            [TestCase("Install", false, "The new version ended right after its start.", TestName = "Download_NewVersionEndsEarly_WritesError")]
             public void Download_Failure_WritesEvent(string stage, bool isCanceled, string errorMessage)
             {
-                var file = stage == "Launch" ? CopyOwnExe() : CreateDownload(10239);
-                var update = Tuple.Create(file, App.Path, "WinMemoryCleaner.exe", GetOwnRelease(), new string[0]);
+                var update = stage == "Install" ? CreateUpdate() : Tuple.Create(CreateDownload(10239), App.Path, GetOwnRelease(), new string[0]);
+
+                ProcessRunner.IsRunning = () => false;
 
                 // After a cancel, .NET reports both
                 var error = isCanceled ? new WebException("Canceled", WebExceptionStatus.RequestCanceled) : stage == "Download" ? new WebException("Refused") : null;
 
-                Assert.IsFalse(Updater.ProcessFileDownload(update, error, isCanceled, () => { throw new InvalidOperationException("No shutdown"); }));
+                Assert.IsFalse(Updater.ProcessFileDownload(update, error, isCanceled, () => Assert.Fail("Shutdown")));
 
                 Assert.AreEqual(errorMessage, AssertEvent(EventLogEntryType.Error, "Update not installed", stage).Data["ErrorMessage"]);
-                Assert.IsFalse(File.Exists(file));
-                Assert.IsNull(Updater.Process);
+                Assert.IsFalse(File.Exists(update.Item1));
+
+                // The exe of the running version is back in its place, and nothing else is left
+                CollectionAssert.AreEqual(stage == "Install" ? new[] { App.Path } : new string[0], Directory.GetFiles(_folder));
             }
 
             [TestCase("https://api.github.com/releases")]
@@ -4381,14 +5339,27 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void Update_Cmd_UsesFullPath()
+            public void Download_Valid_IsInstalledBeforeShutdown()
             {
-                var update = Tuple.Create(CopyOwnExe(), App.Path, "WinMemoryCleaner.exe", GetOwnRelease(), new string[0]);
+                var update = CreateUpdate("/Debug");
+                var shutdowns = 0;
 
-                Assert.IsTrue(Updater.ProcessFileDownload(update, null, false, () => { }));
+                ProcessRunner.IsRunning = () =>
+                {
+                    Assert.AreEqual(0, shutdowns);
 
-                Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Updater.Process.FileName);
-                Assert.AreEqual(Environment.SystemDirectory, Updater.Process.WorkingDirectory);
+                    return true;
+                };
+
+                Assert.IsTrue(Updater.ProcessFileDownload(update, null, false, () => shutdowns++));
+
+                var startInfo = (ProcessStartInfo)HostFakes.GetCalls("ProcessRunner.StartAndWatch").Single()[0];
+
+                Assert.AreEqual(1, shutdowns);
+                Assert.AreEqual(App.Path, startInfo.FileName);
+                Assert.AreEqual("/" + GetOwnRelease().Version + " /Debug", startInfo.Arguments);
+                Assert.IsFalse(File.Exists(update.Item1));
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("ProcessRunner.Start"));
                 CollectionAssert.IsEmpty(GetEvents(string.Empty));
             }
 
@@ -4411,6 +5382,16 @@ namespace WinMemoryCleaner.Test
                 Assert.IsFalse(Updater.EnableProtocol((SecurityProtocolType)12));
 
                 Assert.AreEqual("NotSupportedException", AssertEvent(EventLogEntryType.Warning, "TLS 1.2 not available, no automatic updates", "Tls").Data["ErrorType"]);
+            }
+
+            [Test]
+            public void Update_TemporaryCopy_DoesNothing()
+            {
+                SetPath(App.Path + ".3.0.8.0.new");
+
+                Updater.Update();
+
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("WebClient.DownloadStringAsync"));
             }
 
             [TestCase("UpToDate", 24)]
@@ -4509,7 +5490,7 @@ namespace WinMemoryCleaner.Test
             private static WrittenEvent AssertRefused(string message)
             {
                 var file = CreateDownload(10240);
-                var update = Tuple.Create(file, App.Path, "WinMemoryCleaner.exe", ParseRelease("99.0.0"), new string[0]);
+                var update = Tuple.Create(file, App.Path, ParseRelease("99.0.0"), new string[0]);
 
                 Assert.IsFalse(Updater.ProcessFileDownload(update, null, false, () => Assert.Fail("Shutdown")));
 
@@ -4517,7 +5498,7 @@ namespace WinMemoryCleaner.Test
 
                 StringAssert.StartsWith(message, (string)written.Data["ErrorMessage"]);
                 Assert.IsFalse(File.Exists(file));
-                Assert.IsNull(Updater.Process);
+                CollectionAssert.IsEmpty(HostFakes.GetCalls("ProcessRunner.StartAndWatch"));
                 AssertTrustStateClosed();
 
                 return written;
@@ -4584,6 +5565,17 @@ namespace WinMemoryCleaner.Test
                 return "[" + string.Join(",", Regex.Split(tags, " ").Select(tag => CreateReleaseJson(tag, tag.Contains("beta")))) + "]";
             }
 
+            /// <summary>Creates the exe and a valid update beside it, and returns what the updater passes to a download.</summary>
+            private static Tuple<string, string, ReleaseVersion, string[]> CreateUpdate(params string[] args)
+            {
+                var newPath = App.Path + "." + GetOwnRelease() + ".new";
+
+                File.Copy(typeof(Updater).Assembly.Location, App.Path);
+                File.Copy(typeof(Updater).Assembly.Location, newPath);
+
+                return Tuple.Create(newPath, App.Path, GetOwnRelease(), args);
+            }
+
             /// <summary>Starts a version check, and then reports this result to the updater.</summary>
             private static void FinishCheck(string answer, Exception error = null, bool isCanceled = false)
             {
@@ -4608,12 +5600,6 @@ namespace WinMemoryCleaner.Test
             private static IEnumerable<string> GetAnswerCalls()
             {
                 return HostFakes.GetCallNames().Where(name => name == "WebRequest.Abort" || name == "WebResponse.Close");
-            }
-
-            /// <summary>Returns the release of the exe of the tests. In the beta workflow, it has a beta tag.</summary>
-            private static ReleaseVersion GetOwnRelease()
-            {
-                return ParseRelease(FileVersionInfo.GetVersionInfo(typeof(Updater).Assembly.Location).ProductVersion);
             }
 
             private static System.Timers.Timer GetTimer(object client)
@@ -4667,6 +5653,12 @@ namespace WinMemoryCleaner.Test
                 .Select(arguments => new WrittenEvent(arguments))
                 .Where(written => written.Message.StartsWith(message, StringComparison.Ordinal))
                 .ToList();
+        }
+
+        /// <summary>Returns the release of the exe of the tests. In the beta workflow, it has a beta tag.</summary>
+        private static ReleaseVersion GetOwnRelease()
+        {
+            return ParseRelease(FileVersionInfo.GetVersionInfo(typeof(Updater).Assembly.Location).ProductVersion);
         }
 
         /// <summary>Returns all values of a fake registry key, or null if it does not exist.</summary>

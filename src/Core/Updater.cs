@@ -41,9 +41,6 @@ namespace WinMemoryCleaner
             get { return _isTls12Enabled.Value; }
         }
 
-        /// <summary>Provides the process start information used to configure and launch the update process.</summary>
-        internal static ProcessStartInfo Process;
-
         internal static bool CanCheckForUpdates(bool isSupported, bool autoUpdateEnabled, DateTimeOffset nextCheck, DateTimeOffset now)
         {
             return isSupported
@@ -79,7 +76,7 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>Returns the release of this build. Without a beta tag, it counts as stable, so it never gets a beta.</summary>
-        private static ReleaseVersion GetCurrentRelease()
+        internal static ReleaseVersion GetCurrentRelease()
         {
             ReleaseVersion release;
             var isRelease = ReleaseVersion.TryParse(InformationalVersion, out release) || ReleaseVersion.TryParse(Convert.ToString(App.Version, CultureInfo.InvariantCulture), out release);
@@ -139,88 +136,6 @@ namespace WinMemoryCleaner
             }
 
             return releases;
-        }
-
-        internal static string BuildUpdateArguments(string exe, string temp, string path, Version newestVersion, string[] args)
-        {
-            if (string.IsNullOrWhiteSpace(exe))
-            {
-                throw new ArgumentException("Executable name cannot be null or empty.", "exe");
-            }
-
-            if (string.IsNullOrWhiteSpace(temp))
-            {
-                throw new ArgumentException("Temporary file path cannot be null or empty.", "temp");
-            }
-
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                throw new ArgumentException("Target executable path cannot be null or empty.", "path");
-            }
-
-            if (newestVersion == null)
-            {
-                throw new ArgumentNullException("newestVersion");
-            }
-
-            var safeExe = exe.Replace("\"", string.Empty).Trim();
-            var safeTemp = temp.Replace("\"", string.Empty).Trim();
-            var safePath = path.Replace("\"", string.Empty).Trim();
-            var extraArgs = string.Empty;
-
-            if (args != null && args.Length > 0)
-            {
-                var sanitized = new string[args.Length];
-                var count = 0;
-
-                for (var i = 0; i < args.Length; i++)
-                {
-                    if (string.IsNullOrWhiteSpace(args[i]))
-                    {
-                        continue;
-                    }
-
-                    var arg = args[i].Replace("\"", string.Empty).Trim();
-
-                    if (string.IsNullOrEmpty(arg))
-                    {
-                        continue;
-                    }
-
-                    // Drop stale version notification arguments from previous update restarts
-                    Version parsedArgVersion;
-                    if (Version.TryParse(arg.TrimStart('/', '-'), out parsedArgVersion))
-                    {
-                        continue;
-                    }
-
-                    if (arg.IndexOfAny(new[] { ' ', '\t', '&', '|', '>', '<', '^', '(', ')' }) >= 0)
-                    {
-                        arg = "\"" + arg + "\"";
-                    }
-
-                    sanitized[count++] = arg;
-                }
-
-                if (count > 0)
-                {
-                    extraArgs = " " + string.Join(" ", sanitized, 0, count);
-                }
-            }
-
-            return string.Format
-            (
-                CultureInfo.InvariantCulture,
-                "/c (taskkill /f /im \"{0}\" >nul 2>&1 || ping 127.0.0.1 -n 2 >nul) && " +
-                "(timeout /t 2 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 3 >nul) && " +
-                "(move /y \"{1}\" \"{2}\" >nul 2>&1 || ((timeout /t 2 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 3 >nul) && move /y \"{1}\" \"{2}\" >nul 2>&1)) && " +
-                "(start \"\" \"{2}\" /{3}{4})",
-                safeExe,
-                safeTemp,
-                safePath,
-                newestVersion,
-                extraArgs
-            );
         }
 
         internal static void ValidateDownloadedAssembly(string filePath, ReleaseVersion expectedRelease)
@@ -339,15 +254,15 @@ namespace WinMemoryCleaner
         internal static bool ProcessFileDownload(object userState, Exception error, bool cancelled, Action shutdownAction = null)
         {
             var stage = "Download";
-            string temp = null;
+            string newPath = null;
 
             try
             {
-                var updateInfo = userState as Tuple<string, string, string, ReleaseVersion, string[]>;
+                var updateInfo = userState as Tuple<string, string, ReleaseVersion, string[]>;
 
                 if (updateInfo != null)
                 {
-                    temp = updateInfo.Item1;
+                    newPath = updateInfo.Item1;
                 }
 
                 // Checked first, because .NET also reports a canceled request as an error
@@ -366,50 +281,22 @@ namespace WinMemoryCleaner
                     throw new InvalidOperationException("Update metadata is missing.");
                 }
 
-                var path = updateInfo.Item2;
-                var exe = updateInfo.Item3;
-                var release = updateInfo.Item4;
-                var args = updateInfo.Item5;
+                var release = updateInfo.Item3;
 
                 stage = "Validate";
-                ValidateDownloadedAssembly(temp, release);
+                var content = UpdateInstaller.Validate(newPath, release);
 
-                stage = "Launch";
-                var arguments = BuildUpdateArguments(exe, temp, path, release.Version, args);
-
-                Process = new ProcessStartInfo
-                {
-                    Arguments = arguments,
-                    CreateNoWindow = true,
-                    FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                    RedirectStandardError = false,
-                    RedirectStandardInput = false,
-                    RedirectStandardOutput = false,
-                    UseShellExecute = false,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    // The programs in the command have no path, and cmd.exe looks for them here first
-                    WorkingDirectory = Environment.SystemDirectory
-                };
-
-                if (shutdownAction != null)
-                {
-                    shutdownAction();
-                }
-                else
-                {
-                    App.Shutdown();
-                }
-
-                return true;
+                stage = "Install";
+                UpdateInstaller.Install(newPath, updateInfo.Item2, content, release, updateInfo.Item4);
             }
             catch (Exception ex)
             {
                 // The version on the main branch changes some minutes before the release is published. Until then, GitHub answers with an HTTP error
                 Logger.Write(HasStatus(error, WebExceptionStatus.ProtocolError) ? Enums.Log.Levels.Warning : Enums.Log.Levels.Error, Constants.App.EventId.Update, "Update not installed", new LogData { Stage = stage }, ex);
 
-                if (temp != null)
+                if (newPath != null)
                 {
-                    Helper.DeleteFile(temp);
+                    Helper.DeleteFile(newPath);
                 }
 
                 // A file that was refused stays the same, so it is not downloaded again every hour
@@ -421,6 +308,18 @@ namespace WinMemoryCleaner
                 Reset();
                 return false;
             }
+
+            // The new version already runs, and waits until this process has ended
+            if (shutdownAction != null)
+            {
+                shutdownAction();
+            }
+            else
+            {
+                App.Shutdown();
+            }
+
+            return true;
         }
 
         internal static bool ProcessVersionCheck(string answer, Exception error, bool cancelled, ReleaseVersion currentRelease, string currentAppPath, string[] args, Action<Uri, string, object> startDownload)
@@ -465,18 +364,14 @@ namespace WinMemoryCleaner
                     throw new InvalidOperationException("Current executable path is missing.");
                 }
 
-                var exe = Path.GetFileName(currentAppPath);
-
-                if (string.IsNullOrWhiteSpace(exe))
+                if (string.IsNullOrWhiteSpace(Path.GetFileName(currentAppPath)))
                 {
                     throw new InvalidOperationException("Current executable filename is invalid.");
                 }
 
-                var temp = Path.Combine(Path.GetTempPath(), exe);
+                var newPath = UpdateInstaller.GetNewPath(currentAppPath, update);
 
-                Helper.DeleteFile(temp);
-
-                var updateInfo = Tuple.Create(temp, currentAppPath, exe, update, args);
+                Helper.DeleteFile(newPath);
 
                 if (startDownload == null)
                 {
@@ -484,7 +379,7 @@ namespace WinMemoryCleaner
                 }
 
                 // Built from the checked version, because the address of the file in the release list could name any other file
-                startDownload(new Uri(string.Format(CultureInfo.InvariantCulture, Constants.App.Repository.ReleaseExeFormat, update)), temp, updateInfo);
+                startDownload(new Uri(string.Format(CultureInfo.InvariantCulture, Constants.App.Repository.ReleaseExeFormat, update)), newPath, Tuple.Create(newPath, currentAppPath, update, args));
                 return true;
             }
             catch (Exception ex)
@@ -532,13 +427,13 @@ namespace WinMemoryCleaner
                 GetCurrentRelease(),
                 App.Path,
                 e.UserState as string[],
-                (uri, tempPath, state) =>
+                (uri, newPath, state) =>
                 {
                     lock (_syncLock)
                     {
                         ReplaceClient(MaxDownloadSeconds);
 
-                        _client.DownloadFileAsync(uri, tempPath, state);
+                        _client.DownloadFileAsync(uri, newPath, state);
                     }
                 });
         }
@@ -577,13 +472,17 @@ namespace WinMemoryCleaner
                 {
                     _client = null;
                 }
-
-                Process = null;
             }
         }
 
         public static void Update(params string[] args)
         {
+            // It would only update itself, and not the exe that the user starts
+            if (UpdateInstaller.IsTemporaryCopy(App.Path))
+            {
+                return;
+            }
+
             try
             {
                 lock (_syncLock)
