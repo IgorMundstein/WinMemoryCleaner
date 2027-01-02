@@ -11,6 +11,9 @@ namespace WinMemoryCleaner
     /// <summary>Replaces Interop/ProcessRunner.cs in the Test build.</summary>
     internal static class ProcessRunner
     {
+        /// <summary>Whether the process that StartAndWatch starts still runs at the end. A test that changes it must restore it.</summary>
+        internal static Func<bool> IsRunning = () => true;
+
         /// <summary>What Run returns. A test that changes it must restore it.</summary>
         internal static ProcessResult Result = new ProcessResult();
 
@@ -29,6 +32,13 @@ namespace WinMemoryCleaner
         internal static void Start(ProcessStartInfo startInfo)
         {
             HostFakes.Record("ProcessRunner.Start", startInfo);
+        }
+
+        internal static bool StartAndWatch(ProcessStartInfo startInfo, TimeSpan time)
+        {
+            HostFakes.Record("ProcessRunner.StartAndWatch", startInfo, time);
+
+            return IsRunning();
         }
     }
 }

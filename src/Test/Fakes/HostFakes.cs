@@ -67,13 +67,17 @@ namespace WinMemoryCleaner.Test
 
             EventLog.Error = null;
             EventLog.HasSource = true;
+            NativeMethods.DuringWinVerifyTrust = null;
             NativeMethods.WinVerifyTrustResult = 0;
+            ProcessRunner.IsRunning = () => true;
             ProcessRunner.Result = new ProcessResult();
             RegistryKey.DeleteAll();
             RegistryKey.DeniedPath = null;
             ServiceController.IsRemoved = false;
             ServiceController.ListingsAfterRemoval = 0;
             ServiceController.State = null;
+            UpdateInstaller.EndProcess = process => Record("Process.Kill", process.Id);
+            UpdateInstaller.Pause = time => Record("Thread.Sleep", time);
             WebClient.Error = null;
             WebClient.Response = null;
             WinServiceInstaller.GetProcessesByName = GetProcessesByName;

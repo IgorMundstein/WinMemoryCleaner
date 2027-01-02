@@ -8,7 +8,7 @@
   "Background": "arrière-plan",
   "Close": "fermer",
   "CloseAfterOptimization": "fermer après l'optimisation",
-  "CloseToTheNotificationArea": "près de la zone de notification",
+  "CloseToTheNotificationArea": "fermer la fenêtre vers la zone de notification",
   "Collapse": "réduire",
   "CombinedPageList": "liste de pages combinées",
   "CombinedPageListDescription": "Déclenche la fusion de pages mémoire de Windows pour regrouper les pages physiques identiques.\n\nImpact faible. Peut augmenter brièvement l'utilisation du CPU pendant que Windows analyse et fusionne les pages.",

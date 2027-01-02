@@ -53,16 +53,12 @@ The scripts in `.github/scripts/` read the table below. Keep its four columns, o
 | privilege | `SeDebugPrivilege` | Allowed | Trimming processes one by one, when the exclusion list is not empty |
 | privilege | `SeIncreaseQuotaPrivilege` | Allowed | Trimming the file cache |
 | privilege | `SeProfileSingleProcessPrivilege` | Allowed | Classes 80 and 130 |
-| process | `cmd` | Remove in Track 1 | The update command in `src/Core/Updater.cs` |
-| process | `ping` | Remove in Track 1 | The update command in `src/Core/Updater.cs` |
 | process | `schtasks` | Allowed | The startup task `Windows Memory Cleaner` |
-| process | `taskkill` | Remove in Track 1 | The update command in `src/Core/Updater.cs` |
-| process | `timeout` | Remove in Track 1 | The update command in `src/Core/Updater.cs` |
 | process | `WinMemoryCleaner` | Allowed | Starting the updated exe, and ending other WMC processes |
 | registry | `HKCU\SOFTWARE\WinMemoryCleaner` | Allowed | Read and delete, for migration only |
 | registry | `HKCU\SOFTWARE\WinMemoryCleaner\ProcessExclusionList` | Allowed | Read and delete, for migration only |
 | registry | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` | Allowed | In the 32-bit view only: delete the value `Windows Memory Cleaner`. Never write |
-| registry | `HKLM\SOFTWARE\WinMemoryCleaner` | Allowed | Read and write the values listed below. Delete the old value `Path` |
+| registry | `HKLM\SOFTWARE\WinMemoryCleaner` | Allowed | Read and write the values listed below. Read the old value `Path` only to finish an update that 3.0.2 started, and delete it |
 | registry | `HKLM\SOFTWARE\WinMemoryCleaner\ProcessExclusionList` | Allowed | Read, write, and delete. Names are process names, and data is empty text |
 | start-site | `src/Interop/ProcessRunner.cs` | Allowed | Every process start |
 | url | `http://go.microsoft.com/fwlink/?LinkID=322105` | Allowed | Text of a build error. Never opened |
@@ -81,12 +77,14 @@ The scripts in `.github/scripts/` read the table below. Keep its four columns, o
 
 ## Not Checked by the Scripts
 - **COM:** `IPersistFile`, `IShellLink`, and `ShellLink`, only for the Start Menu shortcut.
+- **Environment:** the variable `WMC_OLD_PROCESS_ID` tells an updated exe which process started it. WMC trusts it only together with its own version as an argument.
 - **Files:** WMC may read the file of its own startup task, `%SystemRoot%\System32\Tasks\Windows Memory Cleaner`.
-- **Persistence:** the task `Windows Memory Cleaner`, the service `WinMemoryCleaner`, and the shortcut `Windows Memory Cleaner.lnk`.
-- **Programs:** start Windows programs by their full path in `%SystemRoot%\System32`. Open links through the shell. End only other `WinMemoryCleaner` processes.
+- **Persistence:** the task `Windows Memory Cleaner`, the service `WinMemoryCleaner`, and the shortcut `Windows Memory Cleaner.lnk`. A copy whose name ends with `.new` never creates the task or the shortcut.
+- **Programs:** start Windows programs by their full path in `%SystemRoot%\System32`. Open links through the shell. End only other `WinMemoryCleaner` processes. After an update, end only the process that started it, and only if it runs the same exe in the same session, started earlier, and is not in session 0, where services run.
 - **Redirects:** HTTPS only, to `api.github.com`, `github.com`, or `*.githubusercontent.com`.
 - **Registry keys that Windows writes for WMC,** under `HKLM\SYSTEM\CurrentControlSet\Services`: `EventLog\Application\Windows Memory Cleaner`, `EventLog\Application\WinMemoryCleaner`, and `WinMemoryCleaner`.
 - **Registry values** in `HKLM\SOFTWARE\WinMemoryCleaner`: `AlwaysOnTop`, `AutoOptimizationInterval`, `AutoOptimizationMemoryUsage`, `AutoUpdate`, `CloseAfterOptimization`, `CloseToTheNotificationArea`, `CompactMode`, `CreateStartMenuShortcut`, `FontSize`, `Language`, `MemoryAreas`, `OptimizationKey`, `OptimizationModifiers`, `PositionLeft`, `PositionTop`, `RunOnPriority`, `RunOnStartup`, `ShowOptimizationNotifications`, `ShowVirtualMemory`, `StartMinimized`, `TrayIconBackgroundColor`, `TrayIconDangerColor`, `TrayIconDangerLevel`, `TrayIconOptimizeOnMiddleMouseClick`, `TrayIconOptimizingColor`, `TrayIconShowMemoryUsage`, `TrayIconTextColor`, `TrayIconUseTransparentBackground`, `TrayIconWarningColor`, `TrayIconWarningLevel`, and `UseHotkey`.
 - **Reset script:** `docs/scripts/WMC-RESET-SETTINGS.reg` deletes `HKCU\SOFTWARE\WinMemoryCleaner` and `HKLM\SOFTWARE\WinMemoryCleaner`, and nothing else.
 - **Revocation check:** while WMC checks the signature of a downloaded update, Windows may ask the servers named in the certificates, often over HTTP. WMC sends nothing to them itself.
+- **Update files:** only beside the exe, as `<exe>.<version>.new` for the download and `<exe>.<date>-<time>.old` for the old version. WMC deletes both at a later start. It never downloads an update to `%TEMP%` or starts one from there, and it starts a new exe only if it still has the content that was checked.
 - **Signer of official releases:** `CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US`, issued by `GlobalSign GCC R45 CodeSigning CA 2020`. The current thumbprint is `9D201FB199626ABE7DA32FBE47013FC023670F9B`, valid until 2027-09-07.

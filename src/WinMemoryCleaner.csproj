@@ -142,6 +142,7 @@
     <Compile Include="Core\Settings.cs" />
     <Compile Include="Core\Structs.cs" />
     <Compile Include="Core\Themer.cs" />
+    <Compile Include="Core\UpdateInstaller.cs" />
     <Compile Include="Core\Updater.cs" />
     <Compile Include="Interfaces\IHotkeyService.cs" />
     <Compile Include="Interfaces\IJsonSerializable.cs" />

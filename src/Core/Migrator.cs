@@ -23,8 +23,8 @@ namespace WinMemoryCleaner
                 RunStep("CopySettings", MigrateSettingsFromCurrentUserToLocalMachine, finishedSteps);
                 RunStep("DeleteRunEntry", RemoveStartupRegistry, finishedSteps);
             }
-            // 3.0+
-            if (App.Version >= new Version(3, 0))
+            // 3.0+, but a temporary copy could not finish the old update, and the next one needs the path to try again
+            if (App.Version >= new Version(3, 0) && !UpdateInstaller.IsTemporaryCopy(App.Path))
             {
                 RunStep("DeletePath", RemoveRegistryPath, finishedSteps);
             }
@@ -169,6 +169,15 @@ namespace WinMemoryCleaner
             }
 
             return newMemoryAreas;
+        }
+
+        /// <summary>Returns the path of the exe that 3.0.0 and 3.0.2 saved, or null. Later versions delete it.</summary>
+        internal static string GetOldPath()
+        {
+            using (var key = Registry.LocalMachine.OpenSubKey(Constants.App.Registry.Key.Settings))
+            {
+                return key != null ? key.GetValue(V30.Registry.Path) as string : null;
+            }
         }
 
         /// <summary>Versions before 3.0 saved the settings in the user key, which the app cannot use in service mode. Any program can write to that key, so it is read only once, and only known values are copied.</summary>

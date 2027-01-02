@@ -821,34 +821,18 @@ namespace WinMemoryCleaner
             }
         }
 
-        private const string BetaTitleSuffix = "\u200E (BETA)\u200E";
-
-        internal static string GetBetaTitleSuffix(bool isInDebugMode, string versionTag)
-        {
-            if (isInDebugMode)
-            {
-                return BetaTitleSuffix;
-            }
-
-            if (!string.IsNullOrWhiteSpace(versionTag) && versionTag.IndexOf("beta", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return BetaTitleSuffix;
-            }
-
-            return null;
-        }
-
         public string Title
         {
             get
             {
-                var assembly = Assembly.GetExecutingAssembly();
-                var beta = GetBetaTitleSuffix(App.IsInDebugMode, Helper.GetInformationalVersion(assembly));
-                var version = App.IsInDesignMode || App.Version == null ? assembly.GetName().Version : App.Version;
+                if (CompactMode && Helper.PreReleaseVersion == null)
+                {
+                    return Constants.App.Title;
+                }
 
-                return CompactMode
-                    ? string.Format(Localizer.Culture, "{0}{1}", Constants.App.Title, beta)
-                    : string.Format(Localizer.Culture, "{0} {1}{2}", Constants.App.Title, string.Format(Localizer.Culture, Constants.App.VersionFormat, version.Major, version.Minor, version.Build), beta);
+                var version = App.IsInDesignMode || App.Version == null ? Assembly.GetExecutingAssembly().GetName().Version : App.Version;
+
+                return string.Format(Localizer.Culture, "{0} {1}", Constants.App.Title, Helper.GetDisplayVersion(version));
             }
         }
 

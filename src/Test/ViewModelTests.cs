@@ -529,6 +529,32 @@ namespace WinMemoryCleaner.Test
                 StringAssert.Contains("Windows Memory Cleaner", title);
             }
 
+            [TestCase("3.1.0-beta.1", false, "Windows Memory Cleaner 3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1", true, "Windows Memory Cleaner 3.1.0-beta.1")]
+            [TestCase("3.1.0-beta.1+0a1b2c3", false, "Windows Memory Cleaner 3.1.0-beta.1")]
+            [TestCase("3.1.0", false, null)]
+            [TestCase("3.1.0", true, "Windows Memory Cleaner")]
+            public void Title_InformationalVersion_ShowsExactVersion(string informationalVersion, bool compactMode, string expected)
+            {
+                var originalCompactMode = _viewModel.CompactMode;
+                var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+                try
+                {
+                    Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+                    _viewModel.CompactMode = compactMode;
+
+                    var version = App.Version ?? typeof(App).Assembly.GetName().Version;
+
+                    Assert.AreEqual(expected ?? "Windows Memory Cleaner " + version.ToString(3), _viewModel.Title);
+                }
+                finally
+                {
+                    Helper.PreReleaseVersion = originalPreReleaseVersion;
+                    _viewModel.CompactMode = originalCompactMode;
+                }
+            }
+
             [Test]
             public void Title_MatchesCompactModeState()
             {

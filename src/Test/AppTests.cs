@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Resources;
 using System.Runtime.Serialization;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -16,7 +17,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
+using System.Windows.Baml2006;
+using System.Windows.Markup;
 using System.Windows.Threading;
+using System.Xaml;
 
 namespace WinMemoryCleaner.Test
 {
@@ -91,6 +95,28 @@ namespace WinMemoryCleaner.Test
             Assert.AreEqual(1, app.Exits);
         }
 
+        [TestCase("3.1.0-beta.1", "Windows Memory Cleaner 3.1.0-beta.1")]
+        [TestCase("3.1.0-beta.1+0a1b2c3", "Windows Memory Cleaner 3.1.0-beta.1")]
+        [TestCase("3.1.0", "Windows Memory Cleaner 3.0.9")]
+        public void FindMainWindow_InformationalVersion_SearchesNativeTitleThenHeaderTitle(string informationalVersion, string expected)
+        {
+            var calls = HostFakes.GetCalls("NativeMethods.FindWindow").Count;
+            var originalPreReleaseVersion = Helper.PreReleaseVersion;
+
+            try
+            {
+                Helper.PreReleaseVersion = Helper.GetPreReleaseVersion(informationalVersion);
+
+                Assert.AreEqual(IntPtr.Zero, App.FindMainWindow());
+            }
+            finally
+            {
+                Helper.PreReleaseVersion = originalPreReleaseVersion;
+            }
+
+            CollectionAssert.AreEqual(new[] { Constants.App.Title, expected }, HostFakes.GetCalls("NativeMethods.FindWindow").Skip(calls).Select(call => call[1]));
+        }
+
         [Test]
         public void InstallService_ProtectedFolder_PrintsOneLineAndReturnsZero()
         {
@@ -107,6 +133,71 @@ namespace WinMemoryCleaner.Test
             Assert.AreEqual(Constants.App.EventId.Service, written.Id);
             Assert.AreEqual(EventLogEntryType.Information, written.Type);
             Assert.AreEqual(installed + 1, HostFakes.GetCalls("ManagedInstallerClass.InstallHelper").Count);
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void IsAlreadyRunning_AbandonedMutex_IsTakenOverAfterUpdate(bool isUpdate, bool expected)
+        {
+            var name = "WMC " + Guid.NewGuid();
+            Mutex mutex = null;
+
+            // The old process ends without releasing its mutex, and a command-line run still keeps it open
+            var thread = new Thread(() => mutex = new Mutex(true, name));
+
+            thread.Start();
+            thread.Join();
+
+            using (mutex)
+            {
+                Assert.AreEqual(expected, IsAlreadyRunning(name, isUpdate, GetProcessName(true)));
+            }
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void IsAlreadyRunning_FreeMutex_IsTakenOverAfterUpdate(bool isUpdate, bool expected)
+        {
+            var name = "WMC " + Guid.NewGuid();
+
+            // The old process released its mutex, and a command-line run still keeps it open
+            using (new Mutex(false, name))
+            {
+                Assert.AreEqual(expected, IsAlreadyRunning(name, isUpdate, GetProcessName(true)));
+            }
+        }
+
+        [Test]
+        public void IsAlreadyRunning_MutexOfNewInstanceAfterUpdate_ReturnsTrue()
+        {
+            var name = "WMC " + Guid.NewGuid();
+
+            using (var isOwned = new ManualResetEvent(false))
+            using (var isFinished = new ManualResetEvent(false))
+            {
+                // The user started WMC again before the updated one was ready
+                var thread = new Thread(() =>
+                {
+                    using (new Mutex(true, name))
+                    {
+                        isOwned.Set();
+                        isFinished.WaitOne();
+                    }
+                });
+
+                thread.Start();
+                isOwned.WaitOne();
+
+                try
+                {
+                    Assert.IsTrue(IsAlreadyRunning(name, true, GetProcessName(true)));
+                }
+                finally
+                {
+                    isFinished.Set();
+                    thread.Join();
+                }
+            }
         }
 
         [Test]
@@ -222,6 +313,29 @@ namespace WinMemoryCleaner.Test
 
             // The first error is too old by now, but the other two still count
             Assert.IsTrue(App.IsErrorLimitReached(errors, start.AddSeconds(89)));
+        }
+
+        [Test]
+        public void MainWindow_NativeTitle_NeverHasVersion()
+        {
+            object title = null;
+
+            using (var stream = typeof(App).Assembly.GetManifestResourceStream("WinMemoryCleaner.g.resources"))
+            using (var resources = new ResourceSet(stream))
+            using (var reader = new Baml2006Reader((Stream)resources.GetObject("view/window/mainwindow.baml")))
+            {
+                while (title == null && reader.Read())
+                {
+                    if (reader.NodeType == XamlNodeType.StartMember && reader.Member.Name == "Title")
+                    {
+                        reader.Read();
+                        title = reader.Value;
+                    }
+                }
+            }
+
+            Assert.IsInstanceOf<StaticExtension>(title);
+            Assert.AreEqual(Constants.App.Title, ((StaticExtension)title).ProvideValue(null));
         }
 
         [TestCase(false)]
@@ -348,6 +462,51 @@ namespace WinMemoryCleaner.Test
         }
 
         [Test]
+        public void RunOnDispatcher_OtherThread_RunsThereWithoutWaiting()
+        {
+            var thread = 0;
+
+            using (var isReady = new ManualResetEvent(false))
+            using (var isReleased = new ManualResetEvent(false))
+            {
+                Dispatcher dispatcher = null;
+                var window = new Thread(() =>
+                {
+                    dispatcher = Dispatcher.CurrentDispatcher;
+                    isReady.Set();
+                    isReleased.WaitOne();
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.ApplicationIdle);
+                    Dispatcher.Run();
+                });
+
+                window.Start();
+                isReady.WaitOne();
+
+                // The window is busy, and this call must return anyway
+                App.RunOnDispatcher(dispatcher, () => thread = Thread.CurrentThread.ManagedThreadId);
+
+                Assert.AreEqual(0, thread);
+
+                isReleased.Set();
+                window.Join();
+
+                Assert.AreEqual(window.ManagedThreadId, thread);
+            }
+        }
+
+        [Test]
+        public void RunOnDispatcher_OwnThread_RunsAtOnce()
+        {
+            var isRun = false;
+            var window = new Thread(() => App.RunOnDispatcher(Dispatcher.CurrentDispatcher, () => isRun = true));
+
+            window.Start();
+            window.Join();
+
+            Assert.IsTrue(isRun);
+        }
+
+        [Test]
         public void RunOnStartup_BothMethodsFail_WritesOneError()
         {
             var operatingSystem = new StubOperatingSystem("no XML", "no fallback");
@@ -449,6 +608,28 @@ namespace WinMemoryCleaner.Test
                 Assert.IsTrue(startInfo.RedirectStandardError);
                 Assert.IsFalse(startInfo.UseShellExecute);
             }
+        }
+
+        [Test]
+        public void RunOnStartup_TemporaryCopy_NeverCreatesTask()
+        {
+            var operatingSystem = new StubOperatingSystem();
+
+            SetProperty("Path", @"C:\Temp\WinMemoryCleaner.exe.3.1.0.0.new");
+
+            var written = GetEvents(() => App.RunOnStartup(true, operatingSystem, _taskFile)).Single();
+
+            CollectionAssert.IsEmpty(operatingSystem.Runs);
+            Assert.AreEqual(Constants.App.EventId.Startup, written.Id);
+            Assert.AreEqual(EventLogEntryType.Warning, written.Type);
+            Assert.AreEqual("Startup task not created, because this is a temporary copy", written.Message);
+            Assert.AreEqual("Task", written.Data["Stage"]);
+
+            // A task of an older version can go
+            File.WriteAllText(_taskFile, string.Empty);
+            App.RunOnStartup(false, operatingSystem, _taskFile);
+
+            StringAssert.StartsWith("/DELETE", operatingSystem.Runs.Single().Arguments);
         }
 
         [Test]
@@ -680,14 +861,19 @@ namespace WinMemoryCleaner.Test
 </Task>";
         }
 
-        /// <summary>Checks for another instance, and frees the mutex again.</summary>
         private static bool IsAlreadyRunning(string mutexName, params string[] processNames)
+        {
+            return IsAlreadyRunning(mutexName, false, processNames);
+        }
+
+        /// <summary>Checks for another instance, and frees the mutex again.</summary>
+        private static bool IsAlreadyRunning(string mutexName, bool isUpdate, params string[] processNames)
         {
             var field = typeof(App).GetField("_mutex", BindingFlags.NonPublic | BindingFlags.Static);
 
             try
             {
-                return App.IsAlreadyRunning(mutexName, processNames);
+                return App.IsAlreadyRunning(mutexName, isUpdate, processNames);
             }
             finally
             {
@@ -802,7 +988,8 @@ namespace WinMemoryCleaner.Test
 
                 if (TaskFile != null)
                 {
-                    File.Copy(Regex.Match(startInfo.Arguments, @"/XML ""(.+)""").Groups[1].Value, TaskFile, true);
+                    // Not File.Copy, because some Windows versions then return only zeros for a new file on a ReFS drive
+                    File.WriteAllBytes(TaskFile, File.ReadAllBytes(Regex.Match(startInfo.Arguments, @"/XML ""(.+)""").Groups[1].Value));
                 }
 
                 return new ProcessResult { Error = error, ExitCode = error != null ? 1 : 0 };
