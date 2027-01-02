@@ -29,6 +29,7 @@
   "LowMemory": "메모리 부족",
   "Manual": "수동",
   "MemoryAreas": "메모리 영역",
+  "MemoryOptimizationIncomplete": "선택한 메모리 영역 중 일부 또는 전체를 최적화하지 못했습니다",
   "MemoryOptimized": "메모리 최적화됨",
   "Minimize": "최소화",
   "ModifiedFileCache": "파일 캐시 수정",

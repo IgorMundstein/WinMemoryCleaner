@@ -29,6 +29,7 @@
   "LowMemory": "nizek pomnilnik",
   "Manual": "ročno",
   "MemoryAreas": "pomnilniška območja",
+  "MemoryOptimizationIncomplete": "vseh izbranih pomnilniških območij ni bilo mogoče optimizirati",
   "MemoryOptimized": "pomnilnik optimiziran",
   "Minimize": "minimiziraj",
   "ModifiedFileCache": "predpomnilnik spremenjenih datotek",

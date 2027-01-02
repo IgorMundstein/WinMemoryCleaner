@@ -29,6 +29,7 @@
   "LowMemory": "мало меморије",
   "Manual": "мануелно",
   "MemoryAreas": "меморијске области",
+  "MemoryOptimizationIncomplete": "није било могуће оптимизовати све изабране меморијске области",
   "MemoryOptimized": "меморија оптимизована",
   "Minimize": "минимизирај",
   "ModifiedFileCache": "кеш измењених фајлова",

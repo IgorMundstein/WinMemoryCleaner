@@ -29,6 +29,7 @@
   "LowMemory": "мало пам'яті",
   "Manual": "вручну",
   "MemoryAreas": "області пам'яті",
+  "MemoryOptimizationIncomplete": "не вдалося оптимізувати всі вибрані області пам'яті",
   "MemoryOptimized": "пам'ять оптимізовано",
   "Minimize": "згорнути",
   "ModifiedFileCache": "кеш змінених файлів",

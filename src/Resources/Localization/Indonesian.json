@@ -29,6 +29,7 @@
   "LowMemory": "memori rendah",
   "Manual": "manual",
   "MemoryAreas": "area memori",
+  "MemoryOptimizationIncomplete": "tidak semua area memori yang dipilih berhasil dioptimalkan",
   "MemoryOptimized": "memori dioptimalkan",
   "Minimize": "minimize",
   "ModifiedFileCache": "cache file yang dimodifikasi",

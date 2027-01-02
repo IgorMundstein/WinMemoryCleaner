@@ -29,6 +29,7 @@
   "LowMemory": "記憶體不足",
   "Manual": "手動的",
   "MemoryAreas": "記憶體區域",
+  "MemoryOptimizationIncomplete": "未能最佳化所有選取的記憶體區域",
   "MemoryOptimized": "已最佳化記憶體",
   "Minimize": "最小化",
   "ModifiedFileCache": "已修改的檔案快取",
