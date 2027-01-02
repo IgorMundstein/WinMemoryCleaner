@@ -32,8 +32,6 @@ namespace WinMemoryCleaner
             _viewModel.LeftButton = leftButton.GetKeyValue();
             _viewModel.Message = message;
             _viewModel.RightButton = rightButton.GetKeyValue();
-
-            InitializeComponent();
         }
 
         private void OnLeftButtonClick(object sender, RoutedEventArgs e)
