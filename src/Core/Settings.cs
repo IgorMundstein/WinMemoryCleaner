@@ -285,23 +285,28 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>Writes only what changed since the last Load or Save, so that two WMC processes do not undo each other's changes.</summary>
-        public static void Save()
+        /// <returns>False if the settings could not be saved, or if the last Load failed.</returns>
+        public static bool Save()
         {
             lock (_lock)
             {
                 if (_savedValues == null)
                 {
-                    return;
+                    return false;
                 }
 
                 try
                 {
                     SaveExclusions();
                     SaveValues();
+
+                    return true;
                 }
                 catch (Exception e)
                 {
                     Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Settings, "Settings not saved", new LogData { Stage = "Save" }, e);
+
+                    return false;
                 }
             }
         }

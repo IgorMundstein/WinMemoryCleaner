@@ -2972,7 +2972,7 @@ namespace WinMemoryCleaner.Test
 
                 // The key is writable again, so only the failed load can stop this
                 Settings.CompactMode = true;
-                Settings.Save();
+                Assert.IsFalse(Settings.Save());
 
                 Assert.AreEqual(writes, CountRegistryWrites());
 
@@ -3185,8 +3185,8 @@ namespace WinMemoryCleaner.Test
                 RegistryKey.DeniedPath = @"HKEY_LOCAL_MACHINE\" + Constants.App.Registry.Key.Settings;
 
                 Settings.AlwaysOnTop = true;
-                Settings.Save();
-                Settings.Save();
+                Assert.IsFalse(Settings.Save());
+                Assert.IsFalse(Settings.Save());
 
                 var written = GetEvents(string.Empty).Single();
 
@@ -3195,7 +3195,7 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual("Save", written.Data["Stage"]);
 
                 RegistryKey.DeniedPath = null;
-                Settings.Save();
+                Assert.IsTrue(Settings.Save());
 
                 Assert.AreEqual(1, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.Settings)["AlwaysOnTop"]);
             }

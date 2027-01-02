@@ -24,6 +24,25 @@ namespace WinMemoryCleaner
         /// <summary>The exact version of this build if it is a pre-release, such as 3.1.0-beta.1, or null if it is stable.</summary>
         internal static string PreReleaseVersion = GetPreReleaseVersion(GetInformationalVersion(Assembly.GetExecutingAssembly()));
 
+        /// <summary>Creates a file that only Administrators and SYSTEM can open. Nobody can delete or rename it until the returned stream is closed.</summary>
+        internal static FileStream CreateProtectedFile(string path, string text, Encoding encoding)
+        {
+            var bytes = encoding.GetPreamble().Concat(encoding.GetBytes(text)).ToArray();
+            var security = new FileSecurity();
+
+            // Owner: Administrators. Full access for Administrators and SYSTEM, and nothing inherited from the folder
+            security.SetSecurityDescriptorSddlForm("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)");
+
+            using (var writer = new FileStream(path, FileMode.CreateNew, FileSystemRights.Write, FileShare.Read, 4096, FileOptions.None, security))
+            {
+                writer.Write(bytes, 0, bytes.Length);
+                writer.Flush();
+
+                // Opened before the writer closes, so that the file is never unlocked. Programs such as schtasks cannot read a file that is open for writing
+                return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            }
+        }
+
         /// <summary>Deletes a file at the specified path if it exists.</summary>
         /// <returns>True if the file was successfully deleted; false if deletion failed or did not exist.</returns>
         public static bool DeleteFile(string path, bool throwOnException = false)

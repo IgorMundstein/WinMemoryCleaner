@@ -559,6 +559,34 @@ namespace WinMemoryCleaner.Test
             Assert.AreEqual(string.Empty, text);
         }
 
+        [TestCase(false, 0, "Settings reset")]
+        [TestCase(true, 1, "Settings not reset: The settings could not be saved.")]
+        public void Reset_SaveResult_SetsExitCode(bool isDenied, int expectedExitCode, string expectedMessage)
+        {
+            var exitCode = -1;
+
+            // A value that differs from the default, so that the reset has something to write
+            Settings.Load();
+            Settings.AlwaysOnTop = true;
+            Settings.Save();
+
+            try
+            {
+                RegistryKey.DeniedPath = isDenied ? @"HKEY_LOCAL_MACHINE\" + Constants.App.Registry.Key.Settings : null;
+
+                var text = CoreTests.LoggerTests.CaptureConsole(() => exitCode = App.RunCommand(Constants.App.EventId.Settings, "Reset", "Settings not reset", App.ResetSettings));
+
+                Assert.AreEqual(expectedExitCode, exitCode);
+                StringAssert.EndsWith(expectedMessage + Environment.NewLine, text);
+            }
+            finally
+            {
+                RegistryKey.DeniedPath = null;
+                Settings.Load();
+                Settings.Reset(true);
+            }
+        }
+
         [Test]
         public void RunOnDispatcher_OtherThread_RunsThereWithoutWaiting()
         {
@@ -706,6 +734,36 @@ namespace WinMemoryCleaner.Test
                 Assert.IsTrue(startInfo.RedirectStandardError);
                 Assert.IsFalse(startInfo.UseShellExecute);
             }
+        }
+
+        [Test]
+        public void RunOnStartup_TaskXml_CannotBeReplacedBeforeSchtasksEnds()
+        {
+            string file = null;
+            var isUserWritable = true;
+
+            var operatingSystem = new StubOperatingSystem
+            {
+                RunAction = startInfo =>
+                {
+                    file = Regex.Match(startInfo.Arguments, @"/XML ""(.+)""").Groups[1].Value;
+                    isUserWritable = Helper.IsUserWritable(File.GetAccessControl(file));
+
+                    // Even an administrator cannot do this while the file is open
+                    Assert.Throws<IOException>(() => File.Delete(file));
+                    Assert.Throws<IOException>(() => File.Move(file, file + ".old"));
+                }
+            };
+
+            // Also fails if an assertion above fails, because the fallback method then starts
+            App.RunOnStartup(true, operatingSystem, _taskFile);
+
+            Assert.AreEqual(1, operatingSystem.Runs.Count);
+            Assert.IsFalse(isUserWritable);
+
+            // The user can redirect %TEMP% to another folder
+            Assert.AreEqual(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"), Path.GetDirectoryName(file));
+            Assert.IsFalse(File.Exists(file));
         }
 
         [Test]
@@ -1090,6 +1148,9 @@ namespace WinMemoryCleaner.Test
 
             public OperatingSystem OperatingSystem { get { return Mocker.CreateWindows10OS(); } }
 
+            /// <summary>Gets or sets what else happens while the program runs.</summary>
+            public Action<ProcessStartInfo> RunAction { get; set; }
+
             public List<ProcessStartInfo> Runs { get; private set; }
 
             /// <summary>Gets or sets where a new task is stored, as Windows does. Without it, the task is lost.</summary>
@@ -1100,6 +1161,11 @@ namespace WinMemoryCleaner.Test
                 var error = _errors.Count > 0 ? _errors.Dequeue() : null;
 
                 Runs.Add(startInfo);
+
+                if (RunAction != null)
+                {
+                    RunAction(startInfo);
+                }
 
                 if (TaskFile != null)
                 {

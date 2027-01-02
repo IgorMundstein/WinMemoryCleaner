@@ -679,12 +679,7 @@ namespace WinMemoryCleaner
                                 }
                             }
 
-                            Settings.Reset(keepLanguage: true); // Reset settings to defaults while preserving language preference
-                            Settings.AutoUpdate = false;        // Disable auto-update to prevent potential update-related issues
-
-                            Settings.Save();
-
-                            return "Settings reset";
+                            return ResetSettings();
                         }), true);
                         break;
 
@@ -761,6 +756,20 @@ namespace WinMemoryCleaner
             catch (Exception)
             {
             }
+        }
+
+        /// <summary>Resets the settings but keeps the language, and returns the message for the user.</summary>
+        internal static string ResetSettings()
+        {
+            Settings.Reset(keepLanguage: true);
+            Settings.AutoUpdate = false; // Disable auto-update to prevent potential update-related issues
+
+            if (!Settings.Save())
+            {
+                throw new InvalidOperationException("The settings could not be saved.");
+            }
+
+            return "Settings reset";
         }
 
         /// <summary>Runs a command, writes its result as one event, which the console also shows, and returns the exit code.</summary>
@@ -893,14 +902,16 @@ namespace WinMemoryCleaner
                             DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
                         );
 
-                        tempXmlFile = System.IO.Path.GetTempFileName();
+                        // Not %TEMP%, because programs without administrator rights can change files there, and the task gets these rights
+                        tempXmlFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", Guid.NewGuid() + ".xml");
 
-                        File.WriteAllText(tempXmlFile, taskXml, Encoding.Unicode);
+                        using (Helper.CreateProtectedFile(tempXmlFile, taskXml, Encoding.Unicode))
+                        {
+                            var createResult = RunSchtasks(operatingSystemService, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile);
 
-                        var createResult = RunSchtasks(operatingSystemService, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile);
-
-                        error = createResult.Error;
-                        isTaskCreated = createResult.ExitCode == Constants.Win.SystemErrorCode.ErrorSuccess;
+                            error = createResult.Error;
+                            isTaskCreated = createResult.ExitCode == Constants.Win.SystemErrorCode.ErrorSuccess;
+                        }
                     }
                     catch (Exception ex)
                     {
