@@ -11,6 +11,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
 using WpfApplication = System.Windows.Application;
@@ -29,12 +30,15 @@ namespace WinMemoryCleaner
         private readonly object _lockObject = new object();
         private ObservableCollection<ObservableItem<bool>> _memoryAreaItems;
         private readonly IMemoryService _memoryService;
+        private readonly List<Task> _monitors = new List<Task>();
         private byte _optimizationProgressPercentage;
         private string _optimizationProgressStep = Localizer.String.Optimize;
         private byte _optimizationProgressTotal = byte.MaxValue;
         private byte _optimizationProgressValue = byte.MinValue;
         private string _selectedProcess;
         private ObservableCollection<ObservableItem<bool>> _trayIconItems;
+
+        private static readonly TimeSpan MonitorStopTimeout = TimeSpan.FromSeconds(1);
 
         /// <summary>How long a monitor waits after a failure. The tests shorten it.</summary>
         internal static TimeSpan MonitorFailureDelay = TimeSpan.FromSeconds(5);
@@ -1099,6 +1103,11 @@ namespace WinMemoryCleaner
             {
                 Localizer.StaticPropertyChanged -= OnLocalizerStaticPropertyChanged;
 
+                if (_memoryService != null)
+                {
+                    _memoryService.OnOptimizeProgressUpdate -= OnOptimizeProgressUpdate;
+                }
+
                 if (_cancellationTokenSource != null)
                 {
                     try
@@ -1111,7 +1120,9 @@ namespace WinMemoryCleaner
 
                     try
                     {
-                        _cancellationTokenSource.Token.WaitHandle.WaitOne(100);
+                        // With a limit, because a monitor can wait for a long optimization, and this is the thread of the window
+                        Task.WaitAll(_monitors.ToArray(), MonitorStopTimeout);
+                        _monitors.Clear();
                     }
                     catch
                     {
@@ -1145,9 +1156,11 @@ namespace WinMemoryCleaner
             {
                 IsBusy = true;
 
-                if (!Settings.ProcessExclusionList.Contains(process, StringComparer.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(process))
+                var name = Settings.Normalize(process ?? string.Empty);
+
+                if (name.Length > 0)
                 {
-                    if (Settings.ProcessExclusionList.Add(process))
+                    if (Settings.ProcessExclusionList.Add(name))
                     {
                         Settings.Save();
 
@@ -1239,7 +1252,7 @@ namespace WinMemoryCleaner
 
             try
             {
-                ThreadPool.QueueUserWorkItem(_ => MonitorApp(cancellationToken));
+                _monitors.Add(Task.Factory.StartNew(() => MonitorApp(cancellationToken), CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Default));
             }
             catch (Exception e)
             {
@@ -1248,7 +1261,7 @@ namespace WinMemoryCleaner
 
             try
             {
-                ThreadPool.QueueUserWorkItem(_ => MonitorComputer(cancellationToken));
+                _monitors.Add(Task.Factory.StartNew(() => MonitorComputer(cancellationToken), CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Default));
             }
             catch (Exception e)
             {

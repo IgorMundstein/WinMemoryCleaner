@@ -1092,6 +1092,9 @@ namespace WinMemoryCleaner.Test
                 public int InitializeCalls { get; private set; }
                 public int UpdateCalls { get; private set; }
 
+                /// <summary>Gets or sets what else happens during an update.</summary>
+                public Action UpdateAction { get; set; }
+
                 /// <summary>Gets or sets what Update throws, if anything.</summary>
                 public Exception UpdateError { get; set; }
 
@@ -1130,6 +1133,11 @@ namespace WinMemoryCleaner.Test
                 {
                     UpdateCalls++;
                     UpdateTimes.Enqueue(_stopwatch.ElapsedMilliseconds);
+
+                    if (UpdateAction != null)
+                    {
+                        UpdateAction();
+                    }
 
                     if (UpdateError != null)
                     {
@@ -1238,6 +1246,98 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void AddProcessToExclusionList_SameProcess_IsAddedOnce()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    foreach (var name in new[] { "Foo.exe", "foo", " FOO ", ".exe", " ", null })
+                    {
+                        vm.AddProcessToExclusionListCommand.Execute(name);
+                    }
+
+                    CollectionAssert.AreEqual(new[] { "foo" }, vm.ProcessExclusionList);
+                }
+            }
+
+            [Test]
+            public void Dispose_BlockedMonitor_DoesNotWaitForever()
+            {
+                using (var isStarted = new ManualResetEvent(false))
+                using (var isReleased = new ManualResetEvent(false))
+                using (var isFinished = new ManualResetEvent(false))
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                {
+                    notification.UpdateAction = () =>
+                    {
+                        isStarted.Set();
+                        isReleased.WaitOne(Timeout);
+                        isFinished.Set();
+                    };
+
+                    using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                    {
+                        Assert.IsTrue(isStarted.WaitOne(Timeout));
+
+                        var stopwatch = Stopwatch.StartNew();
+
+                        vm.Dispose();
+
+                        Assert.Less(stopwatch.ElapsedMilliseconds, Timeout / 2);
+                    }
+
+                    isReleased.Set();
+                    Assert.IsTrue(isFinished.WaitOne(Timeout));
+                }
+            }
+
+            [Test]
+            public void Dispose_BusyMonitor_WaitsForItsEnd()
+            {
+                using (var isStarted = new ManualResetEvent(false))
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                {
+                    var isFinished = false;
+
+                    notification.UpdateAction = () =>
+                    {
+                        isStarted.Set();
+                        Thread.Sleep(300);
+                        isFinished = true;
+                    };
+
+                    using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                    {
+                        Assert.IsTrue(isStarted.WaitOne(Timeout));
+
+                        vm.Dispose();
+
+                        Assert.IsTrue(isFinished);
+                    }
+                }
+            }
+
+            [Test]
+            public void Dispose_Always_StopsProgressUpdates()
+            {
+                var memory = new FakeMemoryService();
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    memory.RaiseProgress(1, "before");
+                    vm.Dispose();
+                    memory.RaiseProgress(2, "after");
+
+                    Assert.AreEqual("before", vm.OptimizationProgressStep);
+                }
+            }
+
+            [Test]
             public void Language_NotAvailable_KeepsOldAndWritesWarning()
             {
                 var original = Localizer.Language;
@@ -1323,11 +1423,11 @@ namespace WinMemoryCleaner.Test
                         {
                             vm.AddProcessToExclusionListCommand.Execute("   ");
                             vm.AddProcessToExclusionListCommand.Execute("FakeAuditProc");
-                            Assert.IsTrue(vm.ProcessExclusionList.Contains("FakeAuditProc"));
+                            Assert.IsTrue(vm.ProcessExclusionList.Contains("fakeauditproc"));
 
                             vm.AddProcessToExclusionListCommand.Execute("FakeAuditProc");
-                            vm.RemoveProcessFromExclusionListCommand.Execute("FakeAuditProc");
-                            Assert.IsFalse(vm.ProcessExclusionList.Contains("FakeAuditProc"));
+                            vm.RemoveProcessFromExclusionListCommand.Execute("fakeauditproc");
+                            Assert.IsFalse(vm.ProcessExclusionList.Contains("fakeauditproc"));
 
                             vm.UseHotkey = true;
                             hotkey.RegisterResult = HotkeyAlreadyRegistered;
