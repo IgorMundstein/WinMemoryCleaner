@@ -9,11 +9,6 @@ on:
   release:
     types: [released]
   workflow_dispatch:
-    inputs:
-      force_version_from_file:
-        description: 'Set to "true" to IGNORE tag bumping and use the version from AssemblyInfo.cs.'
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -37,7 +32,7 @@ jobs:
 
   build:
     name: Build and Sign for Release
-    if: github.event_name != 'release'
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     outputs:
       new_tag: ${{ steps.version.outputs.new_tag }}
@@ -46,7 +41,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
@@ -59,43 +54,30 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Bump version tag
-        id: bump
-        if: github.event.inputs.force_version_from_file != 'true'
-        shell: pwsh
-        run: |
-          git fetch --tags
-          $currentTag = git tag --sort=-creatordate | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Select-Object -First 1
-          if (-not $currentTag) {
-            $major = 1; $minor = 0; $patch = 0
-          } else {
-            $parts = $currentTag.Split('.')
-            $major = [int]$parts[0]
-            $minor = [int]$parts[1]
-            $patch = [int]$parts[2] + 1
-          }
-          $newTag = "$($major).$($minor).$($patch)"
-          "new_tag=$newTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          Write-Host "New tag generated (from bump): $newTag"
-
-      - name: Get Version from AssemblyInfo (Force)
-        id: get_from_asm
-        if: github.event.inputs.force_version_from_file == 'true'
-        shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Read -GitHubOutputKey new_tag
-
-      - name: Set Release Version
+      - name: Read and check release version
         id: version
         shell: pwsh
         run: |
-          $newTag = "${{ steps.bump.outputs.new_tag || steps.get_from_asm.outputs.new_tag }}"
-          Write-Host "Consolidated version for release: $newTag"
-          "new_tag=$newTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $newTag = pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Read -GitHubOutputKey new_tag
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the version from AssemblyInfo.cs.' }
 
-      - name: Check AssemblyVersion matches new tag
-        if: github.event.inputs.force_version_from_file != 'true'
-        shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Assert -ExpectedVersion "${{ steps.version.outputs.new_tag }}"
+          git fetch --tags --quiet
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the tags.' }
+
+          # A tag on this commit means that an earlier run stopped after it created the tag
+          $tagCommit = git rev-parse --verify --quiet "refs/tags/$newTag^{commit}"
+          if ($tagCommit) {
+            $commit = git rev-parse HEAD
+            if ($tagCommit -ne $commit) {
+              throw "Tag '$newTag' already exists on commit $tagCommit, not on $commit. Raise AssemblyVersion in AssemblyInfo.cs."
+            }
+          } else {
+            $lastTag = git tag | Where-Object { $_ -match '^\d+\.\d+(\.\d+)?$' } | Sort-Object { [version]$_ } | Select-Object -Last 1
+            if ($lastTag -and [version]$newTag -le [version]$lastTag) {
+              throw "Version $newTag must be higher than the last stable tag $lastTag. Raise AssemblyVersion in AssemblyInfo.cs."
+            }
+          }
+          Write-Host "Version for release: $newTag"
 
       - name: Restore, Build, and Run Unit Tests (Release Gate)
         shell: pwsh
@@ -179,6 +161,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.sha }}
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
@@ -205,13 +188,20 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ needs.build.outputs.new_tag }}"
-          git fetch --tags
-          if (-not (git tag -l $tag)) {
+          git fetch --tags --quiet
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the tags.' }
+
+          $commit = git rev-parse HEAD
+          $tagCommit = git rev-parse --verify --quiet "refs/tags/$tag^{commit}"
+          if (-not $tagCommit) {
             git config user.name "github-actions"; git config user.email "github-actions@github.com"
             git tag $tag
             git push origin $tag
+            if ($LASTEXITCODE -ne 0) { throw "Could not push tag '$tag'." }
+          } elseif ($tagCommit -ne $commit) {
+            throw "Tag '$tag' points to commit $tagCommit, but this exe was built from $commit."
           } else {
-            Write-Host "Tag '$tag' already exists. Reusing..."
+            Write-Host "Tag '$tag' already exists on this commit. Reusing..."
           }
       - name: Check if release already exists
         id: check_release
@@ -256,11 +246,37 @@ jobs:
           draft: true
           generate_release_notes: false
 
-      - name: Recreate develop branch from main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # GITHUB_TOKEN cannot bypass the ruleset of develop, so this push needs PAT_TOKEN
+      - name: Reset develop to the released commit
         shell: pwsh
+        env:
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B develop
-          git push -f origin develop
+          git fetch --quiet origin '+refs/heads/develop:refs/remotes/origin/develop'
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '::warning::Could not fetch develop, so it was not reset.'
+            exit 0
+          }
+
+          git merge-base --is-ancestor HEAD origin/develop
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'develop already contains the released commit.'
+            exit 0
+          }
+
+          # A squash merge gives main new commits but the same files. Different files mean that develop has work that is not on main
+          git diff --quiet HEAD origin/develop
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '::warning::develop was not reset, because its files differ from the released commit. Update it by hand.'
+            exit 0
+          }
+
+          # The lease rejects the push if someone updates develop after the check above
+          $expected = git rev-parse origin/develop
+          $credentials = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:PAT_TOKEN"))
+          Write-Host "::add-mask::$credentials"
+          git -c 'http.https://github.com/.extraheader=' -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $credentials" push "--force-with-lease=refs/heads/develop:$expected" origin HEAD:refs/heads/develop
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '::warning::GitHub rejected the reset of develop. Update it by hand.'
+          }
+          exit 0

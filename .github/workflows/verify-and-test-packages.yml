@@ -2,6 +2,11 @@ name: Verify and Test Packages
 
 on:
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Test the packages again, even if this version was already verified.'
+        type: boolean
+        default: false
   schedule:
     - cron: '0 0 * * *'
 
@@ -64,8 +69,9 @@ jobs:
         run: |
           echo "cache-primary-key=verification-flag-v${{ steps.get_version.outputs.RELEASE_VERSION }}" >> $GITHUB_OUTPUT
 
-      - name: "🗄️ Restore Publication Success Cache"
+      - name: "🗄️ Restore Verification Success Cache"
         id: cache_restore
+        if: ${{ !inputs.force }}
         uses: actions/cache/restore@v4
         with:
           path: ./.cache
@@ -458,32 +464,32 @@ jobs:
           echo "| 📦 WinGet            | $WG_STATUS              | $WG_E2E_STATUS |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
-      - name: "Set cache flag if all published"
-        id: allpublished
+      - name: "Set cache flag if all published and tested"
+        id: allverified
         run: |
-          ALL_PUBLISHED=true
-          if [ "${{ needs.chocolatey.outputs.published }}" != "true" ]; then ALL_PUBLISHED=false; fi
-          if [ "${{ needs.scoop.outputs.published }}" != "true" ]; then ALL_PUBLISHED=false; fi
-          if [ "${{ needs.winget.outputs.published }}" != "true" ]; then ALL_PUBLISHED=false; fi
+          ALL_VERIFIED=true
+          if [ "${{ needs.chocolatey.outputs.published }}" != "true" ] || [ "${{ needs.chocolatey.outputs.e2e }}" != "success" ]; then ALL_VERIFIED=false; fi
+          if [ "${{ needs.scoop.outputs.published }}" != "true" ] || [ "${{ needs.scoop.outputs.e2e }}" != "success" ]; then ALL_VERIFIED=false; fi
+          if [ "${{ needs.winget.outputs.published }}" != "true" ] || [ "${{ needs.winget.outputs.e2e }}" != "success" ]; then ALL_VERIFIED=false; fi
 
-          echo "ALL_PUBLISHED=$ALL_PUBLISHED" >> $GITHUB_ENV
-          if [ "$ALL_PUBLISHED" = "true" ]; then
+          echo "ALL_VERIFIED=$ALL_VERIFIED" >> $GITHUB_ENV
+          if [ "$ALL_VERIFIED" = "true" ]; then
             mkdir -p .cache
-            echo "all-published" > .cache/success.flag
-            echo "All package managers published. Cache will be saved."
+            echo "all-verified" > .cache/success.flag
+            echo "All packages are published and passed their tests. Cache will be saved."
           else
-            echo "Not all package managers published. Cache will NOT be saved."
+            echo "Not all packages are published and tested. Cache will NOT be saved."
           fi
 
       - name: "💾 Save Success Flag to Cache"
-        if: env.ALL_PUBLISHED == 'true'
+        if: env.ALL_VERIFIED == 'true'
         uses: actions/cache/save@v4
         with:
           path: ./.cache
           key: ${{ needs.setup.outputs.cache-key }}
 
       - name: "🛑 Disable Workflow (Success)"
-        if: env.ALL_PUBLISHED == 'true'
+        if: env.ALL_VERIFIED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

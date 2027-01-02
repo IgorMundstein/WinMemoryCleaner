@@ -89,14 +89,9 @@ jobs:
           $apiUrl = "https://community.chocolatey.org/api/v2/Packages()?`$filter=Id%20eq%20'$($packageName)'"
           try {
             $response = @(Invoke-RestMethod -Uri $apiUrl -Method Get -ErrorAction Stop)
-            if ($response.Count -gt 0 -and $response[0].entry) {
-                $existingVersions = $response[0].entry.properties.Version.'#text'
-                if ($existingVersions -contains $env:CHOCO_VERSION) {
-                  Write-Host "::notice::Version $($env:CHOCO_VERSION) already exists on Chocolatey. Skipping submission."
-                  echo "skip=true" >> $env:GITHUB_OUTPUT
-                } else {
-                  echo "skip=false" >> $env:GITHUB_OUTPUT
-                }
+            if ($response.properties.Version -contains $env:CHOCO_VERSION) {
+              Write-Host "::notice::Version $($env:CHOCO_VERSION) already exists on Chocolatey. Skipping submission."
+              echo "skip=true" >> $env:GITHUB_OUTPUT
             } else {
               echo "skip=false" >> $env:GITHUB_OUTPUT
             }
