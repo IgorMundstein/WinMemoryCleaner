@@ -20,6 +20,7 @@ namespace WinMemoryCleaner
     {
         private int _currentRotationAngle;
         private Icon _currentIcon;
+        private readonly Dispatcher _dispatcher;
         private bool _disposed;
         private readonly Icon _imageIcon;
         private readonly NotifyIcon _notifyIcon;
@@ -27,8 +28,15 @@ namespace WinMemoryCleaner
         private DispatcherTimer _rotationTimer;
 
         public NotificationService(NotifyIcon notifyIcon)
+            : this(notifyIcon, null)
+        {
+        }
+
+        /// <summary>Uses the given dispatcher, or the one of the WPF application if it is null. A test needs its own, because a process can have only one WPF application.</summary>
+        internal NotificationService(NotifyIcon notifyIcon, Dispatcher dispatcher)
         {
             _currentRotationAngle = 0;
+            _dispatcher = dispatcher;
             _imageIcon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             _notifyIcon = notifyIcon;
 
@@ -213,6 +221,14 @@ namespace WinMemoryCleaner
             {
                 return new SolidBrush(Color.Black);
             }
+        }
+
+        /// <summary>Gets the dispatcher of the tray icon, or null if there is no WPF application</summary>
+        private Dispatcher GetDispatcher()
+        {
+            var app = WpfApplication.Current;
+
+            return _dispatcher ?? (app != null ? app.Dispatcher : null);
         }
 
         /// <summary>Gets the appropriate tray icon based on settings and current state</summary>
@@ -459,15 +475,14 @@ namespace WinMemoryCleaner
             }
         }
 
-        private static void InvokeOnUIThread(Action action)
+        private void InvokeOnUIThread(Action action)
         {
             if (action == null)
             {
                 return;
             }
 
-            var app = WpfApplication.Current;
-            var dispatcher = app != null ? app.Dispatcher : null;
+            var dispatcher = GetDispatcher();
 
             if (dispatcher == null || dispatcher.CheckAccess())
             {
@@ -487,7 +502,7 @@ namespace WinMemoryCleaner
         /// <param name="running">if set to <c>true</c> shows loading cursor and disables menu</param>
         public void Loading(bool running)
         {
-            if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
+            if (GetDispatcher() == null)
             {
                 return;
             }
@@ -588,7 +603,7 @@ namespace WinMemoryCleaner
         /// <summary>Starts the icon rotation animation for the optimization state</summary>
         private void StartRotationAnimation()
         {
-            if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
+            if (GetDispatcher() == null)
             {
                 return;
             }
@@ -629,7 +644,7 @@ namespace WinMemoryCleaner
         {
             try
             {
-                if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
+                if (GetDispatcher() == null)
                 {
                     CleanupRotationTimer();
                     return;

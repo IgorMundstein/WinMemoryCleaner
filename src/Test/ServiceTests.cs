@@ -12,9 +12,11 @@ using System.Drawing;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace WinMemoryCleaner.Test
 {
@@ -1262,6 +1264,9 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public sealed class NotificationServiceTests : IDisposable
         {
+            private const int WorkerCount = 8;
+            private static readonly TimeSpan ThreadTimeout = TimeSpan.FromSeconds(10);
+
             private NotificationService _notificationService;
             private NotifyIcon _notifyIcon;
 
@@ -1529,6 +1534,179 @@ namespace WinMemoryCleaner.Test
                 _notifyIcon.Visible = false;
                 _notificationService.Notify("Restored visibility");
                 Assert.IsTrue(_notifyIcon.Visible);
+            }
+
+            [TestCase(false)]
+            [TestCase(true)]
+            public void Update_FromManyThreadsConcurrently_DoesNotDeadlockOrThrow(bool showMemoryUsage)
+            {
+                RunWithBusyDispatcher(showMemoryUsage, (service, icon, dispatcher, release) =>
+                {
+                    var errors = new List<Exception>();
+                    var memory = Mocker.CreateLowMemoryUsage();
+
+                    icon.Icon = null;
+                    icon.Text = "before";
+
+                    var workers = StartWorkers(errors, () =>
+                    {
+                        for (var i = 0; i < 25; i++)
+                        {
+                            service.Update(memory, i % 2 != 0);
+                        }
+                    });
+
+                    // The dispatcher is busy, so the workers can only end if they do not wait for it
+                    JoinWorkers(workers, errors);
+                    Assert.AreEqual("before", icon.Text);
+                    Assert.IsNull(icon.Icon);
+
+                    release();
+                    WaitForQueue(dispatcher);
+
+                    StringAssert.Contains(Localizer.String.PhysicalMemory, icon.Text);
+                    Assert.IsNotNull(icon.Icon);
+                });
+            }
+
+            [TestCase(false)]
+            [TestCase(true)]
+            public void Update_WhileDisposing_DoesNotThrow(bool showMemoryUsage)
+            {
+                RunWithBusyDispatcher(showMemoryUsage, (service, icon, dispatcher, release) =>
+                {
+                    var errors = new List<Exception>();
+                    var memory = Mocker.CreateLowMemoryUsage();
+
+                    using (var isQueued = new CountdownEvent(WorkerCount))
+                    using (var isDisposed = new ManualResetEvent(false))
+                    {
+                        var workers = StartWorkers(errors, () =>
+                        {
+                            service.Update(memory);
+                            isQueued.Signal();
+
+                            do
+                            {
+                                service.Update(memory, true);
+                            }
+                            while (!isDisposed.WaitOne(1));
+
+                            service.Update(memory);
+                        });
+
+                        Assert.IsTrue(isQueued.Wait(ThreadTimeout));
+
+                        // The highest priority, so the updates in the queue run after it
+                        dispatcher.BeginInvoke(DispatcherPriority.Send, (Action)(() =>
+                        {
+                            service.Dispose();
+                            isDisposed.Set();
+                        }));
+
+                        release();
+                        JoinWorkers(workers, errors);
+                    }
+
+                    WaitForQueue(dispatcher);
+
+                    Assert.IsNull(icon.Icon);
+                    Assert.IsFalse(icon.Visible);
+                });
+            }
+
+            /// <summary>Waits for the workers, and fails if one hangs or throws.</summary>
+            private static void JoinWorkers(IEnumerable<Thread> workers, List<Exception> errors)
+            {
+                foreach (var worker in workers)
+                {
+                    Assert.IsTrue(worker.Join(ThreadTimeout), "A worker did not end in time.");
+                }
+
+                CollectionAssert.IsEmpty(errors);
+            }
+
+            /// <summary>Runs a test with a tray icon on its own dispatcher, which does nothing until the test releases it.</summary>
+            private static void RunWithBusyDispatcher(bool showMemoryUsage, Action<NotificationService, NotifyIcon, Dispatcher, Action> test)
+            {
+                var original = Settings.TrayIconShowMemoryUsage;
+                Dispatcher dispatcher = null;
+                NotificationService service = null;
+
+                // Makes the logger forget the same failure of another test, which it would only count
+                Logger.Write(Enums.Log.Levels.Information, Constants.App.EventId.Monitor, "Test starts");
+
+                var warnings = CoreTests.GetEvents("Tray icon not updated").Count;
+
+                using (var icon = new NotifyIcon())
+                using (var isReady = new ManualResetEvent(false))
+                using (var isReleased = new ManualResetEvent(false))
+                {
+                    var window = new Thread(() =>
+                    {
+                        dispatcher = Dispatcher.CurrentDispatcher;
+                        service = new NotificationService(icon, dispatcher);
+                        isReady.Set();
+                        isReleased.WaitOne();
+                        Dispatcher.Run();
+                    });
+
+                    window.IsBackground = true;
+                    window.SetApartmentState(ApartmentState.STA);
+
+                    try
+                    {
+                        Settings.TrayIconShowMemoryUsage = showMemoryUsage;
+
+                        window.Start();
+                        Assert.IsTrue(isReady.WaitOne(ThreadTimeout));
+
+                        test(service, icon, dispatcher, () => isReleased.Set());
+
+                        Assert.AreEqual(warnings, CoreTests.GetEvents("Tray icon not updated").Count);
+                    }
+                    finally
+                    {
+                        Settings.TrayIconShowMemoryUsage = original;
+                        isReleased.Set();
+
+                        if (dispatcher != null)
+                        {
+                            dispatcher.BeginInvoke((Action)(() => service.Dispose()));
+                            dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                        }
+
+                        window.Join(ThreadTimeout);
+                    }
+                }
+            }
+
+            private static List<Thread> StartWorkers(List<Exception> errors, Action action)
+            {
+                var workers = Enumerable.Range(0, WorkerCount).Select(index => new Thread(() =>
+                {
+                    try
+                    {
+                        action();
+                    }
+                    catch (Exception e)
+                    {
+                        lock (errors)
+                        {
+                            errors.Add(e);
+                        }
+                    }
+                }) { IsBackground = true }).ToList();
+
+                workers.ForEach(worker => worker.Start());
+
+                return workers;
+            }
+
+            /// <summary>Waits until the dispatcher has run every update in its queue.</summary>
+            private static void WaitForQueue(Dispatcher dispatcher)
+            {
+                Assert.AreEqual(true, dispatcher.Invoke(DispatcherPriority.Background, ThreadTimeout, (Func<bool>)(() => true)), "The dispatcher did not finish in time.");
             }
 
             [Test]
