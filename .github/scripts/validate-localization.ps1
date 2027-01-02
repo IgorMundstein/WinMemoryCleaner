@@ -256,7 +256,7 @@ foreach ($file in $files) {
 
     $leads = @{}
     foreach ($group in $impactGroups.Keys) {
-        $groupLeads = @($impactGroups[$group] | Where-Object { $data.Contains($_) } | ForEach-Object { [regex]::Match([string]$data[$_], '\n\n([^.\u3002]+)').Groups[1].Value.Trim() } | Select-Object -Unique)
+        $groupLeads = @($impactGroups[$group] | Where-Object { $data.Contains($_) } | ForEach-Object { [regex]::Match([string]$data[$_], '\n\n([^\.\u3002\u0964\u0965]+)').Groups[1].Value.Trim() } | Select-Object -Unique)
         if ($groupLeads.Count -ne 1) {
             Add-Finding 'L09' $rel 1 "$group impact tooltips must start their second paragraph with the same sentence (found: $($groupLeads -join ' / '))"
         } else {
