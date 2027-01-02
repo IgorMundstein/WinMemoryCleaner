@@ -6,7 +6,7 @@ on:
     types: [released]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update-changelog
@@ -17,10 +17,11 @@ jobs:
     name: Update CHANGELOG.md
     if: github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-'))
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: main
@@ -37,7 +38,7 @@ jobs:
           git pull --rebase
 
       - name: Build CHANGELOG.md from GitHub releases
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ secrets.PAT_TOKEN }}
           script: |
@@ -118,7 +119,7 @@ jobs:
           sed -i 's/\r$//' CHANGELOG.md
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CHANGELOG.md
           path: CHANGELOG.md

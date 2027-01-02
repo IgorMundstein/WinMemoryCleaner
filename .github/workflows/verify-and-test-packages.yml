@@ -10,11 +10,13 @@ on:
   schedule:
     - cron: '0 0 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   setup:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 10
     outputs:
       release_version: ${{ steps.get_version.outputs.RELEASE_VERSION }}
       cache-key: ${{ steps.cache_check.outputs.cache-primary-key }}
@@ -22,7 +24,7 @@ jobs:
       is_grace_period: ${{ steps.check_age.outputs.is_grace_period }}
     steps:
       - name: "🔽 Checkout Repository"
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: "🏷️ Get Latest Release Version"
         id: get_version
@@ -72,7 +74,7 @@ jobs:
       - name: "🗄️ Restore Verification Success Cache"
         id: cache_restore
         if: ${{ !inputs.force }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ./.cache
           key: verification-flag-v${{ steps.get_version.outputs.RELEASE_VERSION }}
@@ -81,6 +83,7 @@ jobs:
     needs: setup
     if: needs.setup.outputs.cache-hit == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
     steps:
@@ -427,6 +430,7 @@ jobs:
     needs: [setup, chocolatey, scoop, winget]
     if: always() && needs.setup.result == 'success' && needs.setup.outputs.cache-hit != 'true' && needs.setup.outputs.is_grace_period != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
@@ -483,7 +487,7 @@ jobs:
 
       - name: "💾 Save Success Flag to Cache"
         if: env.ALL_VERIFIED == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ./.cache
           key: ${{ needs.setup.outputs.cache-key }}

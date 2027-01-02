@@ -39,11 +39,11 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Get latest release info
         id: get_release
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data: release } = await github.rest.repos.getLatestRelease({
@@ -99,7 +99,7 @@ jobs:
       - name: Fetch repository metadata
         if: steps.check_winget.outputs.skip == 'false'
         id: metadata
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data: repo } = await github.rest.repos.get({
@@ -113,7 +113,7 @@ jobs:
       - name: Build Tags from repo topics
         if: steps.check_winget.outputs.skip == 'false'
         id: repo_topics
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data } = await github.rest.repos.getAllTopics({
@@ -269,6 +269,7 @@ jobs:
   sync_tags:
     name: Sync Tags across existing versions
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.sync_all_tags == true || inputs.sync_all_tags == 'true') }}
     steps:
       - name: Validate environment and PAT
@@ -280,7 +281,7 @@ jobs:
 
       - name: Build Tags from repo topics
         id: repo_topics
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data } = await github.rest.repos.getAllTopics({

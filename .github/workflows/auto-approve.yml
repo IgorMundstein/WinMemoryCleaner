@@ -8,6 +8,7 @@ on:
 jobs:
   auto-approve:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       pull-requests: write
       contents: read
@@ -16,6 +17,6 @@ jobs:
 
     steps:
       - name: Approve Pull Request
-        uses: hmarr/auto-approve-action@v4
+        uses: hmarr/auto-approve-action@f0939ea97e9205ef24d872e76833fa908a770363 # v4.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}

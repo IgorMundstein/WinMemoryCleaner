@@ -12,9 +12,7 @@ on:
         default: ''
 
 permissions:
-  contents: write
-  pull-requests: write
-  packages: read
+  contents: read
 
 concurrency:
   group: update-release-images
@@ -25,6 +23,7 @@ jobs:
     name: Update Main Window Screenshot
     if: github.event_name != 'release' || (github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-'))
     runs-on: windows-latest
+    timeout-minutes: 30
 
     defaults:
       run:
@@ -32,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: main
@@ -40,7 +39,9 @@ jobs:
 
       - name: Resolve and validate stable release tag
         id: set_vars
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -48,7 +49,7 @@ jobs:
             if (context.eventName === 'release') {
               release = context.payload.release;
             } else {
-              const requestedTag = ('${{ inputs.release_tag }}' || '').trim();
+              const requestedTag = (process.env.RELEASE_TAG || '').trim();
               if (requestedTag) {
                 const resp = await github.rest.repos.getReleaseByTag({ owner, repo, tag: requestedTag });
                 release = resp.data;
@@ -74,8 +75,9 @@ jobs:
         id: download-exe
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.set_vars.outputs.TAG }}
         run: |
-          $tag = "${{ steps.set_vars.outputs.TAG }}"
+          $tag = "$env:RELEASE_TAG"
           gh release download $tag --pattern "WinMemoryCleaner.exe"
           if (-not (Test-Path ".\WinMemoryCleaner.exe")) {
             Write-Host "::error::Failed to download WinMemoryCleaner.exe from release $tag"
@@ -87,16 +89,18 @@ jobs:
         run: choco install imagemagick -y --no-progress
 
       - name: Capture and process main window screenshot
+        env:
+          RELEASE_VERSION: ${{ steps.set_vars.outputs.TAG_CLEAN }}
         run: |
           pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/capture-main-window-screenshot.ps1 `
             -ExecutablePath .\WinMemoryCleaner.exe `
             -OutputPath docs/assets/images/main-window.png `
             -IndexHtmlPath docs/index.html `
-            -Version "${{ steps.set_vars.outputs.TAG_CLEAN }}"
+            -Version "$env:RELEASE_VERSION"
 
       - name: Create Pull Request
         id: cpr
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@9f65713476493cc4f5e5936bffc153e912e103d6 # v8.1.6
         with:
           token: ${{ secrets.PAT_TOKEN }}
           commit-message: "chore(docs): update main window screenshot and cache buster"

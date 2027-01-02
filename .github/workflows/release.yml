@@ -11,8 +11,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   # This job cannot be in verify-and-test-packages.yml, because GitHub sends no events to a disabled workflow
@@ -20,6 +23,7 @@ jobs:
     name: Enable Package Verification
     if: github.event_name == 'release' && github.event.release.prerelease == false && github.event.release.draft == false && !contains(github.event.release.tag_name, '-')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
     steps:
@@ -34,17 +38,18 @@ jobs:
     name: Build and Sign for Release
     if: github.event_name != 'release' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    timeout-minutes: 180
     outputs:
       new_tag: ${{ steps.version.outputs.new_tag }}
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ hashFiles('**/*.csproj') }}
@@ -52,7 +57,7 @@ jobs:
             nuget-
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
 
       - name: Read and check release version
         id: version
@@ -85,7 +90,7 @@ jobs:
 
       - name: Upload EXE for signing
         id: upload-for-signing
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winmemorycleaner-${{ steps.version.outputs.new_tag }}
           path: src\bin\Release\WinMemoryCleaner.exe
@@ -125,7 +130,7 @@ jobs:
       - name: Submit to SignPath (release cert)
         if: github.repository == 'IgorMundstein/WinMemoryCleaner' && github.ref == 'refs/heads/main'
         id: signpath
-        uses: signpath/github-action-submit-signing-request@v1.1
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
@@ -144,7 +149,7 @@ jobs:
 
       - name: Upload release artifacts
         if: steps.signpath.conclusion == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winmemorycleaner-release-${{ steps.version.outputs.new_tag }}
           path: |
@@ -156,14 +161,17 @@ jobs:
     name: Create GitHub Release
     needs: build
     runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - name: Download release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: winmemorycleaner-release-${{ needs.build.outputs.new_tag }}
           path: release_artifacts
@@ -234,7 +242,7 @@ jobs:
 
       - name: Upload GitHub release assets
         if: steps.check_release.outputs.skip == 'false'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ needs.build.outputs.new_tag }}
           name: ${{ needs.build.outputs.new_tag }}

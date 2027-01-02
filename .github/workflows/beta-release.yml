@@ -24,22 +24,21 @@ jobs:
     name: Build, Test, Sign, and Publish Beta Pre-Release
     if: github.repository == 'IgorMundstein/WinMemoryCleaner'
     runs-on: windows-latest
+    timeout-minutes: 180
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Resolve and validate beta tag
         id: tag
         shell: pwsh
+        env:
+          BETA_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.beta_tag || github.ref_name }}
         run: |
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $betaTag = "${{ inputs.beta_tag }}".Trim()
-          } else {
-            $betaTag = "${{ github.ref_name }}".Trim()
-          }
+          $betaTag = "$env:BETA_TAG".Trim()
 
           if ($betaTag -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
             Write-Host "::error::Invalid beta tag '$betaTag'. Expected format: X.Y.Z-beta.N (e.g., 3.1.0-beta.1)."
@@ -50,7 +49,7 @@ jobs:
           "beta_tag=$betaTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ hashFiles('**/*.csproj') }}
@@ -58,11 +57,13 @@ jobs:
             nuget-
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
 
       - name: Stamp beta informational version
         shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action StampInformational -InformationalVersion "${{ steps.tag.outputs.beta_tag }}"
+        env:
+          BETA_TAG: ${{ steps.tag.outputs.beta_tag }}
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action StampInformational -InformationalVersion "$env:BETA_TAG"
 
       - name: Restore, Build, and Run Unit Tests (Beta Gate)
         shell: pwsh
@@ -75,7 +76,7 @@ jobs:
 
       - name: Upload unsigned EXE for SignPath
         id: upload-unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winmemorycleaner-${{ steps.tag.outputs.beta_tag }}-unsigned
           path: src\bin\Release\WinMemoryCleaner.exe
@@ -114,7 +115,7 @@ jobs:
 
       - name: Submit to SignPath (Release Signing)
         id: signpath
-        uses: signpath/github-action-submit-signing-request@v1.1
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
@@ -144,8 +145,10 @@ jobs:
       - name: Create beta tag if needed
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
+        env:
+          BETA_TAG: ${{ steps.tag.outputs.beta_tag }}
         run: |
-          $tag = "${{ steps.tag.outputs.beta_tag }}"
+          $tag = "$env:BETA_TAG"
           git fetch --tags
           if (-not (git tag -l $tag)) {
             git config user.name "github-actions[bot]"
@@ -168,7 +171,7 @@ jobs:
           Get-Content release-notes.md
 
       - name: Publish GitHub Pre-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.tag.outputs.beta_tag }}
           name: ${{ steps.tag.outputs.beta_tag }}
