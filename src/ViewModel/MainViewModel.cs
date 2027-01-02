@@ -1220,30 +1220,7 @@ namespace WinMemoryCleaner
 
                     App.SetPriority(Settings.RunOnPriority);
 
-                    lock (_lockObject)
-                    {
-                        if (CanOptimize)
-                        {
-                            if (Settings.AutoOptimizationInterval > 0 &&
-                                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByInterval).TotalHours >= Settings.AutoOptimizationInterval)
-                            {
-                                OptimizeAsync(Enums.Memory.Optimization.Reason.Schedule);
-
-                                _lastAutoOptimizationByInterval = DateTimeOffset.Now;
-                                continue;
-                            }
-
-                            if (Settings.AutoOptimizationMemoryUsage > 0 &&
-                                Computer.Memory.Physical.Free.Percentage < Settings.AutoOptimizationMemoryUsage &&
-                                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByMemoryUsage).TotalMinutes >= Constants.App.AutoOptimizationMemoryUsageInterval)
-                            {
-                                OptimizeAsync(Enums.Memory.Optimization.Reason.LowMemory);
-
-                                _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
-                                continue;
-                            }
-                        }
-                    }
+                    OptimizeIfDue();
                 }
                 catch (ObjectDisposedException)
                 {
@@ -1436,6 +1413,42 @@ namespace WinMemoryCleaner
                 IsOptimizationRunning = false;
 
                 Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Optimize, "Optimization not started", new LogData { Reason = reason, Stage = "Start" }, e);
+            }
+        }
+
+        /// <summary>Starts an automatic optimization if one is due. A trigger stays due while no optimization can start.</summary>
+        private void OptimizeIfDue()
+        {
+            lock (_lockObject)
+            {
+                if (!CanOptimize)
+                {
+                    return;
+                }
+
+                var reason = AutoOptimizationPolicy.GetReason(
+                    DateTimeOffset.Now,
+                    _lastAutoOptimizationByInterval,
+                    _lastAutoOptimizationByMemoryUsage,
+                    Settings.AutoOptimizationInterval,
+                    Settings.AutoOptimizationMemoryUsage,
+                    Computer.Memory.Physical.Free.Percentage);
+
+                if (reason == null)
+                {
+                    return;
+                }
+
+                OptimizeAsync(reason.Value);
+
+                if (reason == Enums.Memory.Optimization.Reason.Schedule)
+                {
+                    _lastAutoOptimizationByInterval = DateTimeOffset.Now;
+                }
+                else
+                {
+                    _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
+                }
             }
         }
 
