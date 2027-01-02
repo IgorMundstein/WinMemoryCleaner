@@ -5,9 +5,7 @@ on:
     branches: ["main"]
     paths:
       - '.github/workflows/github-pages.yml'
-      - 'docs/index.html'
-      - 'docs/package.json'
-      - 'docs/tailwind.config.js'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -31,17 +29,25 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
-          cache-dependency-path: docs/package.json
+          cache-dependency-path: docs/package-lock.json
 
       - name: Install dependencies
         working-directory: ./docs
-        run: npm install
+        run: npm ci
 
       - name: Build CSS with Tailwind
         working-directory: ./docs
         run: npm run build:css
+
+      # Only the files listed here are published, so add any new top-level site file to this list
+      - name: Stage site files
+        working-directory: ./docs
+        run: |
+          mkdir ../_site
+          cp -r .nojekyll CNAME assets index.html robots.txt scripts sitemap.xml ../_site/
+          rm ../_site/assets/css/input.css
 
       - name: Check for Broken Links
         uses: lycheeverse/lychee-action@v2.0.2
@@ -55,13 +61,13 @@ jobs:
             --exclude https://fonts.gstatic.com
             --exclude https://static.cloudflareinsights.com
             --exclude https://www.googletagmanager.com
-            ./docs/index.html
+            ./_site/index.html
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifact for deployment
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./docs
+          path: ./_site
 
   deploy:
     name: Deploy Website

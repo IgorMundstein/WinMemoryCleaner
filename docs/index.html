@@ -8,7 +8,7 @@
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
 
-    <meta content="default-src 'self'; connect-src 'self' https://static.cloudflareinsights.com https://cloudflareinsights.com https://api.github.com https://img.shields.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com;" http-equiv="Content-Security-Policy">
+    <meta content="default-src 'self'; connect-src 'self' https://cloudflareinsights.com https://api.github.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://img.shields.io; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com;" http-equiv="Content-Security-Policy">
 
     <link href="https://api.github.com" rel="preconnect">
     <link href="https://img.shields.io" rel="preconnect">
@@ -53,10 +53,8 @@
     <style>
         :root {
             --color-accent-blue: #2f81f7;
-            --color-accent-blue-hover: #388bfd;
             --color-bg: #0d1117;
             --color-bg-secondary: #21262d;
-            --color-bg-tertiary: #202830;
             --color-border: #30363d;
             --color-text-primary: #c9d1d9;
             --color-text-secondary: #8b949e;
@@ -143,13 +141,11 @@
             padding: 0.5rem 1rem;
             position: relative;
             transition: border-color 0.2s ease;
-            user-select: none;
         }
 
         .code-block code {
             overflow-wrap: anywhere;
             padding-bottom: 2px;
-            pointer-events: none;
             white-space: pre-wrap;
             word-break: break-all;
         }
@@ -261,14 +257,37 @@
             max-width: 56rem;
         }
 
+        main,
         section[id] {
             scroll-margin-top: 80px;
         }
 
-        @media (max-width: 639px) {
-            .code-block code {
-                white-space: pre-wrap;
-                word-break: break-all;
+        .skip-link {
+            background-color: #2563eb;
+            border-radius: 0.5rem;
+            color: white;
+            font-weight: 700;
+            left: 1rem;
+            padding: 0.75rem 1rem;
+            position: fixed;
+            top: -5rem;
+            z-index: 60;
+        }
+
+        .skip-link:focus {
+            top: 0.5rem;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            ::after,
+            ::before {
+                scroll-behavior: auto !important;
+                transition: none !important;
+            }
+
+            .btn:hover {
+                transform: none;
             }
         }
     </style>
@@ -276,6 +295,8 @@
 </head>
 
 <body class="bg-gray-900 text-gray-300" id="top">
+
+    <a class="skip-link" href="#main">Skip to main content</a>
 
     <header class="bg-gray-900 border-b border-gray-800 sticky top-0 z-50">
         <div class="flex items-center justify-between max-w-screen-xl mx-auto px-4 py-4">
@@ -286,46 +307,46 @@
         </div>
     </header>
 
-    <section class="hero-bg md:py-8 py-8 relative text-white">
-        <div class="max-w-screen-xl mx-auto px-4 relative text-center z-10">
-            <h1 class="bg-clip-text bg-gradient-to-r font-black from-blue-400 leading-tight md:text-6xl text-4xl text-transparent to-purple-500">
-                Native Windows Memory Control
-            </h1>
-            <p class="mb-8 md:text-xl text-gray-300 text-lg">
-                A free, open-source, portable Windows GUI, CLI, and Windows Service interface to native Windows memory management APIs (<code class="inline-code">EmptyWorkingSet</code>, <code class="inline-code">FlushFileBuffers</code>, <code class="inline-code">NtSetSystemInformation</code>, <code class="inline-code">SetSystemFileCacheSize</code>)—an automatable, lightweight open-source counterpart to Sysinternals RAMMap's Empty menu.
-            </p>
-            <div class="flex flex-col gap-4 items-center justify-center">
-                <div class="flex flex-col gap-4 justify-center sm:flex-row sm:gap-6 w-full">
-                    <a class="btn btn-blue btn-hero text-lg" href="#download">
-                        Download
-                    </a>
-                    <a class="btn btn-gray btn-hero text-lg" href="https://github.com/IgorMundstein/WinMemoryCleaner?tab=readme-ov-file#windows-memory-cleaner" rel="noopener" target="_blank">
-                        Documentation
-                    </a>
-                </div>
-                <div class="flex items-center justify-center mt-4 space-x-4">
-                    <img alt="GitHub stars"
-                         class="badge-img"
-                         decoding="async"
-                         fetchpriority="high"
-                         height="20"
-                         src="https://img.shields.io/github/stars/IgorMundstein/WinMemoryCleaner?style=social"
-                         width="91">
-                    <img alt="GitHub downloads"
-                         class="badge-img"
-                         decoding="async"
-                         fetchpriority="high"
-                         height="20"
-                         src="https://img.shields.io/github/downloads/IgorMundstein/WinMemoryCleaner/total?style=social"
-                         width="111">
+    <main id="main">
+
+        <section class="hero-bg md:py-8 py-8 relative text-white">
+            <div class="max-w-screen-xl mx-auto px-4 relative text-center z-10">
+                <h1 class="bg-clip-text bg-gradient-to-r font-black from-blue-400 leading-tight md:text-6xl text-4xl text-transparent to-purple-500">
+                    Native Windows Memory Control
+                </h1>
+                <p class="mb-8 md:text-xl text-gray-300 text-lg">
+                    A free, open-source, portable Windows GUI, CLI, and Windows Service interface to native Windows memory management APIs (<code class="inline-code">EmptyWorkingSet</code>, <code class="inline-code">FlushFileBuffers</code>, <code class="inline-code">NtSetSystemInformation</code>, <code class="inline-code">SetSystemFileCacheSize</code>)—an automatable, lightweight open-source counterpart to Sysinternals RAMMap's Empty menu.
+                </p>
+                <div class="flex flex-col gap-4 items-center justify-center">
+                    <div class="flex flex-col gap-4 justify-center sm:flex-row sm:gap-6 w-full">
+                        <a class="btn btn-blue btn-hero text-lg" href="#download">
+                            Download
+                        </a>
+                        <a class="btn btn-gray btn-hero text-lg" href="https://github.com/IgorMundstein/WinMemoryCleaner?tab=readme-ov-file#windows-memory-cleaner" rel="noopener" target="_blank">
+                            Documentation
+                        </a>
+                    </div>
+                    <div class="flex items-center justify-center mt-4 space-x-4">
+                        <img alt="GitHub stars"
+                             class="badge-img"
+                             decoding="async"
+                             fetchpriority="high"
+                             height="20"
+                             src="https://img.shields.io/github/stars/IgorMundstein/WinMemoryCleaner?style=social"
+                             width="91">
+                        <img alt="GitHub downloads"
+                             class="badge-img"
+                             decoding="async"
+                             fetchpriority="high"
+                             height="20"
+                             src="https://img.shields.io/github/downloads/IgorMundstein/WinMemoryCleaner/total?style=social"
+                             width="111">
+                    </div>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <main class="max-w-screen-xl mx-auto px-4">
-
-        <section class="my-8" id="security">
+        <section class="max-w-screen-xl mx-auto my-8 px-4" id="security">
             <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">Security, Verifiable Builds &amp; Official Sources Only</h2>
             <div class="info-card-warn mb-8 text-left">
                 <p class="font-bold text-white text-lg">Administrator Privilege Warning — Never Rely on Blind Trust</p>
@@ -362,7 +383,7 @@
             </div>
         </section>
 
-        <section class="my-8" id="how-windows-memory-works">
+        <section class="max-w-screen-xl mx-auto my-8 px-4" id="how-windows-memory-works">
             <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">How Windows Memory Works — When You Need This (and When You Don't)</h2>
             <p class="section-lead text-center">
                 Modern Windows (10/11) manages RAM effectively for most everyday workloads. <strong>Standby List</strong> memory is already <em>Available RAM</em> reclaimed by the kernel in microseconds without disk I/O. Aggressive or periodic clearing destroys useful read cache and causes soft/hard page faults, CPU spikes, and extra disk reads—blind scheduled or startup cleaning is discouraged for typical users.
@@ -388,7 +409,7 @@
             </div>
         </section>
 
-        <section class="my-8" id="features">
+        <section class="max-w-screen-xl mx-auto my-8 px-4" id="features">
             <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">Features</h2>
             <div class="gap-8 grid lg:grid-cols-3 md:grid-cols-2">
                 <div class="flex items-start space-x-4">
@@ -506,7 +527,7 @@
             </div>
         </section>
 
-        <section class="my-8 text-center" id="contribute">
+        <section class="max-w-screen-xl mx-auto my-8 px-4 text-center" id="contribute">
             <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">Contribute to the Project</h2>
             <p class="mb-8 mt-2 text-gray-300 text-lg">
                 If you find this app helpful, please consider supporting its development.<br>
@@ -532,7 +553,7 @@
             </div>
         </section>
 
-        <section class="my-8 text-center" id="download">
+        <section class="max-w-screen-xl mx-auto my-8 px-4 text-center" id="download">
             <h2 class="font-bold mb-8 md:text-4xl text-3xl text-center text-white">Get Started</h2>
             <p class="mb-8 mt-2 text-gray-300 text-lg">
                 Download the portable executable directly from the official GitHub repository or use your favorite package manager.
@@ -582,8 +603,10 @@
             <img alt="App Main Window"
                  class="bg-gray-800 block h-auto max-w-full mx-auto rounded-md"
                  decoding="async"
+                 height="685"
                  loading="lazy"
-                 src="./assets/images/main-window.png?v=3.0.8">
+                 src="./assets/images/main-window.png?v=3.0.8"
+                 width="491">
                 <figcaption class="sr-only">Screenshot of the Windows Memory Cleaner main application window.</figcaption>
             </figure>
         </section>
@@ -596,11 +619,13 @@
                 WMC is a free, open-source project licensed under
                 <a class="font-medium hover:text-white text-blue-400" href="https://github.com/IgorMundstein/WinMemoryCleaner/blob/main/LICENSE" rel="noopener" target="_blank">GPL-3.0</a>
             </p>
-            <p class="mt-2 text-sm" id="copyright">© 2019 - 2025 Igor Mundstein</p>
+            <p class="mt-2 text-sm" id="copyright">© 2019 - 2027 Igor Mundstein</p>
         </div>
     </footer>
 
-    <script defer>
+    <div class="sr-only" id="copy-status" role="status"></div>
+
+    <script>
         const copyright = document.getElementById('copyright');
 
         if (copyright) {
@@ -613,7 +638,7 @@
             headerLink.addEventListener('click', (e) => {
                 e.preventDefault();
                 if (window.scrollY > 0) {
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    window.scrollTo({ top: 0 });
                 } else {
                     window.location.href = './';
                 }
@@ -624,9 +649,14 @@
             btn.innerHTML = `<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>`;
         });
 
+        const copyStatus = document.getElementById('copy-status');
+
         document.addEventListener('click', async (event) => {
             const codeBlock = event.target.closest('.code-block');
             if (!codeBlock) return;
+
+            // Dragging to select part of a command also ends in a click, which must not replace the clipboard
+            if (!event.target.closest('.copy-btn') && !window.getSelection().isCollapsed) return;
 
             const copyBtn = codeBlock.querySelector('.copy-btn');
             if (!copyBtn || copyBtn.dataset.state === 'copied') return;
@@ -641,15 +671,18 @@
                     copyBtn.dataset.originalHtml = copyBtn.innerHTML;
                 }
 
+                copyStatus.textContent = `Copied: ${commandText}`;
                 copyBtn.dataset.state = 'copied';
                 copyBtn.innerHTML = `<svg class="h-4 w-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>`;
 
                 setTimeout(() => {
                     copyBtn.innerHTML = copyBtn.dataset.originalHtml;
                     copyBtn.dataset.state = 'idle';
+                    copyStatus.textContent = '';
                 }, 2000);
 
             } catch (err) {
+                copyStatus.textContent = 'The command could not be copied.';
                 console.error('Failed to copy text: ', err);
             }
         });

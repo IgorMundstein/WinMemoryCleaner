@@ -397,5 +397,5 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 
-# Github pages
-docs/package-lock.json
+# GitHub Pages
+docs/assets/css/style.css
