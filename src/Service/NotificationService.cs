@@ -51,7 +51,14 @@ namespace WinMemoryCleaner
             }
 
             // Notification Areas (Menu)
+            var oldMenu = _notifyIcon.ContextMenuStrip;
+
             _notifyIcon.ContextMenuStrip = new TrayIconContextMenuControl();
+
+            if (oldMenu != null)
+            {
+                oldMenu.Dispose();
+            }
 
             // Optimize
             _notifyIcon.ContextMenuStrip.Items.Add(Localizer.String.Optimize, null, (sender, args) =>

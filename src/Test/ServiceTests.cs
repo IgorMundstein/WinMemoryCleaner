@@ -1317,6 +1317,19 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Initialize_Again_DisposesOldContextMenuStrip()
+            {
+                _notificationService.Initialize();
+                var oldMenu = _notifyIcon.ContextMenuStrip;
+
+                _notificationService.Initialize();
+
+                Assert.AreNotSame(oldMenu, _notifyIcon.ContextMenuStrip);
+                Assert.IsTrue(oldMenu.IsDisposed);
+                Assert.IsFalse(_notifyIcon.ContextMenuStrip.IsDisposed);
+            }
+
+            [Test]
             public void Update_WithNullMemory_ThrowsArgumentNullException()
             {
                 Assert.Throws<ArgumentNullException>(() =>
