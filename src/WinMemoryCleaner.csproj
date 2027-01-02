@@ -130,6 +130,7 @@
     <Compile Include="Converters\PercentageToWidthConverter.cs" />
     <Compile Include="Converters\StringFormatConverter.cs" />
     <Compile Include="Converters\SumNumericConverter.cs" />
+    <Compile Include="Core\AutoOptimizationPolicy.cs" />
     <Compile Include="Core\Constants.cs" />
     <Compile Include="Core\DependencyInjection.cs" />
     <Compile Include="Core\Enums.cs" />
@@ -261,6 +262,7 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)' == 'Test' ">
     <Compile Include="Test\AppTests.cs" />
+    <Compile Include="Test\AutoOptimizationPolicyTests.cs" />
     <Compile Include="Test\CommandTests.cs" />
     <Compile Include="Test\ConverterTests.cs" />
     <Compile Include="Test\CoreTests.cs" />

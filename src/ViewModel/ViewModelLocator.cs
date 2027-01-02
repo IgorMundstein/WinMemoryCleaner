@@ -28,32 +28,6 @@ namespace WinMemoryCleaner
             SupportViewModel = new SupportViewModel(notificationService, operatingSystemService);
         }
 
-        /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
-        public void Dispose()
-        {
-            Dispose(true);
-            GC.SuppressFinalize(this);
-        }
-
-        /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
-        /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
-        protected virtual void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                try
-                {
-                    if (MainViewModel != null)
-                    {
-                        MainViewModel.Dispose();
-                    }
-                }
-                catch
-                {
-                }
-            }
-        }
-
         public MainViewModel MainViewModel
         {
             get
@@ -87,6 +61,29 @@ namespace WinMemoryCleaner
             private set
             {
                 DependencyInjection.RegisterInstance(value);
+            }
+        }
+
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                try
+                {
+                    if (MainViewModel != null)
+                    {
+                        MainViewModel.Dispose();
+                    }
+                }
+                catch
+                {
+                }
             }
         }
     }

@@ -10,6 +10,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Input;
@@ -126,6 +127,39 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(99, _viewModel.MemoryUsageThresholds.Count);
                 Assert.AreEqual(1, _viewModel.MemoryUsageThresholds.First());
                 Assert.AreEqual(99, _viewModel.MemoryUsageThresholds.Last());
+            }
+
+            [TestCase("TrayIconBackgroundColor", "White")]
+            [TestCase("TrayIconDangerColor", "DarkRed")]
+            [TestCase("TrayIconOptimizingColor", "DimGray")]
+            [TestCase("TrayIconTextColor", "White")]
+            [TestCase("TrayIconWarningColor", "DarkRed")]
+            public void TrayIconColor_AnySetting_ReturnsPaletteOrFallbackBrush(string name, string fallbackColor)
+            {
+                var setting = typeof(Settings).GetProperty(name);
+                var property = typeof(MainViewModel).GetProperty(name);
+                var fallback = (Color)ColorConverter.ConvertFromString(fallbackColor);
+                var originalValue = setting.GetValue(null, null);
+
+                using (var paletteBrush = new System.Drawing.SolidBrush(System.Drawing.Color.Navy))
+                using (var unknownBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(1, 2, 3)))
+                {
+                    try
+                    {
+                        setting.SetValue(null, paletteBrush, null);
+                        Assert.AreEqual(Colors.Navy, ((SolidColorBrush)property.GetValue(_viewModel, null)).Color);
+
+                        setting.SetValue(null, unknownBrush, null);
+                        Assert.AreEqual(fallback, ((SolidColorBrush)property.GetValue(_viewModel, null)).Color);
+
+                        setting.SetValue(null, null, null);
+                        Assert.AreEqual(fallback, ((SolidColorBrush)property.GetValue(_viewModel, null)).Color);
+                    }
+                    finally
+                    {
+                        setting.SetValue(null, originalValue, null);
+                    }
+                }
             }
 
             [Test]
@@ -869,6 +903,46 @@ namespace WinMemoryCleaner.Test
                 Settings.Reset(true);
             }
 
+            /// <summary>Checks that a due trigger starts one optimization with its reason, and that it is not due again right after that. 5% of the memory is free.</summary>
+            private static void CheckOneRun(TimeSpan sinceInterval, TimeSpan sinceLowMemory, Enums.Memory.Optimization.Reason expected)
+            {
+                var memory = new FakeMemoryService { Memory = Mocker.CreateCriticalMemoryUsage() };
+                var starts = 0;
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    vm.PropertyChanged += (sender, args) =>
+                    {
+                        if (args.PropertyName == "IsOptimizationRunning" && vm.IsOptimizationRunning)
+                        {
+                            starts++;
+                        }
+                    };
+
+                    // The monitor reads the free memory first
+                    Assert.IsTrue(SpinWait.SpinUntil(() => vm.Computer.Memory == memory.Memory, Timeout));
+
+                    SetLastRuns(vm, sinceInterval, sinceLowMemory);
+                    CheckTriggers(vm);
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls == 1 && !vm.IsOptimizationRunning, Timeout));
+                    Assert.AreEqual(expected, memory.LastReason);
+
+                    // A second start would raise its event before this call returns
+                    CheckTriggers(vm);
+
+                    Assert.AreEqual(1, starts);
+                }
+            }
+
+            /// <summary>Checks the triggers as the monitor does every minute.</summary>
+            private static void CheckTriggers(MainViewModel vm)
+            {
+                typeof(MainViewModel).GetMethod("OptimizeIfDue", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(vm, null);
+            }
+
             /// <summary>Returns the only event with this message that an action writes.</summary>
             private static CoreTests.WrittenEvent GetOnlyEvent(string message, Action action)
             {
@@ -881,6 +955,13 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(1, events.Count, message);
 
                 return events[0];
+            }
+
+            /// <summary>Sets when each trigger last started an optimization.</summary>
+            private static void SetLastRuns(MainViewModel vm, TimeSpan sinceInterval, TimeSpan sinceLowMemory)
+            {
+                typeof(MainViewModel).GetField("_lastAutoOptimizationByInterval", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(vm, DateTimeOffset.Now - sinceInterval);
+                typeof(MainViewModel).GetField("_lastAutoOptimizationByMemoryUsage", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(vm, DateTimeOffset.Now - sinceLowMemory);
             }
 
             private sealed class FakeHotkeyService : IHotkeyService
@@ -947,6 +1028,9 @@ namespace WinMemoryCleaner.Test
 
                 public bool Incomplete { get; set; }
 
+                /// <summary>Gets why the last optimization ran.</summary>
+                public Enums.Memory.Optimization.Reason? LastReason { get; private set; }
+
                 public int OptimizeCalls { get; private set; }
 
                 public FakeMemoryService()
@@ -958,6 +1042,7 @@ namespace WinMemoryCleaner.Test
 
                 public bool Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
                 {
+                    LastReason = reason;
                     OptimizeCalls++;
                     RaiseProgress(1, "Step 1");
 
@@ -1676,6 +1761,46 @@ namespace WinMemoryCleaner.Test
                     hotkey.Press();
 
                     Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls > 1 && !vm.IsOptimizationRunning, Timeout));
+                }
+            }
+
+            [Test]
+            public void OptimizeIfDue_IntervalIsOver_StartsOneRun()
+            {
+                Settings.AutoOptimizationInterval = 1;
+
+                CheckOneRun(TimeSpan.FromHours(2), TimeSpan.Zero, Enums.Memory.Optimization.Reason.Schedule);
+            }
+
+            [Test]
+            public void OptimizeIfDue_LowMemory_StartsOneRun()
+            {
+                Settings.AutoOptimizationMemoryUsage = 6;
+
+                CheckOneRun(TimeSpan.Zero, TimeSpan.FromMinutes(10), Enums.Memory.Optimization.Reason.LowMemory);
+            }
+
+            [Test]
+            public void OptimizeIfDue_NoAreas_StaysDue()
+            {
+                Settings.AutoOptimizationInterval = 1;
+                Settings.MemoryAreas = Enums.Memory.Areas.None;
+
+                var memory = new FakeMemoryService();
+
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, memory, notification, new FakeOperatingSystemService()))
+                {
+                    SetLastRuns(vm, TimeSpan.FromHours(2), TimeSpan.Zero);
+                    CheckTriggers(vm);
+
+                    Assert.IsFalse(vm.IsOptimizationRunning);
+
+                    Settings.MemoryAreas = Enums.Memory.Areas.WorkingSet;
+                    CheckTriggers(vm);
+
+                    Assert.IsTrue(SpinWait.SpinUntil(() => memory.OptimizeCalls == 1 && !vm.IsOptimizationRunning, Timeout));
                 }
             }
 

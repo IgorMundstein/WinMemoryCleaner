@@ -5,7 +5,6 @@
 using System;
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace WinMemoryCleaner
@@ -26,7 +25,6 @@ namespace WinMemoryCleaner
                 WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
 
-            // If you need custom centering, use dispatcher (no need for Visibility.Hidden)
             Dispatcher.BeginInvoke(new Action(CenterOverOwner), DispatcherPriority.Loaded);
         }
 
@@ -59,33 +57,17 @@ namespace WinMemoryCleaner
 
         protected void Refresh()
         {
-            // Refresh main window
             InvalidateVisual();
             InvalidateArrange();
             InvalidateMeasure();
             UpdateLayout();
 
-            // Refresh owned windows (non-dialogs)
             foreach (var window in OwnedWindows.Cast<View>().Where(w => w != null && !w.IsDialog))
             {
                 window.InvalidateVisual();
                 window.InvalidateArrange();
                 window.InvalidateMeasure();
                 window.UpdateLayout();
-            }
-
-            // Reopen context menus if needed
-            var helpButton = FindName("HelpButton") as Button;
-
-            if (helpButton != null)
-            {
-                var contextMenu = helpButton.Resources["HelpContextMenu"] as ContextMenu;
-
-                if (contextMenu != null && contextMenu.IsOpen)
-                {
-                    contextMenu.IsOpen = false;
-                    contextMenu.IsOpen = true;
-                }
             }
         }
     }

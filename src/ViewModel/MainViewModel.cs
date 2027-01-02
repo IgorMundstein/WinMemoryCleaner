@@ -45,17 +45,14 @@ namespace WinMemoryCleaner
             _hotKeyService = hotKeyService;
             _memoryService = memoryService;
 
-            // Commands
             AddProcessToExclusionListCommand = new RelayCommand<string>(AddProcessToExclusionList, () => CanAddProcessToExclusionList);
             OptimizeCommand = new RelayCommand(() => OptimizeAsync(Enums.Memory.Optimization.Reason.Manual), () => CanOptimize);
             RemoveProcessFromExclusionListCommand = new RelayCommand<string>(RemoveProcessFromExclusionList);
             ResetSettingsToDefaultConfigurationCommand = new RelayCommand(ResetSettingsToDefaultConfiguration);
 
-            // Properties
             FontSize = Settings.FontSize;
             MemoryUsageThresholds = Enumerable.Range(1, 99).Select(number => (byte)number).ToList();
 
-            // Models
             Computer = new Computer();
 
             if (App.IsInDesignMode)
@@ -102,7 +99,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Gets or sets the automatic optimization interval.</summary>
         public int AutoOptimizationInterval
         {
             get { return Settings.AutoOptimizationInterval; }
@@ -127,7 +123,11 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Gets or sets the automatic optimization memory usage.</summary>
+        public string AutoOptimizationMemoryIntervalDescription
+        {
+            get { return string.Format(Localizer.Culture, Localizer.String.EveryHour, AutoOptimizationInterval); }
+        }
+
         public int AutoOptimizationMemoryUsage
         {
             get { return Settings.AutoOptimizationMemoryUsage; }
@@ -152,25 +152,16 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Gets the automatic optimization memory interval description.</summary>
-        public string AutoOptimizationMemoryIntervalDescription
-        {
-            get { return string.Format(Localizer.Culture, Localizer.String.EveryHour, AutoOptimizationInterval); }
-        }
-
-        /// <summary>Gets the automatic optimization memory usage description.</summary>
         public string AutoOptimizationMemoryUsageDescription
         {
             get { return string.Format(Localizer.Culture, Localizer.String.WhenFreePhysicalMemoryIsBelow, AutoOptimizationMemoryUsage); }
         }
 
-        /// <summary>Gets the automatic optimization memory usage warning.</summary>
         public string AutoOptimizationMemoryUsageWarning
         {
             get { return string.Format(Localizer.Culture, Localizer.String.AutoOptimizationInterval, Constants.App.AutoOptimizationMemoryUsageInterval); }
         }
 
-        /// <summary>Gets or sets a value indicating whether [automatic update].</summary>
         public bool AutoUpdate
         {
             get { return Settings.AutoUpdate; }
@@ -282,6 +273,16 @@ namespace WinMemoryCleaner
             }
         }
 
+        public Computer Computer
+        {
+            get { return _computer; }
+            private set
+            {
+                _computer = value;
+                RaisePropertyChanged();
+            }
+        }
+
         public bool CreateStartMenuShortcut
         {
             get { return Settings.CreateStartMenuShortcut; }
@@ -302,16 +303,6 @@ namespace WinMemoryCleaner
                 {
                     IsBusy = false;
                 }
-            }
-        }
-
-        public Computer Computer
-        {
-            get { return _computer; }
-            private set
-            {
-                _computer = value;
-                RaisePropertyChanged();
             }
         }
 
@@ -790,37 +781,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Gets or sets a value indicating can [use hotkey].</summary>
-        public bool UseHotkey
-        {
-            get { return Settings.UseHotkey; }
-            set
-            {
-                try
-                {
-                    IsBusy = true;
-
-                    Settings.UseHotkey = value;
-                    Settings.Save();
-
-                    if (value)
-                    {
-                        RegisterOptimizationHotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
-                    }
-                    else
-                    {
-                        UnregisterOptimizationHotkey();
-                    }
-
-                    RaisePropertyChanged();
-                }
-                finally
-                {
-                    IsBusy = false;
-                }
-            }
-        }
-
         public string Title
         {
             get
@@ -838,24 +798,7 @@ namespace WinMemoryCleaner
 
         public Brush TrayIconBackgroundColor
         {
-            get
-            {
-                if (App.IsInDesignMode)
-                {
-                    return System.Windows.Media.Brushes.White;
-                }
-
-                var brush = Settings.TrayIconBackgroundColor as System.Drawing.SolidBrush;
-
-                if (brush == null)
-                {
-                    return Brushes.FirstOrDefault(b => b.Color == Colors.White) ?? Brushes.First();
-                }
-
-                return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
-                    ?? Brushes.FirstOrDefault(b => b.Color == Colors.White)
-                    ?? Brushes.First();
-            }
+            get { return GetTrayIconBrush(Settings.TrayIconBackgroundColor, Colors.White); }
             set
             {
                 if (value == null)
@@ -872,27 +815,9 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Gets or sets the color of the tray icon on the danger level.</summary>
         public Brush TrayIconDangerColor
         {
-            get
-            {
-                if (App.IsInDesignMode)
-                {
-                    return System.Windows.Media.Brushes.White;
-                }
-
-                var brush = Settings.TrayIconDangerColor as System.Drawing.SolidBrush;
-
-                if (brush == null)
-                {
-                    return Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed) ?? Brushes.First();
-                }
-
-                return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
-                    ?? Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed)
-                    ?? Brushes.First();
-            }
+            get { return GetTrayIconBrush(Settings.TrayIconDangerColor, Colors.DarkRed); }
             set
             {
                 if (value == null)
@@ -955,24 +880,7 @@ namespace WinMemoryCleaner
 
         public Brush TrayIconOptimizingColor
         {
-            get
-            {
-                if (App.IsInDesignMode)
-                {
-                    return System.Windows.Media.Brushes.White;
-                }
-
-                var brush = Settings.TrayIconOptimizingColor as System.Drawing.SolidBrush;
-
-                if (brush == null)
-                {
-                    return Brushes.FirstOrDefault(b => b.Color == Colors.DimGray) ?? Brushes.First();
-                }
-
-                return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
-                    ?? Brushes.FirstOrDefault(b => b.Color == Colors.DimGray)
-                    ?? Brushes.First();
-            }
+            get { return GetTrayIconBrush(Settings.TrayIconOptimizingColor, Colors.DimGray); }
             set
             {
                 if (value == null)
@@ -1041,24 +949,7 @@ namespace WinMemoryCleaner
 
         public Brush TrayIconTextColor
         {
-            get
-            {
-                if (App.IsInDesignMode)
-                {
-                    return System.Windows.Media.Brushes.White;
-                }
-
-                var brush = Settings.TrayIconTextColor as System.Drawing.SolidBrush;
-
-                if (brush == null)
-                {
-                    return Brushes.FirstOrDefault(b => b.Color == Colors.White) ?? Brushes.First();
-                }
-
-                return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
-                    ?? Brushes.FirstOrDefault(b => b.Color == Colors.White)
-                    ?? Brushes.First();
-            }
+            get { return GetTrayIconBrush(Settings.TrayIconTextColor, Colors.White); }
             set
             {
                 if (value == null)
@@ -1098,27 +989,9 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Gets or sets the color of the tray icon on the warning level.</summary>
         public Brush TrayIconWarningColor
         {
-            get
-            {
-                if (App.IsInDesignMode)
-                {
-                    return System.Windows.Media.Brushes.White;
-                }
-
-                var brush = Settings.TrayIconWarningColor as System.Drawing.SolidBrush;
-
-                if (brush == null)
-                {
-                    return Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed) ?? Brushes.First();
-                }
-
-                return Brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color))
-                  ?? Brushes.FirstOrDefault(b => b.Color == Colors.DarkRed)
-                  ?? Brushes.First();
-            }
+            get { return GetTrayIconBrush(Settings.TrayIconWarningColor, Colors.DarkRed); }
             set
             {
                 if (value == null)
@@ -1158,6 +1031,36 @@ namespace WinMemoryCleaner
             }
         }
 
+        public bool UseHotkey
+        {
+            get { return Settings.UseHotkey; }
+            set
+            {
+                try
+                {
+                    IsBusy = true;
+
+                    Settings.UseHotkey = value;
+                    Settings.Save();
+
+                    if (value)
+                    {
+                        RegisterOptimizationHotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
+                    }
+                    else
+                    {
+                        UnregisterOptimizationHotkey();
+                    }
+
+                    RaisePropertyChanged();
+                }
+                finally
+                {
+                    IsBusy = false;
+                }
+            }
+        }
+
         public string VirtualMemoryHeader
         {
             get
@@ -1166,14 +1069,30 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
+        public ICommand AddProcessToExclusionListCommand { get; private set; }
+
+        public ICommand OptimizeCommand { get; private set; }
+
+        public ICommand RemoveProcessFromExclusionListCommand { get; private set; }
+
+        public ICommand ResetSettingsToDefaultConfigurationCommand { get; private set; }
+
+        public event Action OnAddProcessToExclusionListCommandCompleted;
+
+        public event Action OnLanguageChangeCompleted;
+
+        public event Action OnOptimizeCommandCompleted;
+
+        public event Action OnRemoveProcessFromExclusionListCommandCompleted;
+
+        public event Action OnResetSettingsCompleted;
+
         public void Dispose()
         {
             Dispose(true);
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
         protected virtual void Dispose(bool disposing)
         {
             if (disposing)
@@ -1220,24 +1139,6 @@ namespace WinMemoryCleaner
             }
         }
 
-        public ICommand AddProcessToExclusionListCommand { get; private set; }
-
-        public ICommand OptimizeCommand { get; private set; }
-
-        public ICommand RemoveProcessFromExclusionListCommand { get; private set; }
-
-        public ICommand ResetSettingsToDefaultConfigurationCommand { get; private set; }
-
-        public event Action OnAddProcessToExclusionListCommandCompleted;
-
-        public event Action OnLanguageChangeCompleted;
-
-        public event Action OnOptimizeCommandCompleted;
-
-        public event Action OnRemoveProcessFromExclusionListCommandCompleted;
-
-        public event Action OnResetSettingsCompleted;
-
         private void AddProcessToExclusionList(string process)
         {
             try
@@ -1277,13 +1178,29 @@ namespace WinMemoryCleaner
             return freeAfter < freeBefore ? new KeyValuePair<double, Enums.Memory.Unit>(-released.Key, released.Value) : released;
         }
 
+        /// <summary>Returns the palette brush with the color of the setting, or the fallback color if the palette does not have it.</summary>
+        private Brush GetTrayIconBrush(System.Drawing.Brush setting, Color fallbackColor)
+        {
+            if (App.IsInDesignMode)
+            {
+                return System.Windows.Media.Brushes.White;
+            }
+
+            var brush = setting as System.Drawing.SolidBrush;
+            var brushes = Brushes;
+            var paletteBrush = brush == null ? null : brushes.FirstOrDefault(mediaBrush => mediaBrush.Color.IsEquals(brush.Color));
+
+            return paletteBrush
+                ?? brushes.FirstOrDefault(mediaBrush => mediaBrush.Color == fallbackColor)
+                ?? brushes.First();
+        }
+
         private void MonitorApp(CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
-                    // Check if it's busy
                     if (IsBusy)
                     {
                         if (cancellationToken.WaitHandle.WaitOne(1000))
@@ -1294,45 +1211,16 @@ namespace WinMemoryCleaner
                         continue;
                     }
 
-                    // Delay
                     if (cancellationToken.WaitHandle.WaitOne(60000))
                     {
                         break;
                     }
 
-                    // Update app
                     Updater.Update();
 
-                    // App priority
                     App.SetPriority(Settings.RunOnPriority);
 
-                    // Auto Optimization
-                    lock (_lockObject)
-                    {
-                        if (CanOptimize)
-                        {
-                            // Interval
-                            if (Settings.AutoOptimizationInterval > 0 &&
-                                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByInterval).TotalHours >= Settings.AutoOptimizationInterval)
-                            {
-                                OptimizeAsync(Enums.Memory.Optimization.Reason.Schedule);
-
-                                _lastAutoOptimizationByInterval = DateTimeOffset.Now;
-                                continue;
-                            }
-
-                            // Memory usage
-                            if (Settings.AutoOptimizationMemoryUsage > 0 &&
-                                Computer.Memory.Physical.Free.Percentage < Settings.AutoOptimizationMemoryUsage &&
-                                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByMemoryUsage).TotalMinutes >= Constants.App.AutoOptimizationMemoryUsageInterval)
-                            {
-                                OptimizeAsync(Enums.Memory.Optimization.Reason.LowMemory);
-
-                                _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
-                                continue;
-                            }
-                        }
-                    }
+                    OptimizeIfDue();
                 }
                 catch (ObjectDisposedException)
                 {
@@ -1349,7 +1237,6 @@ namespace WinMemoryCleaner
         {
             var cancellationToken = _cancellationTokenSource.Token;
 
-            // Monitor App Resources
             try
             {
                 ThreadPool.QueueUserWorkItem(_ => MonitorApp(cancellationToken));
@@ -1359,7 +1246,6 @@ namespace WinMemoryCleaner
                 Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Monitor, "Monitor not started", new LogData { Stage = "App" }, e);
             }
 
-            // Monitor Computer Resources
             try
             {
                 ThreadPool.QueueUserWorkItem(_ => MonitorComputer(cancellationToken));
@@ -1372,14 +1258,12 @@ namespace WinMemoryCleaner
 
         private void MonitorComputer(CancellationToken cancellationToken)
         {
-            // App priority
             App.SetPriority(Settings.RunOnPriority);
 
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
-                    // Check if it's busy
                     if (IsBusy)
                     {
                         if (cancellationToken.WaitHandle.WaitOne(1000))
@@ -1392,7 +1276,6 @@ namespace WinMemoryCleaner
 
                     lock (_lockObject)
                     {
-                        // Update memory info
                         Computer.Memory = _memoryService.Memory;
 
                         RaisePropertyChanged(() => Computer);
@@ -1401,7 +1284,6 @@ namespace WinMemoryCleaner
                         NotificationService.Update(Computer.Memory, IsOptimizationRunning);
                     }
 
-                    // Delay
                     if (cancellationToken.WaitHandle.WaitOne(5000))
                     {
                         break;
@@ -1447,7 +1329,6 @@ namespace WinMemoryCleaner
 
                     NotificationService.Update(Computer.Memory, IsOptimizationRunning);
 
-                    // App priority
                     App.SetPriority(Settings.RunOnPriority);
 
                     // The last monitor reading can predate this run by several seconds.
@@ -1487,7 +1368,6 @@ namespace WinMemoryCleaner
                     if (WpfApplication.Current != null && WpfApplication.Current.Dispatcher != null)
                     {
                         WpfApplication.Current.Dispatcher.BeginInvoke((Action)(() =>
-                            // Force command manager to re-evaluate CanExecute on all commands
                             CommandManager.InvalidateRequerySuggested()), System.Windows.Threading.DispatcherPriority.Normal);
 
                         // Raise completion event with lower priority to ensure commands are refreshed first
@@ -1533,6 +1413,42 @@ namespace WinMemoryCleaner
                 IsOptimizationRunning = false;
 
                 Logger.Write(Enums.Log.Levels.Error, Constants.App.EventId.Optimize, "Optimization not started", new LogData { Reason = reason, Stage = "Start" }, e);
+            }
+        }
+
+        /// <summary>Starts an automatic optimization if one is due. A trigger stays due while no optimization can start.</summary>
+        private void OptimizeIfDue()
+        {
+            lock (_lockObject)
+            {
+                if (!CanOptimize)
+                {
+                    return;
+                }
+
+                var reason = AutoOptimizationPolicy.GetReason(
+                    DateTimeOffset.Now,
+                    _lastAutoOptimizationByInterval,
+                    _lastAutoOptimizationByMemoryUsage,
+                    Settings.AutoOptimizationInterval,
+                    Settings.AutoOptimizationMemoryUsage,
+                    Computer.Memory.Physical.Free.Percentage);
+
+                if (reason == null)
+                {
+                    return;
+                }
+
+                OptimizeAsync(reason.Value);
+
+                if (reason == Enums.Memory.Optimization.Reason.Schedule)
+                {
+                    _lastAutoOptimizationByInterval = DateTimeOffset.Now;
+                }
+                else
+                {
+                    _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
+                }
             }
         }
 
@@ -1684,7 +1600,6 @@ namespace WinMemoryCleaner
                 }
                 else
                 {
-                    // toggle bits present in 'area'
                     if ((Settings.MemoryAreas & area) != 0)
                     {
                         Settings.MemoryAreas &= ~area;
@@ -1695,7 +1610,6 @@ namespace WinMemoryCleaner
                     }
                 }
 
-                // Enforce mutual exclusion between the two standby list options
                 switch (area)
                 {
                     case Enums.Memory.Areas.StandbyList:
@@ -1729,7 +1643,6 @@ namespace WinMemoryCleaner
                 }
                 else
                 {
-                    // first access will build collection
                     RaisePropertyChanged(() => MemoryAreaItems);
                     RaisePropertyChanged(() => CanOptimize);
                 }
@@ -1756,4 +1669,3 @@ namespace WinMemoryCleaner
         }
     }
 }
-
