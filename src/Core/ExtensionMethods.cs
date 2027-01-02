@@ -212,16 +212,6 @@ namespace WinMemoryCleaner
             return !char.IsDigit(firstDigit) && firstDigit != '-';
         }
 
-        public static string RemoveWhitespaces(this string obj)
-        {
-            if (obj == null)
-            {
-                throw new ArgumentNullException("obj");
-            }
-
-            return new string(obj.ToCharArray().Where(c => !char.IsWhiteSpace(c)).ToArray());
-        }
-
         public static Brush ToBrush(this System.Windows.Media.Brush obj)
         {
             var mediaBrush = obj as System.Windows.Media.SolidColorBrush;

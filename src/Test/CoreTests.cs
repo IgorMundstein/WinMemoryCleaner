@@ -533,24 +533,6 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void RemoveWhitespaces_WithMixedWhitespace_RemovesAll()
-            {
-                string text = "  hello   world  \t\n";
-                var result = text.RemoveWhitespaces();
-
-                Assert.AreEqual("helloworld", result);
-            }
-
-            [Test]
-            public void RemoveWhitespaces_WithNoWhitespace_ReturnsSame()
-            {
-                string text = "helloworld";
-                var result = text.RemoveWhitespaces();
-
-                Assert.AreEqual("helloworld", result);
-            }
-
-            [Test]
             public void ToBrush_WithInvalidHexString_ReturnsFallback()
             {
                 string hex = "invalid";
@@ -673,7 +655,6 @@ namespace WinMemoryCleaner.Test
             {
                 Assert.Throws<ArgumentNullException>(() => ExtensionMethods.DefaultValue(null));
                 Assert.Throws<ArgumentNullException>(() => ExtensionMethods.GetHex((Brush)null));
-                Assert.Throws<ArgumentNullException>(() => ExtensionMethods.RemoveWhitespaces(null));
                 Assert.Throws<ArgumentNullException>(() => ExtensionMethods.ToColor(null));
 
                 var mediaColor = System.Windows.Media.Color.FromArgb(0x80, 0x11, 0x22, 0x33);
