@@ -216,7 +216,7 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>Returns the name of a process as the exclusion list keeps it.</summary>
-        private static string Normalize(string name)
+        internal static string Normalize(string name)
         {
             const string suffix = ".exe";
 

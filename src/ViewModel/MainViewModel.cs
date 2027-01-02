@@ -8,7 +8,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -610,7 +609,7 @@ namespace WinMemoryCleaner
                                 && !processName.Equals(Constants.App.Name, StringComparison.OrdinalIgnoreCase)
                                 && !Settings.ProcessExclusionList.Contains(processName, StringComparer.OrdinalIgnoreCase))
                             {
-                                processNames.Add(CultureInfo.InvariantCulture.TextInfo.ToLower(processName).Replace(".exe", string.Empty));
+                                processNames.Add(Settings.Normalize(processName));
                             }
                         }
                         catch

@@ -495,6 +495,25 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void Processes_Turkish_ListsNamesAsTheExclusionListKeepsThem()
+            {
+                var original = Localizer.Language;
+
+                try
+                {
+                    Localizer.Language = new Language(new System.Globalization.CultureInfo("tr"));
+
+                    // The idle process always runs, and its name starts with a capital I
+                    CollectionAssert.Contains(_viewModel.Processes, "idle");
+                    Assert.AreEqual("my.exe.helper", Settings.Normalize("My.exe.Helper"));
+                }
+                finally
+                {
+                    Localizer.Language = original;
+                }
+            }
+
+            [Test]
             public void ProcessExclusionList_ReturnsCurrentSettings()
             {
                 var list = _viewModel.ProcessExclusionList;
