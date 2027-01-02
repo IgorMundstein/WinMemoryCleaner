@@ -449,10 +449,11 @@ namespace WinMemoryCleaner
                                 MainWindow.Hide();
 
                                 MainWindow.ShowInTaskbar = false;
+
+                                ReleaseMemory();
                                 break;
                         }
 
-                        ReleaseMemory();
                         return;
 
                     // Optimize

@@ -3008,6 +3008,30 @@ namespace WinMemoryCleaner.Test
                 Assert.DoesNotThrow(() => { var areas = Settings.MemoryAreas; });
             }
 
+            [SetCulture("tr-TR")]
+            [TestCase(" FIRE FOX.EXE ", "fire fox", "Fire Fox")]
+            [TestCase("My.Exe.Helper", "my.exe.helper", "My.exe.Helper")]
+            [TestCase("notepad", "notepad", "Notepad")]
+            [TestCase("TIDAL .exe", "tidal", "TIDAL")]
+            public void NormalizeProcessName_PreservesInternalSpacesAndStripsExeSuffix(string name, string expected, string processName)
+            {
+                Settings.ProcessExclusionList.Add(name);
+                Settings.Save();
+
+                CollectionAssert.AreEqual(new[] { expected }, GetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList).Keys);
+
+                Settings.Load();
+
+                CollectionAssert.AreEqual(new[] { expected }, Settings.ProcessExclusionList);
+                Assert.IsTrue(Settings.ProcessExclusionList.Contains(processName));
+
+                var writes = CountRegistryWrites();
+
+                Settings.Save();
+
+                Assert.AreEqual(writes, CountRegistryWrites());
+            }
+
             [Test]
             public void Reset_KeepLanguage_SavesAllOtherDefaults()
             {
@@ -3097,7 +3121,7 @@ namespace WinMemoryCleaner.Test
                 SetRegistryValues(Registry.LocalMachine, Constants.App.Registry.Key.ProcessExclusionList, "chrome", string.Empty, "FIRE FOX.exe", string.Empty);
                 Settings.Load();
 
-                CollectionAssert.AreEqual(new[] { "chrome", "firefox" }, Settings.ProcessExclusionList);
+                CollectionAssert.AreEqual(new[] { "chrome", "fire fox" }, Settings.ProcessExclusionList);
 
                 Settings.ProcessExclusionList.Remove("chrome");
                 Settings.ProcessExclusionList.Add("notepad");

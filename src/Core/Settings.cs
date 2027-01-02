@@ -218,7 +218,16 @@ namespace WinMemoryCleaner
         /// <summary>Returns the name of a process as the exclusion list keeps it.</summary>
         private static string Normalize(string name)
         {
-            return name.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture);
+            const string suffix = ".exe";
+
+            name = name.Trim();
+
+            if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                name = name.Substring(0, name.Length - suffix.Length).TrimEnd();
+            }
+
+            return name.ToLower(_culture);
         }
 
         /// <summary>Converts a saved value to the type of its setting. Throws if the value is damaged.</summary>
