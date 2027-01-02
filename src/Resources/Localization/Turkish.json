@@ -18,7 +18,7 @@
   "ErrorCanNotSaveLog": "log kaydedilemiyor: {0} (istisna: {1})",
   "ErrorMemoryAreaOptimizationNotSupported": "{0} optimizasyonu bu işletim sistemi sürümünde desteklenmiyor",
   "ErrorResetCommand": "sıfırlama başarısız: {0}",
-  "EveryHour": "her {0}s",
+  "EveryHour": "her {0} saat",
   "Exit": "çıkış",
   "Expand": "genişlet",
   "Free": "boş",

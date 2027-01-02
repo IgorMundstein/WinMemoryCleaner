@@ -70,7 +70,7 @@
   "SystemFileCacheDescription": "Memangkas working set cache file sistem Windows untuk mengambil kembali RAM yang tersimpan di cache.\n\nDampak sedang. File sistem yang baru diakses mungkin perlu dibaca ulang dari disk, menimbulkan beban I/O sementara.",
   "Text": "teks",
   "TrayIcon": "ikon tray",
-  "UpdatedToVersion": "diupdate ke versi{0}",
+  "UpdatedToVersion": "diupdate ke versi {0}",
   "Used": "digunakan",
   "UseTransparentBackground": "gunakan latar belakang transparan",
   "VirtualMemory": "memori virtual",
